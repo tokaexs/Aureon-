@@ -1,4 +1,4 @@
-import { useEffect } from 'react';
+import { useEffect, useRef } from 'react';
 import { getElectronAPI } from '@/services/electronBridge';
 import { useSonoraStore } from '@/store/useSonoraStore';
 
@@ -6,8 +6,9 @@ export function useKeyboardShortcuts(onPlaybackAction: (action: 'play' | 'pause'
   const setVisualizer = useSonoraStore((s) => s.setVisualizer);
   const setRoute = useSonoraStore((s) => s.setRoute);
   const setWindowState = useSonoraStore((s) => s.setWindowState);
-  const playback = useSonoraStore((s) => s.playback);
-  const windowState = useSonoraStore((s) => s.windowState);
+
+  const onPlaybackActionRef = useRef(onPlaybackAction);
+  onPlaybackActionRef.current = onPlaybackAction;
 
   useEffect(() => {
     const api = getElectronAPI();
@@ -36,14 +37,16 @@ export function useKeyboardShortcuts(onPlaybackAction: (action: 'play' | 'pause'
         case 'open-settings':
           setRoute('settings');
           break;
-        case 'toggle-play':
-          onPlaybackAction(playback.isPlaying ? 'pause' : 'play');
+        case 'toggle-play': {
+          const isPlaying = useSonoraStore.getState().playback.isPlaying;
+          onPlaybackActionRef.current(isPlaying ? 'pause' : 'play');
           break;
+        }
         case 'next-track':
-          onPlaybackAction('next');
+          onPlaybackActionRef.current('next');
           break;
         case 'prev-track':
-          onPlaybackAction('previous');
+          onPlaybackActionRef.current('previous');
           break;
       }
     });
@@ -52,7 +55,7 @@ export function useKeyboardShortcuts(onPlaybackAction: (action: 'play' | 'pause'
       unsubState();
       unsubShortcut();
     };
-  }, [onPlaybackAction, playback.isPlaying, setRoute, setVisualizer, setWindowState]);
+  }, [setRoute, setVisualizer, setWindowState]);
 
   useEffect(() => {
     const handleKeyDown = (e: KeyboardEvent) => {
@@ -64,7 +67,8 @@ export function useKeyboardShortcuts(onPlaybackAction: (action: 'play' | 'pause'
       if (e.key === 'f' || e.key === 'F') {
         const api = getElectronAPI();
         if (api) {
-          void api.window.setFullScreen(!windowState.isFullScreen);
+          const isFullScreen = useSonoraStore.getState().windowState.isFullScreen;
+          void api.window.setFullScreen(!isFullScreen);
         }
       } else if (e.key === '1') {
         setVisualizer('ambient');
@@ -76,11 +80,12 @@ export function useKeyboardShortcuts(onPlaybackAction: (action: 'play' | 'pause'
         setVisualizer('universe');
       } else if (e.key === ' ') {
         e.preventDefault();
-        onPlaybackAction(playback.isPlaying ? 'pause' : 'play');
+        const isPlaying = useSonoraStore.getState().playback.isPlaying;
+        onPlaybackActionRef.current(isPlaying ? 'pause' : 'play');
       }
     };
 
     window.addEventListener('keydown', handleKeyDown);
     return () => window.removeEventListener('keydown', handleKeyDown);
-  }, [onPlaybackAction, playback.isPlaying, setVisualizer, windowState.isFullScreen]);
+  }, [setVisualizer]);
 }

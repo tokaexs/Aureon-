@@ -195,9 +195,9 @@ export function NowPlayingPage({ onControl }: NowPlayingPageProps) {
                     className="relative z-10 will-change-[transform,opacity]"
                   >
                     <div
-                      className="pointer-events-none absolute -inset-6 rounded-3xl blur-2xl opacity-60 transition-[background] duration-1000"
+                      className="pointer-events-none absolute -inset-8 rounded-3xl opacity-60 transition-[background] duration-1000"
                       style={{
-                        background: `radial-gradient(circle, ${palette.primary}99, ${palette.accent}44, transparent 70%)`,
+                        background: `radial-gradient(circle, ${palette.primary}88, ${palette.accent}38 45%, transparent 72%)`,
                       }}
                     />
                     {track.albumArtUrl ? (

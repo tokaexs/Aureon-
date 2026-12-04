@@ -70,9 +70,7 @@ function SonoraShell() {
     [api, demoControl, isDemoMode, refreshAll]
   );
 
-  useKeyboardShortcuts((action) => {
-    void handlePlaybackControl(action);
-  });
+  useKeyboardShortcuts(handlePlaybackControl);
 
   // Auto-hide HUD in fullscreen on mouse idle
   useEffect(() => {

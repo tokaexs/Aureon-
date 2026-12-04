@@ -53,13 +53,22 @@ function loadCachedGLTF(url: string): Promise<THREE.Group> {
         wrapper.add(root);
         wrapper.scale.setScalar(normScale);
 
-        // Optimize materials for M1 8GB RAM (disable expensive shadow maps on high-poly meshes)
+        // Optimize materials for smooth 60fps (disable shadow maps and expensive full-scene transmission passes)
         wrapper.traverse((obj) => {
           if (obj instanceof THREE.Mesh) {
             obj.castShadow = false;
             obj.receiveShadow = false;
-            if (obj.material instanceof THREE.MeshStandardMaterial) {
-              obj.material.envMapIntensity = 1.25;
+            const materials = Array.isArray(obj.material) ? obj.material : [obj.material];
+            for (const mat of materials) {
+              if (mat instanceof THREE.MeshStandardMaterial) {
+                mat.envMapIntensity = 1.25;
+              }
+              if (mat instanceof THREE.MeshPhysicalMaterial && mat.transmission > 0) {
+                mat.transmission = 0;
+                mat.dispersion = 0;
+                mat.transparent = true;
+                mat.opacity = Math.min(mat.opacity || 1, 0.78);
+              }
             }
           }
         });

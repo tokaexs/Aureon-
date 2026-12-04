@@ -153,12 +153,10 @@
 /* Subtle GPU-composited audio waveform pulse */
 @keyframes sonoraEqPulse {
   0%, 100% {
-    opacity: 0.72;
-    filter: brightness(0.95);
+    opacity: 0.55;
   }
   50% {
     opacity: 1;
-    filter: brightness(1.18);
   }
 }
 
