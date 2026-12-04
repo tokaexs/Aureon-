@@ -1,0 +1,139 @@
+import { ArtworkPalette, ThemePreset } from '@/types/sonora';
+import { SongVibeProfile } from '@/utils/songVibe';
+
+export const PRESET_PALETTES: Record<Exclude<ThemePreset, 'dynamic'>, ArtworkPalette> = {
+  'crimson-noir': {
+    primary: '#E11D48',
+    secondary: '#7C3AED',
+    accent: '#FB7185',
+    background: '#090307',
+    glow: 'rgba(225, 29, 72, 0.48)',
+  },
+  'midnight-violet': {
+    primary: '#8B5CF6',
+    secondary: '#4F46E5',
+    accent: '#3B82F6',
+    background: '#07060F',
+    glow: 'rgba(139, 92, 246, 0.45)',
+  },
+  'deep-obsidian': {
+    primary: '#A78BFA',
+    secondary: '#312E81',
+    accent: '#38BDF8',
+    background: '#040407',
+    glow: 'rgba(167, 139, 250, 0.38)',
+  },
+  'aurora-blue': {
+    primary: '#3B82F6',
+    secondary: '#6366F1',
+    accent: '#22D3EE',
+    background: '#050914',
+    glow: 'rgba(59, 130, 246, 0.45)',
+  },
+};
+
+function rgbToHex(r: number, g: number, b: number): string {
+  return (
+    '#' +
+    [r, g, b]
+      .map((v) => Math.max(0, Math.min(255, Math.round(v))).toString(16).padStart(2, '0'))
+      .join('')
+  );
+}
+
+function colorSaturation(r: number, g: number, b: number): number {
+  const max = Math.max(r, g, b);
+  const min = Math.min(r, g, b);
+  return max === 0 ? 0 : (max - min) / max;
+}
+
+export async function extractPaletteFromArtwork(
+  imageUrl: string,
+  preset: ThemePreset = 'dynamic'
+): Promise<ArtworkPalette> {
+  if (preset !== 'dynamic') {
+    return PRESET_PALETTES[preset];
+  }
+
+  if (!imageUrl) {
+    return PRESET_PALETTES['midnight-violet'];
+  }
+
+  return new Promise((resolve) => {
+    const img = new Image();
+    img.crossOrigin = 'anonymous';
+    img.onload = () => {
+      try {
+        const canvas = document.createElement('canvas');
+        const size = 36;
+        canvas.width = size;
+        canvas.height = size;
+        const ctx = canvas.getContext('2d');
+        if (!ctx) {
+          resolve(PRESET_PALETTES['midnight-violet']);
+          return;
+        }
+        ctx.drawImage(img, 0, 0, size, size);
+        const { data } = ctx.getImageData(0, 0, size, size);
+
+        const buckets: Array<{ r: number; g: number; b: number; score: number }> = [];
+        for (let i = 0; i < data.length; i += 4) {
+          const r = data[i];
+          const g = data[i + 1];
+          const b = data[i + 2];
+          const lum = 0.2126 * r + 0.7152 * g + 0.0722 * b;
+          if (lum < 28 || lum > 238) continue;
+          const sat = colorSaturation(r, g, b);
+          const score = sat * 2.2 + (lum > 70 && lum < 200 ? 0.6 : 0.1);
+          buckets.push({ r, g, b, score });
+        }
+
+        if (buckets.length < 3) {
+          resolve(PRESET_PALETTES['midnight-violet']);
+          return;
+        }
+
+        buckets.sort((a, b) => b.score - a.score);
+        const primary = buckets[0];
+        const secondary =
+          buckets.find(
+            (c) =>
+              Math.abs(c.r - primary.r) + Math.abs(c.g - primary.g) + Math.abs(c.b - primary.b) > 95
+          ) || buckets[Math.floor(buckets.length * 0.35)];
+        const accent =
+          buckets.find(
+            (c) =>
+              Math.abs(c.r - primary.r) + Math.abs(c.g - primary.g) + Math.abs(c.b - primary.b) > 150 &&
+              Math.abs(c.r - secondary.r) + Math.abs(c.g - secondary.g) + Math.abs(c.b - secondary.b) > 70
+          ) || buckets[Math.floor(buckets.length * 0.65)];
+
+        resolve({
+          primary: rgbToHex(primary.r, primary.g, primary.b),
+          secondary: rgbToHex(secondary.r, secondary.g, secondary.b),
+          accent: rgbToHex(accent.r, accent.g, accent.b),
+          background: rgbToHex(primary.r * 0.08, primary.g * 0.08, primary.b * 0.12),
+          glow: `rgba(${primary.r}, ${primary.g}, ${primary.b}, 0.45)`,
+        });
+      } catch {
+        resolve(PRESET_PALETTES['midnight-violet']);
+      }
+    };
+    img.onerror = () => resolve(PRESET_PALETTES['midnight-violet']);
+    img.src = imageUrl;
+  });
+}
+
+export function applyPaletteCssVars(
+  palette: ArtworkPalette,
+  vibe?: SongVibeProfile
+): void {
+  const root = document.documentElement;
+  root.style.setProperty('--sonora-primary', palette.primary);
+  root.style.setProperty('--sonora-secondary', palette.secondary);
+  root.style.setProperty('--sonora-accent', palette.accent);
+  root.style.setProperty('--sonora-glow', palette.glow);
+  if (vibe) {
+    root.style.setProperty('--sonora-glass-tint', vibe.glassTintRgba);
+    root.style.setProperty('--sonora-glass-border', vibe.glassBorderRgba);
+  }
+}

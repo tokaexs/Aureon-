@@ -1,0 +1,162 @@
+export type VisualizerMode = 'ambient' | 'party' | 'lyrics' | 'universe';
+
+export type ScreenRoute =
+  | 'welcome'
+  | 'connect'
+  | 'now-playing'
+  | 'visualizers'
+  | 'lyrics'
+  | 'recently-played'
+  | 'settings';
+
+export type ThemePreset = 'dynamic' | 'crimson-noir' | 'midnight-violet' | 'deep-obsidian' | 'aurora-blue';
+
+export type PerformanceMode = 'high' | 'balanced' | 'low';
+
+export interface ArtworkPalette {
+  primary: string;
+  secondary: string;
+  accent: string;
+  background: string;
+  glow: string;
+}
+
+export interface TrackMetadata {
+  id: string;
+  uri: string;
+  title: string;
+  artist: string;
+  artists: string[];
+  album: string;
+  albumArtUrl: string;
+  durationMs: number;
+  explicit: boolean;
+  popularity?: number;
+  releaseDate?: string;
+  externalUrl?: string;
+  /** Optional tempo/energy hint used only for mock/demo or licensed metadata */
+  visualEnergyHint?: number;
+}
+
+export interface PlaybackDevice {
+  id: string | null;
+  name: string;
+  type: string;
+  isActive: boolean;
+  volumePercent: number | null;
+}
+
+export interface PlaybackState {
+  isPlaying: boolean;
+  progressMs: number;
+  timestamp: number;
+  track: TrackMetadata | null;
+  device: PlaybackDevice | null;
+  hasActiveDevice: boolean;
+  isDemoMode: boolean;
+  shuffleState?: boolean;
+  repeatState?: 'off' | 'track' | 'context';
+  error?: string | null;
+}
+
+export interface RecentlyPlayedItem {
+  id: string;
+  playedAt: string;
+  track: TrackMetadata;
+}
+
+export interface SpotifyUserProfile {
+  id: string;
+  displayName: string;
+  email?: string;
+  product?: string;
+  avatarUrl?: string;
+}
+
+export interface SpotifyConnectionStatus {
+  connected: boolean;
+  hasClientId: boolean;
+  clientIdSource: 'env' | 'settings' | 'none';
+  user: SpotifyUserProfile | null;
+  expiresAt: number | null;
+  error: string | null;
+}
+
+export interface LyricLine {
+  timeMs: number | null;
+  text: string;
+}
+
+export interface LyricsResult {
+  trackId: string;
+  title: string;
+  artist: string;
+  source: 'licensed-api' | 'mock-demo' | 'unavailable';
+  providerName: string;
+  isSynced: boolean;
+  lines: LyricLine[];
+  notice?: string;
+}
+
+export interface SonoraSettings {
+  themePreset: ThemePreset;
+  defaultVisualizer: VisualizerMode;
+  animationIntensity: number; // 0.25 to 1.5
+  performanceMode: PerformanceMode;
+  reducedMotion: boolean;
+  autoHideHudInFullscreen: boolean;
+  hideControlsInFullscreen: boolean;
+  metadataReactivity: 'dynamic' | 'calm';
+  spotifyClientId: string;
+  lyricsProviderUrl: string;
+  enableLicensedLyrics: boolean;
+}
+
+export interface WindowStateInfo {
+  isMaximized: boolean;
+  isFullScreen: boolean;
+  platform: 'darwin' | 'win32' | 'linux' | string;
+  appVersion: string;
+}
+
+export interface SonoraElectronAPI {
+  window: {
+    minimize: () => Promise<void>;
+    maximizeToggle: () => Promise<void>;
+    close: () => Promise<void>;
+    setFullScreen: (flag: boolean) => Promise<boolean>;
+    getState: () => Promise<WindowStateInfo>;
+    onStateChange: (callback: (state: WindowStateInfo) => void) => () => void;
+    onShortcutAction: (callback: (action: string) => void) => () => void;
+  };
+  spotify: {
+    getStatus: () => Promise<SpotifyConnectionStatus>;
+    connect: (customClientId?: string) => Promise<SpotifyConnectionStatus>;
+    disconnect: () => Promise<SpotifyConnectionStatus>;
+    getCurrentPlayback: () => Promise<PlaybackState>;
+    getRecentlyPlayed: (limit?: number) => Promise<RecentlyPlayedItem[]>;
+    controlPlayback: (
+      action: 'play' | 'pause' | 'next' | 'previous' | 'seek' | 'volume',
+      value?: number,
+      uri?: string
+    ) => Promise<{ ok: boolean; error?: string }>;
+  };
+  lyrics: {
+    fetchForTrack: (params: {
+      trackId: string;
+      title: string;
+      artist: string;
+      album?: string;
+      durationMs: number;
+      isDemo?: boolean;
+    }) => Promise<LyricsResult>;
+  };
+  settings: {
+    get: () => Promise<SonoraSettings>;
+    update: (partial: Partial<SonoraSettings>) => Promise<SonoraSettings>;
+  };
+  system: {
+    openExternal: (url: string) => Promise<void>;
+    checkForUpdates: () => Promise<{ available: boolean; currentVersion: string; message: string }>;
+  };
+}

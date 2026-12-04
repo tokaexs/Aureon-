@@ -1,0 +1,41 @@
+import { useQuery } from '@tanstack/react-query';
+import { getElectronAPI } from '@/services/electronBridge';
+import { useSonoraStore } from '@/store/useSonoraStore';
+import { LyricsResult } from '@/types/sonora';
+
+export function useLyricsQuery() {
+  const api = getElectronAPI();
+  const track = useSonoraStore((s) => s.playback.track);
+  const isDemoMode = useSonoraStore((s) => s.isDemoMode);
+  const enableLicensedLyrics = useSonoraStore((s) => s.settings.enableLicensedLyrics);
+  const lyricsProviderUrl = useSonoraStore((s) => s.settings.lyricsProviderUrl);
+
+  return useQuery<LyricsResult | null>({
+    queryKey: ['lyrics', track?.id, isDemoMode, enableLicensedLyrics, lyricsProviderUrl],
+    enabled: Boolean(track),
+    staleTime: 1000 * 60 * 10,
+    queryFn: async () => {
+      if (!track) return null;
+      if (!api) {
+        return {
+          trackId: track.id,
+          title: track.title,
+          artist: track.artist,
+          source: 'unavailable',
+          providerName: 'Offline',
+          isSynced: false,
+          lines: [],
+          notice: 'Run SONORA inside Electron to fetch lyrics.',
+        };
+      }
+      return api.lyrics.fetchForTrack({
+        trackId: track.id,
+        title: track.title,
+        artist: track.artist,
+        album: track.album,
+        durationMs: track.durationMs,
+        isDemo: isDemoMode,
+      });
+    },
+  });
+}
