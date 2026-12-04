@@ -1,5 +1,6 @@
 import { motion } from 'framer-motion';
-import { Check, Flame, Globe2, MicVocal, Sparkles } from 'lucide-react';
+import { Flame, Globe2, MicVocal, Sparkles } from 'lucide-react';
+import { GlassBadge } from '@/components/liquid-glass';
 import { useSonoraStore } from '@/store/useSonoraStore';
 import { VisualizerMode } from '@/types/sonora';
 
@@ -60,7 +61,7 @@ export function VisualizersPage() {
   const setRoute = useSonoraStore((s) => s.setRoute);
 
   return (
-    <section className="relative z-10 h-full w-full overflow-y-auto px-6 md:px-24 pt-16 pb-36">
+    <section className="relative z-10 h-full w-full overflow-y-auto px-6 md:px-20 pt-8 pb-36">
       <div className="mx-auto max-w-5xl">
         <div className="mb-8">
           <p className="text-xs font-medium uppercase tracking-[0.3em] text-violet-glow mb-2">
@@ -83,21 +84,27 @@ export function VisualizersPage() {
               <motion.button
                 key={exp.id}
                 type="button"
-                initial={{ opacity: 0, y: 16 }}
+                initial={{ opacity: 0, y: 14 }}
                 animate={{ opacity: 1, y: 0 }}
-                transition={{ delay: idx * 0.06 }}
+                whileHover={{ y: -3 }}
+                whileTap={{ scale: 0.985 }}
+                transition={{
+                  delay: idx * 0.045,
+                  duration: 0.35,
+                  ease: [0.22, 1, 0.36, 1],
+                }}
                 onClick={() => {
                   setVisualizer(exp.id);
                   setRoute('now-playing');
                 }}
-                className={`group relative overflow-hidden rounded-3xl p-7 text-left transition-all duration-300 glass-surface ${
+                className={`group relative overflow-hidden rounded-3xl p-7 text-left glass-surface transition-[border-color,box-shadow] duration-300 will-change-transform ${
                   active
                     ? 'ring-2 ring-violet-electric shadow-[0_0_40px_var(--sonora-glow)]'
-                    : 'hover:border-white/25 hover:scale-[1.01]'
+                    : 'hover:border-white/25'
                 }`}
               >
                 <div
-                  className={`pointer-events-none absolute inset-0 bg-gradient-to-br ${exp.gradient} opacity-60 group-hover:opacity-90 transition-opacity`}
+                  className={`pointer-events-none absolute inset-0 bg-gradient-to-br ${exp.gradient} opacity-60 group-hover:opacity-90 transition-opacity duration-300`}
                 />
 
                 <div className="relative z-10">
@@ -105,11 +112,7 @@ export function VisualizersPage() {
                     <div className="flex h-11 w-11 items-center justify-center rounded-2xl bg-white/10 border border-white/15">
                       <Icon className="h-5 w-5 text-white" />
                     </div>
-                    {active && (
-                      <span className="inline-flex items-center gap-1.5 rounded-full bg-violet-electric/25 border border-violet-electric/45 px-3 py-1 text-[11px] font-semibold text-violet-glow">
-                        <Check className="h-3 w-3" /> Active
-                      </span>
-                    )}
+                    {active && <GlassBadge>Live</GlassBadge>}
                   </div>
 
                   <h3 className="font-display text-2xl font-bold tracking-wide text-white mb-1">

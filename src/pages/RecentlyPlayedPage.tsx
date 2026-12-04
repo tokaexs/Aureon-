@@ -15,7 +15,7 @@ export function RecentlyPlayedPage({
   onPlayTrack,
 }: RecentlyPlayedPageProps) {
   return (
-    <section className="relative z-10 h-full w-full overflow-y-auto px-6 md:px-24 pt-16 pb-36">
+    <section className="relative z-10 h-full w-full overflow-y-auto px-6 md:px-20 pt-8 pb-36">
       <div className="mx-auto max-w-6xl">
         <div className="mb-8 flex flex-wrap items-end justify-between gap-4">
           <div>
@@ -55,26 +55,32 @@ export function RecentlyPlayedPage({
             {items.map((item, idx) => (
               <motion.div
                 key={item.id}
-                initial={{ opacity: 0, y: 14 }}
+                initial={{ opacity: 0, y: 12 }}
                 animate={{ opacity: 1, y: 0 }}
-                transition={{ delay: Math.min(idx * 0.035, 0.35) }}
+                whileHover={{ y: -4 }}
+                whileTap={{ scale: 0.98 }}
+                transition={{
+                  delay: Math.min(idx * 0.03, 0.28),
+                  duration: 0.34,
+                  ease: [0.22, 1, 0.36, 1],
+                }}
                 onClick={() => onPlayTrack(item)}
-                className="group cursor-pointer rounded-3xl glass-surface p-4 transition-all duration-300 hover:border-white/25 hover:-translate-y-1"
+                className="group cursor-pointer rounded-3xl glass-surface p-4 transition-[border-color,box-shadow] duration-250 hover:border-white/25 will-change-transform"
               >
                 <div className="relative aspect-square overflow-hidden rounded-2xl mb-4 bg-white/5">
                   {item.track.albumArtUrl ? (
                     <img
                       src={item.track.albumArtUrl}
                       alt={item.track.album}
-                      className="h-full w-full object-cover transition-transform duration-500 group-hover:scale-105"
+                      className="h-full w-full object-cover transition-transform duration-500 ease-[cubic-bezier(0.22,1,0.36,1)] group-hover:scale-105"
                     />
                   ) : (
                     <div className="flex h-full w-full items-center justify-center">
                       <Disc3 className="h-10 w-10 text-white/25" />
                     </div>
                   )}
-                  <div className="absolute inset-0 bg-black/40 opacity-0 group-hover:opacity-100 transition-opacity flex items-center justify-center">
-                    <div className="flex h-12 w-12 items-center justify-center rounded-full bg-white text-void shadow-xl">
+                  <div className="absolute inset-0 bg-black/40 opacity-0 group-hover:opacity-100 transition-opacity duration-250 flex items-center justify-center">
+                    <div className="flex h-12 w-12 items-center justify-center rounded-full bg-white text-void shadow-xl scale-90 group-hover:scale-100 transition-transform duration-250 ease-[cubic-bezier(0.22,1,0.36,1)]">
                       <Play className="h-5 w-5 fill-current translate-x-0.5" />
                     </div>
                   </div>

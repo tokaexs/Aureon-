@@ -1,18 +1,22 @@
-import { memo, useEffect, useMemo, useRef } from 'react';
+import { memo, useEffect, useRef, useState } from 'react';
 import { MicVocal, Sparkles } from 'lucide-react';
+import { GlassButton } from '@/components/liquid-glass';
 import { useLyricsQuery } from '@/hooks/useLyricsQuery';
 import { getElectronAPI } from '@/services/electronBridge';
 import { useSonoraStore } from '@/store/useSonoraStore';
+import {
+  getLiveProgressMs,
+  getPlaybackClockSnapshot,
+  subscribePlaybackClock,
+} from '@/utils/playbackClock';
 
 interface LyricsStageProps {
-  progressMs: number;
   compact?: boolean;
   align?: 'center' | 'left';
   hideHeader?: boolean;
 }
 
 export const LyricsStage = memo(function LyricsStage({
-  progressMs,
   compact = false,
   align = 'center',
   hideHeader = false,
@@ -24,23 +28,63 @@ export const LyricsStage = memo(function LyricsStage({
   const setRoute = useSonoraStore((s) => s.setRoute);
 
   const containerRef = useRef<HTMLDivElement | null>(null);
-  const activeLineRef = useRef<HTMLParagraphElement | null>(null);
+  const activeLineRef = useRef<HTMLDivElement | null>(null);
   const api = getElectronAPI();
 
-  // Slight +250ms vocal-sync lead to compensate for Spotify API polling latency
-  const effectiveMs = progressMs + 250;
+  const [activeIndex, setActiveIndex] = useState(-1);
 
-  const activeIndex = useMemo(() => {
-    if (!lyrics || !lyrics.isSynced || lyrics.lines.length === 0) return -1;
-    let idx = 0;
-    for (let i = 0; i < lyrics.lines.length; i++) {
-      const t = lyrics.lines[i].timeMs;
-      if (t !== null && effectiveMs >= t) {
-        idx = i;
-      }
+  // Track active lyric index cleanly without re-rendering on every tick;
+  // React state only updates when the active line actually changes (~every 3-5s).
+  useEffect(() => {
+    if (!lyrics || !lyrics.isSynced || lyrics.lines.length === 0) {
+      setActiveIndex(-1);
+      return;
     }
-    return idx;
-  }, [lyrics, effectiveMs]);
+
+    const computeIndex = () => {
+      // Slight +250ms vocal-sync lead to compensate for Spotify API polling latency
+      const effectiveMs = getLiveProgressMs() + 250;
+      let idx = 0;
+      for (let i = 0; i < lyrics.lines.length; i++) {
+        const t = lyrics.lines[i].timeMs;
+        if (t !== null && effectiveMs >= t) {
+          idx = i;
+        }
+      }
+      setActiveIndex((prev) => (prev === idx ? prev : idx));
+    };
+
+    computeIndex();
+
+    let rafId = 0;
+    let lastCheck = 0;
+    const loop = (now: number) => {
+      if (now - lastCheck >= 100) {
+        lastCheck = now;
+        computeIndex();
+      }
+      if (getPlaybackClockSnapshot().isPlaying) {
+        rafId = requestAnimationFrame(loop);
+      } else {
+        rafId = 0;
+      }
+    };
+
+    const kick = () => {
+      computeIndex();
+      if (rafId) cancelAnimationFrame(rafId);
+      if (getPlaybackClockSnapshot().isPlaying) {
+        rafId = requestAnimationFrame(loop);
+      }
+    };
+
+    kick();
+    const unsub = subscribePlaybackClock(kick);
+    return () => {
+      unsub();
+      if (rafId) cancelAnimationFrame(rafId);
+    };
+  }, [lyrics]);
 
   // Buttery 60fps damped scroll to keep active lyric centered
   useEffect(() => {
@@ -63,11 +107,11 @@ export const LyricsStage = memo(function LyricsStage({
       const dt = Math.min(0.05, (now - lastTime) / 1000);
       lastTime = now;
       const diff = targetTop - container.scrollTop;
-      if (Math.abs(diff) < 0.75) {
+      if (Math.abs(diff) < 0.5) {
         container.scrollTop = targetTop;
         return;
       }
-      container.scrollTop += diff * (1 - Math.exp(-8.5 * dt));
+      container.scrollTop += diff * (1 - Math.exp(-9 * dt));
       rafId = requestAnimationFrame(step);
     };
 
@@ -115,13 +159,14 @@ export const LyricsStage = memo(function LyricsStage({
           {lyrics?.notice ||
             'No licensed lyrics are currently available for this track.'}
         </p>
-        <button
-          type="button"
+        <GlassButton
+          size="md"
+          material="tinted"
+          className="bg-violet-600 text-white"
           onClick={() => setRoute('settings')}
-          className="rounded-full border border-white/15 bg-white/8 px-4 py-2 text-xs font-medium text-white hover:bg-white/15 transition"
         >
-          Configure Lyrics Provider in Settings
-        </button>
+          Configure Lyrics Provider
+        </GlassButton>
       </div>
     );
   }
@@ -169,12 +214,12 @@ export const LyricsStage = memo(function LyricsStage({
               onClick={() => handleLineClick(line.timeMs)}
               style={{
                 opacity: lineOpacity,
-                transform: isCurrent ? 'scale(1.02)' : 'scale(0.985)',
+                transform: isCurrent ? 'scale(1.02) translateZ(0)' : 'scale(0.985) translateZ(0)',
                 willChange: 'opacity, transform',
               }}
-              className={`relative font-sans leading-snug select-text transition-[opacity,transform] duration-500 ease-[cubic-bezier(0.16,1,0.3,1)] origin-left ${
-                line.timeMs !== null ? 'cursor-pointer hover:opacity-95' : ''
-              }`}
+              className={`relative font-sans leading-snug select-text transition-[opacity,transform] duration-500 ease-[cubic-bezier(0.22,1,0.36,1)] ${
+                isLeft ? 'origin-left' : 'origin-center'
+              } ${line.timeMs !== null ? 'cursor-pointer hover:opacity-95' : ''}`}
             >
               {isCurrent && isLeft && (
                 <span

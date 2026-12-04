@@ -48,6 +48,8 @@ export default function LyricsBackdropScene({
   lowPerformance,
 }: SceneProps) {
   const dustRef = useRef<THREE.Points>(null);
+  const phaseRef = useRef(0);
+  const motionRef = useRef(0.5);
 
   const primaryCol = useMemo(() => new THREE.Color(palette.primary), [palette.primary]);
   const secondaryCol = useMemo(() => new THREE.Color(palette.secondary), [palette.secondary]);
@@ -75,15 +77,21 @@ export default function LyricsBackdropScene({
     return arr;
   }, [count]);
 
-  useFrame((state, delta) => {
-    const motion = reducedMotion ? 0.1 : (isPlaying ? 0.85 : 0.3) * intensity;
-    uniforms.uTime.value = state.clock.elapsedTime * motion;
-    uniforms.uPrimary.value.lerp(primaryCol, Math.min(1, delta * 2));
-    uniforms.uSecondary.value.lerp(secondaryCol, Math.min(1, delta * 2));
-    uniforms.uAccent.value.lerp(accentCol, Math.min(1, delta * 2));
+  useFrame((_, delta) => {
+    const dt = Math.min(delta, 0.05);
+    const targetMotion = reducedMotion ? 0.1 : (isPlaying ? 0.85 : 0.3) * intensity;
+    const damp = 1 - Math.exp(-3.5 * dt);
+    motionRef.current = THREE.MathUtils.lerp(motionRef.current, targetMotion, damp);
+    phaseRef.current += dt * motionRef.current;
+
+    uniforms.uTime.value = phaseRef.current;
+    const colorLerp = 1 - Math.exp(-2.4 * dt);
+    uniforms.uPrimary.value.lerp(primaryCol, colorLerp);
+    uniforms.uSecondary.value.lerp(secondaryCol, colorLerp);
+    uniforms.uAccent.value.lerp(accentCol, colorLerp);
 
     if (dustRef.current) {
-      dustRef.current.rotation.y += delta * 0.015 * motion;
+      dustRef.current.rotation.y += dt * 0.015 * motionRef.current;
     }
   });
 
@@ -102,7 +110,7 @@ export default function LyricsBackdropScene({
 
       <points ref={dustRef}>
         <bufferGeometry>
-          <bufferAttribute attach="attributes-position" count={count} array={positions} itemSize={3} />
+          <bufferAttribute attach="attributes-position" args={[positions, 3]} />
         </bufferGeometry>
         <pointsMaterial
           size={0.032}

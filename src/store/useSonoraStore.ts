@@ -11,6 +11,7 @@ import {
   WindowStateInfo,
 } from '@/types/sonora';
 import { applyPaletteCssVars, extractPaletteFromArtwork, PRESET_PALETTES } from '@/utils/artworkPalette';
+import { getLiveProgressMs } from '@/utils/playbackClock';
 import { deriveSongVibe, SongVibeProfile } from '@/utils/songVibe';
 
 interface SonoraStoreState {
@@ -143,7 +144,7 @@ export const useSonoraStore = create<SonoraStoreState>((set, get) => ({
     const state = get();
     let idx = state.demoTrackIndex;
     let isPlaying = state.demoIsPlaying;
-    let progress = state.demoProgressMs;
+    let progress = state.demoIsPlaying ? getLiveProgressMs() : state.demoProgressMs;
 
     if (action === 'play') isPlaying = true;
     if (action === 'pause') isPlaying = false;

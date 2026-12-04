@@ -4,7 +4,7 @@ import reactHooks from 'eslint-plugin-react-hooks';
 
 export default [
   {
-    ignores: ['dist/**', 'dist-electron/**', 'release/**', 'node_modules/**'],
+    ignores: ['dist/**', 'dist-electron/**', 'release/**', 'node_modules/**', 'src/components/liquid-glass/**'],
   },
   {
     files: ['**/*.{ts,tsx}'],

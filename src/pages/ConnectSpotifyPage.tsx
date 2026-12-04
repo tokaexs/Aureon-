@@ -1,6 +1,8 @@
 import { useState } from 'react';
 import { motion } from 'framer-motion';
 import { AlertCircle, CheckCircle2, ExternalLink, LogOut, ShieldCheck, Wifi } from 'lucide-react';
+import { GlassActionButton, GlassButton } from '@/components/liquid-glass';
+import { toast } from '@/components/liquid-glass/glass-toast';
 import { getElectronAPI } from '@/services/electronBridge';
 import { useSonoraStore } from '@/store/useSonoraStore';
 
@@ -18,30 +20,28 @@ export function ConnectSpotifyPage({ onConnected }: ConnectSpotifyPageProps) {
   const exitDemoMode = useSonoraStore((s) => s.exitDemoMode);
 
   const [clientIdInput, setClientIdInput] = useState(settings.spotifyClientId || '');
-  const [isConnecting, setIsConnecting] = useState(false);
   const [error, setError] = useState<string | null>(connectionStatus.error);
 
   const handleConnect = async () => {
     if (!api) {
-      setError('Electron IPC bridge is unavailable.');
-      return;
+      const msg = 'Electron IPC bridge is unavailable in browser preview.';
+      setError(msg);
+      toast.error('Desktop bridge required', { description: msg });
+      throw new Error(msg);
     }
-    setIsConnecting(true);
     setError(null);
-    try {
-      const status = await api.spotify.connect(clientIdInput.trim() || undefined);
-      setConnectionStatus(status);
-      if (status.connected) {
-        exitDemoMode();
-        onConnected();
-        setRoute('now-playing');
-      } else if (status.error) {
-        setError(status.error);
-      }
-    } catch (err) {
-      setError(err instanceof Error ? err.message : 'Spotify authentication failed.');
-    } finally {
-      setIsConnecting(false);
+    const status = await api.spotify.connect(clientIdInput.trim() || undefined);
+    setConnectionStatus(status);
+    if (status.connected) {
+      exitDemoMode();
+      onConnected();
+      toast.success('Spotify connected');
+      setRoute('now-playing');
+    } else {
+      const msg = status.error || 'Spotify authentication failed.';
+      setError(msg);
+      toast.error('Connection failed', { description: msg });
+      throw new Error(msg);
     }
   };
 
@@ -50,15 +50,16 @@ export function ConnectSpotifyPage({ onConnected }: ConnectSpotifyPageProps) {
     const status = await api.spotify.disconnect();
     setConnectionStatus(status);
     setError(null);
+    toast.info('Spotify disconnected');
   };
 
   return (
-    <section className="relative z-10 flex h-full w-full items-center justify-center px-6 pt-12 pb-24 overflow-y-auto">
+    <section className="relative z-10 flex h-full w-full items-center justify-center px-6 pt-8 pb-24 overflow-y-auto">
       <motion.div
-        initial={{ opacity: 0, y: 18 }}
-        animate={{ opacity: 1, y: 0 }}
-        transition={{ duration: 0.55 }}
-        className="glass-surface w-full max-w-xl rounded-3xl p-8 sm:p-10"
+        initial={{ opacity: 0, y: 14, scale: 0.985 }}
+        animate={{ opacity: 1, y: 0, scale: 1 }}
+        transition={{ duration: 0.4, ease: [0.22, 1, 0.36, 1] }}
+        className="glass-surface w-full max-w-xl rounded-3xl p-8 sm:p-10 will-change-[transform,opacity]"
       >
         <div className="flex items-center justify-between mb-6">
           <div className="flex items-center gap-3">
@@ -110,21 +111,24 @@ export function ConnectSpotifyPage({ onConnected }: ConnectSpotifyPageProps) {
             </div>
 
             <div className="flex flex-wrap items-center gap-3">
-              <button
-                type="button"
+              <GlassButton
+                size="lg"
+                material="tinted"
+                className="flex-1 bg-violet-600 text-white"
                 onClick={() => setRoute('now-playing')}
-                className="flex-1 rounded-full bg-white px-6 py-3 text-sm font-semibold text-void hover:scale-[1.01] transition"
               >
                 Enter Now Playing
-              </button>
-              <button
-                type="button"
+              </GlassButton>
+              <GlassButton
+                size="lg"
+                material="tinted"
+                className="bg-rose-600 text-white"
+                icon={<LogOut />}
+                iconPosition="start"
                 onClick={handleDisconnect}
-                className="inline-flex items-center gap-2 rounded-full border border-rose-400/30 bg-rose-500/10 px-5 py-3 text-sm font-medium text-rose-200 hover:bg-rose-500/20 transition"
               >
-                <LogOut className="h-4 w-4" />
                 Disconnect
-              </button>
+              </GlassButton>
             </div>
           </div>
         ) : (
@@ -144,7 +148,7 @@ export function ConnectSpotifyPage({ onConnected }: ConnectSpotifyPageProps) {
                   value={clientIdInput}
                   onChange={(e) => setClientIdInput(e.target.value)}
                   placeholder="Enter your Spotify Developer Client ID"
-                  className="w-full rounded-xl border border-white/12 bg-black/40 px-4 py-3 text-sm text-white placeholder-white/30 focus:border-violet-electric focus:outline-none"
+                  className="w-full rounded-xl border border-white/12 bg-black/40 px-4 py-3 text-sm text-white placeholder-white/30 focus:border-violet-electric focus:outline-none transition-colors duration-200"
                 />
                 <p className="mt-2 text-[11px] text-white/45 flex items-center justify-between gap-2">
                   <span>Redirect URI: http://127.0.0.1:43821/callback</span>
@@ -174,22 +178,27 @@ export function ConnectSpotifyPage({ onConnected }: ConnectSpotifyPageProps) {
               </span>
             </div>
 
-            <div className="flex flex-col sm:flex-row gap-3 pt-2">
-              <button
-                type="button"
-                onClick={handleConnect}
-                disabled={isConnecting}
-                className="flex-1 rounded-full bg-white px-6 py-3.5 text-sm font-semibold text-void hover:scale-[1.01] disabled:opacity-60 transition shadow-[0_0_32px_rgba(139,92,246,0.4)]"
+            <div className="flex flex-col sm:flex-row items-center gap-3 pt-2">
+              <GlassActionButton
+                aria-label="Authorize with Spotify"
+                size="lg"
+                material="tinted"
+                className="bg-violet-600 text-white"
+                pendingLabel="Authorizing"
+                successLabel="Connected"
+                resetAfter={2500}
+                onAction={handleConnect}
               >
-                {isConnecting ? 'Waiting for Browser Auth...' : 'Authorize with Spotify'}
-              </button>
-              <button
-                type="button"
+                Authorize with Spotify
+              </GlassActionButton>
+              <GlassButton
+                size="lg"
+                material="clear"
+                tint={0.35}
                 onClick={enterDemoMode}
-                className="rounded-full border border-white/15 bg-white/5 px-6 py-3.5 text-sm font-medium text-white/85 hover:bg-white/10 transition"
               >
                 Use Demo Mode
-              </button>
+              </GlassButton>
             </div>
           </div>
         )}

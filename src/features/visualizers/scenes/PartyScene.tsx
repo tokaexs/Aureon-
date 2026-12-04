@@ -48,6 +48,9 @@ export default function PartyScene({
   const lasersGroupRef = useRef<THREE.Group>(null);
   const particlesRef = useRef<THREE.Points>(null);
 
+  const phaseRef = useRef(0);
+  const speedRef = useRef(0.6);
+
   const neonPink = useMemo(() => new THREE.Color('#EC4899'), []);
   const neonCyan = useMemo(() => new THREE.Color('#06B6D4'), []);
   const neonViolet = useMemo(() => new THREE.Color('#8B5CF6'), []);
@@ -72,52 +75,54 @@ export default function PartyScene({
     return arr;
   }, [particleCount]);
 
-  useFrame((state, delta) => {
-    const speed = reducedMotion ? 0.2 : (isPlaying ? 1.25 : 0.4) * intensity;
-    const t = state.clock.elapsedTime;
+  useFrame((_, delta) => {
+    const dt = Math.min(delta, 0.05);
+    const targetSpeed = reducedMotion ? 0.2 : (isPlaying ? 1.25 : 0.4) * intensity;
+    const damp = 1 - Math.exp(-3.5 * dt);
+    speedRef.current = THREE.MathUtils.lerp(speedRef.current, targetSpeed, damp);
+    phaseRef.current += dt * speedRef.current;
 
-    floorUniforms.uTime.value = t * speed;
+    const p = phaseRef.current;
+    floorUniforms.uTime.value = p;
 
     if (orbitalRingRef.current) {
-      orbitalRingRef.current.rotation.z += delta * 0.35 * speed;
+      orbitalRingRef.current.rotation.z += dt * 0.35 * speedRef.current;
     }
 
     if (lasersGroupRef.current && !reducedMotion) {
       lasersGroupRef.current.children.forEach((beam, idx) => {
         const dir = idx % 2 === 0 ? 1 : -1;
         beam.rotation.z =
-          (idx - 1.5) * 0.38 + Math.sin(t * 1.15 * speed + idx) * 0.15 * dir;
+          (idx - 1.5) * 0.38 + Math.sin(p * 1.15 + idx) * 0.15 * dir;
       });
     }
 
     if (particlesRef.current) {
-      particlesRef.current.rotation.y += delta * 0.04 * speed;
+      particlesRef.current.rotation.y += dt * 0.04 * speedRef.current;
     }
 
     if (!reducedMotion) {
-      camera.position.x = Math.sin(t * 0.35 * speed) * 0.16;
-      camera.position.y = Math.cos(t * 0.28 * speed) * 0.08;
+      const camDamp = 1 - Math.exp(-4 * dt);
+      camera.position.x = THREE.MathUtils.lerp(camera.position.x, Math.sin(p * 0.35) * 0.16, camDamp);
+      camera.position.y = THREE.MathUtils.lerp(camera.position.y, Math.cos(p * 0.28) * 0.08, camDamp);
       camera.lookAt(0, 0, 0);
     }
   });
 
   return (
     <>
-      {/* M1-optimized multi-point stage lighting */}
       <hemisphereLight args={['#a78bfa', '#090714', 0.85]} />
       <directionalLight position={[0, 5, 4]} intensity={1.3} color="#ffffff" />
       <pointLight position={[-3.2, 1.8, 2.2]} intensity={2.8} color={neonPink} />
       <pointLight position={[3.2, 1.8, 2.2]} intensity={2.6} color={neonCyan} />
       <pointLight position={[0, 0.8, -1.5]} intensity={2.2} color={neonViolet} />
 
-      {/* Realistic GLTF Speaker Towers */}
       <ConcertSpeakerRig
         isPlaying={isPlaying}
         intensity={intensity}
         reducedMotion={reducedMotion}
       />
 
-      {/* Floating GLTF Crystal & Iridescent Sculptures */}
       {!lowPerformance && (
         <FloatingCrystals
           isPlaying={isPlaying}
@@ -216,7 +221,7 @@ export default function PartyScene({
       {/* Neon Stage Particles */}
       <points ref={particlesRef}>
         <bufferGeometry>
-          <bufferAttribute attach="attributes-position" count={particleCount} array={particlePositions} itemSize={3} />
+          <bufferAttribute attach="attributes-position" args={[particlePositions, 3]} />
         </bufferGeometry>
         <pointsMaterial
           size={0.055}

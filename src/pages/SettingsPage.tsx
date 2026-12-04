@@ -1,8 +1,43 @@
 import { useState } from 'react';
-import { LogOut, RefreshCw, Shield, Sliders, Sparkles } from 'lucide-react';
+import { LogOut, Shield, Sliders, Sparkles } from 'lucide-react';
+import {
+  GlassActionButton,
+  GlassButton,
+  GlassTabs,
+} from '@/components/liquid-glass';
+import { RangeSlider } from '@/components/liquid-glass/controls/RangeSlider';
+import { Switch } from '@/components/liquid-glass/controls/Switch';
+import { GlassSelect } from '@/components/liquid-glass/glass-select';
+import { toast } from '@/components/liquid-glass/glass-toast';
 import { getElectronAPI } from '@/services/electronBridge';
 import { useSonoraStore } from '@/store/useSonoraStore';
 import { PerformanceMode, ThemePreset, VisualizerMode } from '@/types/sonora';
+
+const THEME_OPTIONS = [
+  { value: 'crimson-noir', label: 'Ambient Red & Crimson' },
+  { value: 'dynamic', label: 'Dynamic (From Album Artwork)' },
+  { value: 'midnight-violet', label: 'Midnight Violet' },
+  { value: 'deep-obsidian', label: 'Deep Obsidian' },
+  { value: 'aurora-blue', label: 'Aurora Blue' },
+];
+
+const PERFORMANCE_OPTIONS = [
+  { value: 'high', label: 'High (Full Detail & 1.25x DPR)' },
+  { value: 'balanced', label: 'Balanced (1.15x DPR)' },
+  { value: 'low', label: 'Low Power (Reduced Particles)' },
+];
+
+const VISUALIZER_OPTIONS: Array<{ value: VisualizerMode; label: string }> = [
+  { value: 'ambient', label: 'Ambient' },
+  { value: 'party', label: 'Party' },
+  { value: 'lyrics', label: 'Lyrics' },
+  { value: 'universe', label: '3D' },
+];
+
+const REACTIVITY_OPTIONS = [
+  { value: 'dynamic', label: 'Dynamic' },
+  { value: 'calm', label: 'Calm Drift' },
+];
 
 export function SettingsPage() {
   const api = getElectronAPI();
@@ -19,16 +54,23 @@ export function SettingsPage() {
     if (!api) return;
     const status = await api.spotify.disconnect();
     setConnectionStatus(status);
+    toast.info('Spotify disconnected');
   };
 
   const handleCheckUpdates = async () => {
-    if (!api) return;
+    if (!api) {
+      const msg = `SONORA v${windowState.appVersion} is up to date.`;
+      setUpdateMsg(msg);
+      toast.success('Up to date', { description: msg });
+      return;
+    }
     const res = await api.system.checkForUpdates();
     setUpdateMsg(res.message);
+    toast.info('Update check', { description: res.message });
   };
 
   return (
-    <section className="relative z-10 h-full w-full overflow-y-auto px-6 md:px-24 pt-16 pb-36">
+    <section className="relative z-10 h-full w-full overflow-y-auto px-6 md:px-20 pt-8 pb-36">
       <div className="mx-auto max-w-3xl space-y-6">
         <div>
           <p className="text-xs font-medium uppercase tracking-[0.3em] text-violet-glow mb-2">
@@ -39,7 +81,7 @@ export function SettingsPage() {
 
         {/* Spotify Account Card */}
         <div className="glass-surface rounded-3xl p-6 space-y-4">
-          <div className="flex items-center justify-between">
+          <div className="flex flex-wrap items-center justify-between gap-3">
             <div>
               <h3 className="font-display text-lg font-semibold text-white">Spotify Account</h3>
               <p className="text-xs text-white/55">
@@ -49,22 +91,25 @@ export function SettingsPage() {
               </p>
             </div>
             {connectionStatus.connected ? (
-              <button
-                type="button"
+              <GlassButton
+                size="md"
+                material="tinted"
+                className="bg-rose-600 text-white"
+                icon={<LogOut />}
+                iconPosition="start"
                 onClick={handleDisconnect}
-                className="inline-flex items-center gap-2 rounded-full border border-rose-400/30 bg-rose-500/10 px-4 py-2 text-xs font-medium text-rose-200 hover:bg-rose-500/20 transition"
               >
-                <LogOut className="h-3.5 w-3.5" />
                 Disconnect
-              </button>
+              </GlassButton>
             ) : (
-              <button
-                type="button"
+              <GlassButton
+                size="md"
+                material="tinted"
+                className="bg-violet-600 text-white"
                 onClick={() => setRoute('connect')}
-                className="rounded-full bg-white px-4 py-2 text-xs font-semibold text-void hover:scale-[1.02] transition"
               >
                 Connect Spotify
-              </button>
+              </GlassButton>
             )}
           </div>
 
@@ -77,138 +122,143 @@ export function SettingsPage() {
               value={settings.spotifyClientId}
               onChange={(e) => void updateSettings({ spotifyClientId: e.target.value })}
               placeholder="Set via SPOTIFY_CLIENT_ID in .env or enter here"
-              className="w-full rounded-xl border border-white/12 bg-black/40 px-3.5 py-2.5 text-sm text-white placeholder-white/30 focus:border-violet-electric focus:outline-none"
+              className="w-full rounded-xl border border-white/12 bg-black/40 px-3.5 py-2.5 text-sm text-white placeholder-white/30 focus:border-violet-electric focus:outline-none transition-colors duration-200"
             />
           </div>
         </div>
 
         {/* Visual & Theme Preferences */}
-        <div className="glass-surface rounded-3xl p-6 space-y-5">
+        <div className="glass-surface rounded-3xl p-6 space-y-6">
           <div className="flex items-center gap-2 text-white">
             <Sparkles className="h-4 w-4 text-violet-glow" />
             <h3 className="font-display text-lg font-semibold">Visual &amp; Theme Engine</h3>
           </div>
 
-          <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
-            <div>
-              <label className="block text-xs text-white/60 mb-1.5">Theme Palette</label>
-              <select
-                value={settings.themePreset}
-                onChange={(e) => void updateSettings({ themePreset: e.target.value as ThemePreset })}
-                className="w-full rounded-xl border border-white/12 bg-[#0c0c16] px-3.5 py-2.5 text-sm text-white focus:border-violet-electric focus:outline-none"
-              >
-                <option value="crimson-noir">Ambient Red &amp; Crimson</option>
-                <option value="dynamic">Dynamic (From Album Artwork)</option>
-                <option value="midnight-violet">Midnight Violet</option>
-                <option value="deep-obsidian">Deep Obsidian</option>
-                <option value="aurora-blue">Aurora Blue</option>
-              </select>
-            </div>
+          <div className="grid grid-cols-1 sm:grid-cols-2 gap-5">
+            <GlassSelect
+              label="Theme Palette"
+              placeholder="Select palette"
+              className="w-full"
+              options={THEME_OPTIONS}
+              value={settings.themePreset}
+              onValueChange={(val) => {
+                if (val) void updateSettings({ themePreset: val as ThemePreset });
+              }}
+            />
 
-            <div>
-              <label className="block text-xs text-white/60 mb-1.5">Default Visualizer</label>
-              <select
-                value={settings.defaultVisualizer}
-                onChange={(e) =>
-                  void updateSettings({ defaultVisualizer: e.target.value as VisualizerMode })
-                }
-                className="w-full rounded-xl border border-white/12 bg-[#0c0c16] px-3.5 py-2.5 text-sm text-white focus:border-violet-electric focus:outline-none"
-              >
-                <option value="ambient">Ambient</option>
-                <option value="party">Party</option>
-                <option value="lyrics">Lyrics</option>
-                <option value="universe">3D Universe</option>
-              </select>
-            </div>
-          </div>
-
-          <div>
-            <div className="flex items-center justify-between text-xs mb-2">
-              <span className="text-white/60">Animation Intensity</span>
-              <span className="font-mono text-violet-glow">
-                {Math.round(settings.animationIntensity * 100)}%
-              </span>
-            </div>
-            <input
-              type="range"
-              min={0.25}
-              max={1.5}
-              step={0.05}
-              value={settings.animationIntensity}
-              onChange={(e) =>
-                void updateSettings({ animationIntensity: Number(e.target.value) })
-              }
-              className="w-full accent-violet-500"
+            <GlassSelect
+              label="Performance Mode"
+              placeholder="Select performance"
+              className="w-full"
+              options={PERFORMANCE_OPTIONS}
+              value={settings.performanceMode}
+              onValueChange={(val) => {
+                if (val) void updateSettings({ performanceMode: val as PerformanceMode });
+              }}
             />
           </div>
 
-          <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
-            <div>
-              <label className="block text-xs text-white/60 mb-1.5">Performance Mode</label>
-              <select
-                value={settings.performanceMode}
-                onChange={(e) =>
-                  void updateSettings({ performanceMode: e.target.value as PerformanceMode })
+          <div className="grid grid-cols-1 sm:grid-cols-2 gap-5">
+            <div className="space-y-2">
+              <div className="text-xs font-medium text-white/65">Default Visualizer</div>
+              <GlassTabs
+                aria-label="Default visualizer"
+                size="md"
+                value={settings.defaultVisualizer}
+                onValueChange={(val) =>
+                  void updateSettings({ defaultVisualizer: val as VisualizerMode })
                 }
-                className="w-full rounded-xl border border-white/12 bg-[#0c0c16] px-3.5 py-2.5 text-sm text-white focus:border-violet-electric focus:outline-none"
-              >
-                <option value="high">High (Full Bloom &amp; 2x DPR)</option>
-                <option value="balanced">Balanced (Bloom &amp; 1.5x DPR)</option>
-                <option value="low">Low Performance (No Post-Processing)</option>
-              </select>
+                highlightClassName="bg-violet-500/85"
+                options={VISUALIZER_OPTIONS}
+              />
             </div>
 
-            <div>
-              <label className="block text-xs text-white/60 mb-1.5">
-                Metadata Motion Reactivity
-              </label>
-              <select
+            <div className="space-y-2">
+              <div className="text-xs font-medium text-white/65">Metadata Motion Reactivity</div>
+              <GlassTabs
+                aria-label="Metadata motion reactivity"
+                size="md"
                 value={settings.metadataReactivity}
-                onChange={(e) =>
+                onValueChange={(val) =>
                   void updateSettings({
-                    metadataReactivity: e.target.value as 'dynamic' | 'calm',
+                    metadataReactivity: val as 'dynamic' | 'calm',
                   })
                 }
-                className="w-full rounded-xl border border-white/12 bg-[#0c0c16] px-3.5 py-2.5 text-sm text-white focus:border-violet-electric focus:outline-none"
-              >
-                <option value="dynamic">Dynamic (Playback State &amp; Artwork)</option>
-                <option value="calm">Calm Drift (Minimal Reactivity)</option>
-              </select>
+                highlightClassName="bg-violet-500/85"
+                options={REACTIVITY_OPTIONS}
+              />
             </div>
           </div>
 
-          <div className="space-y-3 pt-2">
-            <label className="flex items-center justify-between cursor-pointer">
-              <span className="text-sm text-white/80">Reduced Motion</span>
-              <input
-                type="checkbox"
+          <div className="pt-1">
+            <RangeSlider
+              label="Animation Intensity"
+              min={25}
+              max={150}
+              step={5}
+              size="md"
+              theme="dark"
+              color="#8B5CF6"
+              value={Math.round(settings.animationIntensity * 100)}
+              onChange={(val) =>
+                void updateSettings({ animationIntensity: Number((val / 100).toFixed(2)) })
+              }
+            />
+          </div>
+
+          <div className="space-y-4 pt-2 border-t border-white/[0.08]">
+            <div className="flex items-center justify-between">
+              <div>
+                <div className="text-sm font-medium text-white/90">Reduced Motion</div>
+                <div className="text-xs text-white/45">
+                  Softens 3D camera motion and page transitions
+                </div>
+              </div>
+              <Switch
+                label=""
+                size="md"
+                theme="dark"
+                color="#8B5CF6"
                 checked={settings.reducedMotion}
-                onChange={(e) => void updateSettings({ reducedMotion: e.target.checked })}
-                className="h-4 w-4 accent-violet-500"
+                onChange={(checked) => void updateSettings({ reducedMotion: checked })}
               />
-            </label>
-            <label className="flex items-center justify-between cursor-pointer">
-              <span className="text-sm text-white/80">Auto-hide HUD in Fullscreen</span>
-              <input
-                type="checkbox"
+            </div>
+
+            <div className="flex items-center justify-between">
+              <div>
+                <div className="text-sm font-medium text-white/90">Auto-hide HUD in Fullscreen</div>
+                <div className="text-xs text-white/45">
+                  Fades chrome away after 3 seconds of pointer inactivity
+                </div>
+              </div>
+              <Switch
+                label=""
+                size="md"
+                theme="dark"
+                color="#8B5CF6"
                 checked={settings.autoHideHudInFullscreen}
-                onChange={(e) =>
-                  void updateSettings({ autoHideHudInFullscreen: e.target.checked })
-                }
-                className="h-4 w-4 accent-violet-500"
+                onChange={(checked) => void updateSettings({ autoHideHudInFullscreen: checked })}
               />
-            </label>
-            <label className="flex items-center justify-between cursor-pointer">
-              <span className="text-sm text-white/80">Hide Navigation &amp; Controls in Fullscreen</span>
-              <input
-                type="checkbox"
+            </div>
+
+            <div className="flex items-center justify-between">
+              <div>
+                <div className="text-sm font-medium text-white/90">
+                  Hide Navigation &amp; Controls in Fullscreen
+                </div>
+                <div className="text-xs text-white/45">
+                  Pure edge-to-edge visualizer stage when fullscreen is active
+                </div>
+              </div>
+              <Switch
+                label=""
+                size="md"
+                theme="dark"
+                color="#8B5CF6"
                 checked={settings.hideControlsInFullscreen}
-                onChange={(e) =>
-                  void updateSettings({ hideControlsInFullscreen: e.target.checked })
-                }
-                className="h-4 w-4 accent-violet-500"
+                onChange={(checked) => void updateSettings({ hideControlsInFullscreen: checked })}
               />
-            </label>
+            </div>
           </div>
         </div>
 
@@ -224,15 +274,24 @@ export function SettingsPage() {
             Mode.
           </p>
 
-          <label className="flex items-center justify-between cursor-pointer">
-            <span className="text-sm text-white/80">Enable Licensed Lyrics Provider</span>
-            <input
-              type="checkbox"
+          <div className="flex items-center justify-between">
+            <div>
+              <div className="text-sm font-medium text-white/90">
+                Enable Licensed Lyrics Provider
+              </div>
+              <div className="text-xs text-white/45">
+                Syncs live vocal timestamps from your configured endpoint
+              </div>
+            </div>
+            <Switch
+              label=""
+              size="md"
+              theme="dark"
+              color="#8B5CF6"
               checked={settings.enableLicensedLyrics}
-              onChange={(e) => void updateSettings({ enableLicensedLyrics: e.target.checked })}
-              className="h-4 w-4 accent-violet-500"
+              onChange={(checked) => void updateSettings({ enableLicensedLyrics: checked })}
             />
-          </label>
+          </div>
 
           <div>
             <label className="block text-xs text-white/60 mb-1.5">
@@ -243,7 +302,7 @@ export function SettingsPage() {
               value={settings.lyricsProviderUrl}
               onChange={(e) => void updateSettings({ lyricsProviderUrl: e.target.value })}
               placeholder="https://your-licensed-lyrics-endpoint.example/get"
-              className="w-full rounded-xl border border-white/12 bg-black/40 px-3.5 py-2.5 text-sm text-white placeholder-white/30 focus:border-violet-electric focus:outline-none"
+              className="w-full rounded-xl border border-white/12 bg-black/40 px-3.5 py-2.5 text-sm text-white placeholder-white/30 focus:border-violet-electric focus:outline-none transition-colors duration-200"
             />
           </div>
         </div>
@@ -262,14 +321,18 @@ export function SettingsPage() {
             </div>
           </div>
 
-          <button
-            type="button"
-            onClick={handleCheckUpdates}
-            className="inline-flex items-center gap-2 rounded-full border border-white/15 bg-white/5 px-4 py-2 text-xs font-medium text-white hover:bg-white/10 transition"
+          <GlassActionButton
+            aria-label="Check for Updates"
+            size="md"
+            material="tinted"
+            className="bg-neutral-900 text-white"
+            pendingLabel="Checking"
+            successLabel="Up to date"
+            resetAfter={3000}
+            onAction={handleCheckUpdates}
           >
-            <RefreshCw className="h-3.5 w-3.5" />
             Check for Updates
-          </button>
+          </GlassActionButton>
 
           {updateMsg && (
             <p className="w-full text-xs text-violet-glow/90 pt-1">{updateMsg}</p>

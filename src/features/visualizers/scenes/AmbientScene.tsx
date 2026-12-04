@@ -82,6 +82,9 @@ export default function AmbientScene({
   const ringRef = useRef<THREE.Mesh>(null);
   const particlesRef = useRef<THREE.Points>(null);
 
+  const phaseRef = useRef(0);
+  const motionRef = useRef(0.5);
+
   const warmCol = useMemo(() => new THREE.Color('#FDBA74'), []);
   const lavenderCol = useMemo(() => new THREE.Color('#A78BFA'), []);
   const blossomCol = useMemo(() => new THREE.Color('#F472B6'), []);
@@ -111,7 +114,7 @@ export default function AmbientScene({
     () => [
       { pos: [-2.85, 1.55, -1.0] as [number, number, number], scale: 0.58, speed: 0.28, phase: 0.2 },
       { pos: [1.55, 1.65, -2.0] as [number, number, number], scale: 0.24, speed: 0.35, phase: 1.5 },
-      { pos: [-3.35, -1.55, -0.6] as [number, number, number], scale: 0.92, speed: 0.12, phase: 2.8 }, // Half-submerged dome
+      { pos: [-3.35, -1.55, -0.6] as [number, number, number], scale: 0.92, speed: 0.12, phase: 2.8 },
     ],
     []
   );
@@ -127,36 +130,42 @@ export default function AmbientScene({
     return arr;
   }, [particleCount]);
 
-  useFrame((state, delta) => {
-    const motion = reducedMotion ? 0.12 : (isPlaying ? 0.85 : 0.35) * intensity;
-    const t = state.clock.elapsedTime;
-    uniforms.uTime.value = t * motion;
+  useFrame((_, delta) => {
+    const dt = Math.min(delta, 0.05);
+    const targetMotion = reducedMotion ? 0.12 : (isPlaying ? 0.85 : 0.35) * intensity;
+    const damp = 1 - Math.exp(-3.5 * dt);
+    motionRef.current = THREE.MathUtils.lerp(motionRef.current, targetMotion, damp);
+    phaseRef.current += dt * motionRef.current;
+
+    const p = phaseRef.current;
+    uniforms.uTime.value = p;
 
     if (bubblesRef.current) {
       bubblesRef.current.children.forEach((child, idx) => {
         const cfg = floatingBubbles[idx];
         if (!cfg) return;
         const amp = idx === 2 ? 0.04 : 0.22;
-        child.position.y = cfg.pos[1] + Math.sin(t * cfg.speed * motion + cfg.phase) * amp;
+        child.position.y = cfg.pos[1] + Math.sin(p * cfg.speed + cfg.phase) * amp;
       });
     }
 
     if (waveRef.current && !reducedMotion) {
-      waveRef.current.position.y = Math.sin(t * 0.35 * motion) * 0.08;
+      waveRef.current.position.y = Math.sin(p * 0.35) * 0.08;
     }
 
     if (ringRef.current) {
-      const pulse = 1 + Math.sin(t * 0.8 * motion) * 0.015;
+      const pulse = 1 + Math.sin(p * 0.8) * 0.015;
       ringRef.current.scale.setScalar(pulse);
     }
 
     if (particlesRef.current) {
-      particlesRef.current.rotation.y += delta * 0.012 * motion;
+      particlesRef.current.rotation.y += dt * 0.012 * motionRef.current;
     }
 
     if (!reducedMotion) {
-      camera.position.x = Math.sin(t * 0.12 * motion) * 0.14;
-      camera.position.y = Math.cos(t * 0.1 * motion) * 0.08;
+      const camDamp = 1 - Math.exp(-4 * dt);
+      camera.position.x = THREE.MathUtils.lerp(camera.position.x, Math.sin(p * 0.12) * 0.14, camDamp);
+      camera.position.y = THREE.MathUtils.lerp(camera.position.y, Math.cos(p * 0.1) * 0.08, camDamp);
       camera.lookAt(0, 0, 0);
     }
   });
@@ -220,12 +229,10 @@ export default function AmbientScene({
           <dodecahedronGeometry args={[1.0, 1]} />
           <meshStandardMaterial color="#120e1c" roughness={0.88} metalness={0.2} />
         </mesh>
-        {/* Tree Trunk */}
         <mesh position={[-0.2, 0.85, 0.1]} rotation={[0, 0, -0.15]}>
           <cylinderGeometry args={[0.06, 0.12, 1.1, 8]} />
           <meshStandardMaterial color="#1f1628" roughness={0.9} />
         </mesh>
-        {/* Glowing Sakura/Sunset Canopy */}
         <mesh position={[-0.3, 1.55, 0.1]} scale={[1.15, 0.62, 0.9]}>
           <icosahedronGeometry args={[0.85, 1]} />
           <meshStandardMaterial
@@ -252,7 +259,7 @@ export default function AmbientScene({
       {/* Soft Sunset Dust Motes */}
       <points ref={particlesRef}>
         <bufferGeometry>
-          <bufferAttribute attach="attributes-position" count={particleCount} array={particlePositions} itemSize={3} />
+          <bufferAttribute attach="attributes-position" args={[particlePositions, 3]} />
         </bufferGeometry>
         <pointsMaterial
           size={0.04}

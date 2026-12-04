@@ -149,6 +149,9 @@ export default function UniverseScene({
   const ribbon2Ref = useRef<THREE.Mesh>(null);
   const particlesRef = useRef<THREE.Points>(null);
 
+  const phaseRef = useRef(0);
+  const motionRef = useRef(0.5);
+
   const primaryCol = useMemo(() => new THREE.Color(palette.primary), [palette.primary]);
   const secondaryCol = useMemo(() => new THREE.Color(palette.secondary), [palette.secondary]);
   const accentCol = useMemo(() => new THREE.Color(palette.accent), [palette.accent]);
@@ -176,12 +179,15 @@ export default function UniverseScene({
     return arr;
   }, [particleCount]);
 
-  useFrame((state, delta) => {
-    const motion = reducedMotion ? 0.15 : (isPlaying ? 1.0 : 0.35) * intensity;
-    const t = state.clock.elapsedTime;
-    const lerpFactor = 1 - Math.exp(-2.8 * delta);
+  useFrame((_, delta) => {
+    const dt = Math.min(delta, 0.05);
+    const targetMotion = reducedMotion ? 0.15 : (isPlaying ? 1.0 : 0.35) * intensity;
+    const lerpFactor = 1 - Math.exp(-3.0 * dt);
+    motionRef.current = THREE.MathUtils.lerp(motionRef.current, targetMotion, lerpFactor);
+    phaseRef.current += dt * motionRef.current;
 
-    sharedUniforms.uTime.value = t * motion;
+    const p = phaseRef.current;
+    sharedUniforms.uTime.value = p;
     sharedUniforms.uAmp.value = THREE.MathUtils.lerp(
       sharedUniforms.uAmp.value,
       isPlaying ? 1.0 : 0.55,
@@ -192,24 +198,25 @@ export default function UniverseScene({
     sharedUniforms.uAccent.value.lerp(accentCol, lerpFactor);
 
     if (ribbon1Ref.current) {
-      ribbon1Ref.current.rotation.z += delta * 0.06 * motion;
-      ribbon1Ref.current.rotation.x = 1.05 + Math.sin(t * 0.25 * motion) * 0.08;
-      ribbon1Ref.current.rotation.y = -0.35 + Math.cos(t * 0.2 * motion) * 0.08;
+      ribbon1Ref.current.rotation.z += dt * 0.06 * motionRef.current;
+      ribbon1Ref.current.rotation.x = 1.05 + Math.sin(p * 0.25) * 0.08;
+      ribbon1Ref.current.rotation.y = -0.35 + Math.cos(p * 0.2) * 0.08;
     }
 
     if (ribbon2Ref.current) {
-      ribbon2Ref.current.rotation.z -= delta * 0.045 * motion;
-      ribbon2Ref.current.rotation.x = -0.95 + Math.cos(t * 0.22 * motion) * 0.08;
-      ribbon2Ref.current.rotation.y = 0.4 + Math.sin(t * 0.18 * motion) * 0.08;
+      ribbon2Ref.current.rotation.z -= dt * 0.045 * motionRef.current;
+      ribbon2Ref.current.rotation.x = -0.95 + Math.cos(p * 0.22) * 0.08;
+      ribbon2Ref.current.rotation.y = 0.4 + Math.sin(p * 0.18) * 0.08;
     }
 
     if (particlesRef.current) {
-      particlesRef.current.rotation.y += delta * 0.015 * motion;
+      particlesRef.current.rotation.y += dt * 0.015 * motionRef.current;
     }
 
     if (!reducedMotion) {
-      camera.position.x = Math.sin(t * 0.14 * motion) * 0.22;
-      camera.position.y = Math.cos(t * 0.11 * motion) * 0.12;
+      const camDamp = 1 - Math.exp(-4 * dt);
+      camera.position.x = THREE.MathUtils.lerp(camera.position.x, Math.sin(p * 0.14) * 0.22, camDamp);
+      camera.position.y = THREE.MathUtils.lerp(camera.position.y, Math.cos(p * 0.11) * 0.12, camDamp);
       camera.lookAt(0, 0, 0);
     }
   });
@@ -276,7 +283,7 @@ export default function UniverseScene({
       {/* Luminous Floating Motes */}
       <points ref={particlesRef}>
         <bufferGeometry>
-          <bufferAttribute attach="attributes-position" count={particleCount} array={particlePositions} itemSize={3} />
+          <bufferAttribute attach="attributes-position" args={[particlePositions, 3]} />
         </bufferGeometry>
         <pointsMaterial
           size={0.048}

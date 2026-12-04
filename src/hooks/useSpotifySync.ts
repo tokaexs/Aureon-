@@ -1,8 +1,9 @@
-import { useEffect, useRef, useState } from 'react';
+import { useEffect } from 'react';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { getElectronAPI } from '@/services/electronBridge';
 import { DEMO_RECENTLY_PLAYED } from '@/services/mockSpotify';
 import { useSonoraStore } from '@/store/useSonoraStore';
+import { syncPlaybackClock } from '@/utils/playbackClock';
 
 export function useSpotifySync() {
   const api = getElectronAPI();
@@ -11,7 +12,7 @@ export function useSpotifySync() {
   const connectionStatus = useSonoraStore((s) => s.connectionStatus);
   const setConnectionStatus = useSonoraStore((s) => s.setConnectionStatus);
   const setPlayback = useSonoraStore((s) => s.setPlayback);
-  const tickDemoProgress = useSonoraStore((s) => s.tickDemoProgress);
+  const demoControl = useSonoraStore((s) => s.demoControl);
   const playback = useSonoraStore((s) => s.playback);
   const route = useSonoraStore((s) => s.route);
   const setRoute = useSonoraStore((s) => s.setRoute);
@@ -52,42 +53,40 @@ export function useSpotifySync() {
     }
   }, [playbackQuery.data, isDemoMode, setPlayback]);
 
-  // Drift-free local progress interpolation (avoids 3s poll snap-backs)
-  const [interpolatedMs, setInterpolatedMs] = useState(0);
-  const interpolatedRef = useRef(0);
-  const lastTrackIdRef = useRef<string | null>(null);
-
+  // Sync the zero-rerender 60fps playback clock whenever authoritative playback state changes
   useEffect(() => {
-    const trackId = playback.track?.id ?? null;
-    const drift = Math.abs(interpolatedRef.current - playback.progressMs);
+    syncPlaybackClock({
+      progressMs: playback.progressMs,
+      durationMs: playback.track?.durationMs ?? 1,
+      isPlaying: playback.isPlaying,
+      trackId: playback.track?.id ?? null,
+      forceSnap: isDemoMode,
+    });
+  }, [
+    playback.progressMs,
+    playback.track?.id,
+    playback.track?.durationMs,
+    playback.isPlaying,
+    playback.timestamp,
+    isDemoMode,
+  ]);
 
-    // Only snap on track change, pause, or real seek (> 1.4s drift)
-    if (trackId !== lastTrackIdRef.current || !playback.isPlaying || drift > 1400) {
-      lastTrackIdRef.current = trackId;
-      interpolatedRef.current = playback.progressMs;
-      setInterpolatedMs(playback.progressMs);
-    }
-  }, [playback.progressMs, playback.track?.id, playback.isPlaying]);
-
+  // In demo mode, schedule a single timer for track end instead of ticking Zustand 10x/sec
   useEffect(() => {
-    let lastTick = performance.now();
-    const interval = setInterval(() => {
-      const now = performance.now();
-      const dt = now - lastTick;
-      lastTick = now;
-
-      if (isDemoMode) {
-        tickDemoProgress(dt);
-        return;
-      }
-      if (playback.isPlaying && playback.track) {
-        const next = Math.min(playback.track.durationMs, interpolatedRef.current + dt);
-        interpolatedRef.current = next;
-        setInterpolatedMs(next);
-      }
-    }, 100);
-    return () => clearInterval(interval);
-  }, [isDemoMode, playback.isPlaying, playback.track, tickDemoProgress]);
+    if (!isDemoMode || !playback.isPlaying || !playback.track) return;
+    const remainingMs = Math.max(250, playback.track.durationMs - playback.progressMs);
+    const timer = window.setTimeout(() => {
+      demoControl('next');
+    }, remainingMs);
+    return () => window.clearTimeout(timer);
+  }, [
+    isDemoMode,
+    playback.isPlaying,
+    playback.track,
+    playback.progressMs,
+    playback.timestamp,
+    demoControl,
+  ]);
 
   const recentlyPlayedQuery = useQuery({
     queryKey: ['spotify-recently-played', isDemoMode],
@@ -107,7 +106,6 @@ export function useSpotifySync() {
   };
 
   return {
-    interpolatedMs: isDemoMode ? playback.progressMs : interpolatedMs,
     isLoadingPlayback: playbackQuery.isLoading,
     playbackError: playbackQuery.error instanceof Error ? playbackQuery.error.message : null,
     recentlyPlayed: recentlyPlayedQuery.data ?? [],
