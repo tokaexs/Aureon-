@@ -251,14 +251,16 @@ function createTray(): void {
 }
 
 function createMainWindow(): void {
-  const iconPath = getAssetPath('build', 'icon.png');
+  const buildIconPath = getAssetPath('build', 'icon.png');
+  const assetIconPath = getAssetPath('assets', 'icon.png');
+  const iconPath = fs.existsSync(buildIconPath) ? buildIconPath : assetIconPath;
   const windowIcon = fs.existsSync(iconPath) ? nativeImage.createFromPath(iconPath) : undefined;
 
   mainWindow = new BrowserWindow({
     width: 1440,
     height: 900,
-    minWidth: 1024,
-    minHeight: 680,
+    minWidth: 760,
+    minHeight: 560,
     backgroundColor: '#040407',
     show: false,
     title: 'SONORA',

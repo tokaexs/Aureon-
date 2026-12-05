@@ -236,13 +236,15 @@ function createTray() {
     }
 }
 function createMainWindow() {
-    const iconPath = getAssetPath('build', 'icon.png');
+    const buildIconPath = getAssetPath('build', 'icon.png');
+    const assetIconPath = getAssetPath('assets', 'icon.png');
+    const iconPath = node_fs_1.default.existsSync(buildIconPath) ? buildIconPath : assetIconPath;
     const windowIcon = node_fs_1.default.existsSync(iconPath) ? electron_1.nativeImage.createFromPath(iconPath) : undefined;
     mainWindow = new electron_1.BrowserWindow({
         width: 1440,
         height: 900,
-        minWidth: 1024,
-        minHeight: 680,
+        minWidth: 760,
+        minHeight: 560,
         backgroundColor: '#040407',
         show: false,
         title: 'SONORA',

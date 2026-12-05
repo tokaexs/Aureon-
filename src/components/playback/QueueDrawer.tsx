@@ -37,14 +37,24 @@ export function QueueDrawer() {
   return (
     <AnimatePresence>
       {queueOpen && (
-        <motion.aside
-          initial={{ opacity: 0, x: 28 }}
-          animate={{ opacity: 1, x: 0 }}
-          exit={{ opacity: 0, x: 28 }}
-          transition={{ duration: 0.24, ease: [0.22, 1, 0.36, 1] }}
-          className="fixed right-4 top-16 bottom-28 z-40 w-[min(340px,calc(100vw-2rem))]"
-          aria-label="Up Next Queue"
-        >
+        <>
+          <motion.div
+            initial={{ opacity: 0 }}
+            animate={{ opacity: 1 }}
+            exit={{ opacity: 0 }}
+            transition={{ duration: 0.18 }}
+            onClick={() => setQueueOpen(false)}
+            className="fixed inset-0 z-40 bg-black/35 backdrop-blur-[2px]"
+            aria-hidden="true"
+          />
+          <motion.aside
+            initial={{ opacity: 0, x: 28 }}
+            animate={{ opacity: 1, x: 0 }}
+            exit={{ opacity: 0, x: 28 }}
+            transition={{ duration: 0.24, ease: [0.22, 1, 0.36, 1] }}
+            className="fixed right-3 sm:right-4 top-16 bottom-4 sm:top-20 sm:bottom-28 z-50 w-[min(340px,calc(100vw-1.5rem))]"
+            aria-label="Up Next Queue"
+          >
           <GlassCard className="flex h-full flex-col overflow-hidden border border-white/15 p-4">
             <div className="mb-3 flex items-center justify-between">
               <div className="flex items-center gap-2">
@@ -131,6 +141,7 @@ export function QueueDrawer() {
             </div>
           </GlassCard>
         </motion.aside>
+        </>
       )}
     </AnimatePresence>
   );

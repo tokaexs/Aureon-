@@ -10,3 +10,5 @@ build/
 release/
 dist/
 node_modules/
+.agents/
+.vscode/

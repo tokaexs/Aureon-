@@ -102,6 +102,7 @@ interface SonoraStoreState {
   playlists: SonoraPlaylist[];
   selectedPlaylistId: string;
   openCreatePlaylist: boolean;
+  sidebarCollapsed: boolean;
   hudVisible: boolean;
   queueOpen: boolean;
   searchOpen: boolean;
@@ -110,6 +111,7 @@ interface SonoraStoreState {
   starFormationOverride: StarFormationOverride;
   particleDensity: number;
   colorLock: boolean;
+  beatSync: boolean;
   visualizerPresets: VisualizerPreset[];
   likedTrackIds: Record<string, boolean>;
   palette: ArtworkPalette;
@@ -132,6 +134,7 @@ interface SonoraStoreState {
   setStarFormationOverride: (formation: StarFormationOverride) => void;
   setParticleDensity: (density: number) => void;
   setColorLock: (locked: boolean) => void;
+  setBeatSync: (enabled: boolean) => void;
   saveVisualizerPreset: (name: string) => VisualizerPreset;
   applyVisualizerPreset: (id: string) => void;
   deleteVisualizerPreset: (id: string) => void;
@@ -142,6 +145,8 @@ interface SonoraStoreState {
   setRepeatState: (mode: RepeatMode) => void;
   setSelectedPlaylistId: (id: string) => void;
   setOpenCreatePlaylist: (open: boolean) => void;
+  setSidebarCollapsed: (collapsed: boolean) => void;
+  toggleSidebarCollapsed: () => void;
   createPlaylist: (name: string, description: string, trackIds: string[]) => SonoraPlaylist;
   deletePlaylist: (id: string) => void;
   toggleTrackInPlaylist: (playlistId: string, trackId: string) => void;
@@ -172,6 +177,7 @@ export const useSonoraStore = create<SonoraStoreState>((set, get) => ({
   playlists: loadStoredCustomPlaylists(),
   selectedPlaylistId: loadStoredCustomPlaylists()[0]?.id ?? '',
   openCreatePlaylist: false,
+  sidebarCollapsed: false,
   hudVisible: true,
   queueOpen: false,
   searchOpen: false,
@@ -180,6 +186,7 @@ export const useSonoraStore = create<SonoraStoreState>((set, get) => ({
   starFormationOverride: 'auto',
   particleDensity: 1,
   colorLock: false,
+  beatSync: true,
   visualizerPresets: loadStoredPresets(),
   likedTrackIds: loadStoredLikes(),
   palette: INITIAL_PALETTE,
@@ -244,6 +251,8 @@ export const useSonoraStore = create<SonoraStoreState>((set, get) => ({
     set({ particleDensity: Math.max(0.5, Math.min(1.5, particleDensity)) }),
 
   setColorLock: (colorLock) => set({ colorLock }),
+
+  setBeatSync: (beatSync) => set({ beatSync }),
 
   saveVisualizerPreset: (name) => {
     const s = get();
@@ -327,6 +336,10 @@ export const useSonoraStore = create<SonoraStoreState>((set, get) => ({
   setSelectedPlaylistId: (selectedPlaylistId) => set({ selectedPlaylistId }),
 
   setOpenCreatePlaylist: (openCreatePlaylist) => set({ openCreatePlaylist }),
+
+  setSidebarCollapsed: (sidebarCollapsed) => set({ sidebarCollapsed }),
+
+  toggleSidebarCollapsed: () => set((s) => ({ sidebarCollapsed: !s.sidebarCollapsed })),
 
   createPlaylist: (name, description, trackIds) => {
     const created: SonoraPlaylist = {

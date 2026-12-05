@@ -60,6 +60,9 @@ export function TopModeBar() {
   const setRoute = useSonoraStore((s) => s.setRoute);
   const windowState = useSonoraStore((s) => s.windowState);
   const hudVisible = useSonoraStore((s) => s.hudVisible);
+  const connected = useSonoraStore(
+    (s) => s.connectionStatus.connected || s.ytMusicStatus.connected
+  );
   const queueOpen = useSonoraStore((s) => s.queueOpen);
   const setQueueOpen = useSonoraStore((s) => s.setQueueOpen);
   const setSearchOpen = useSonoraStore((s) => s.setSearchOpen);
@@ -73,7 +76,7 @@ export function TopModeBar() {
   const isMac = windowState.platform === 'darwin';
   const hideInFullscreen = windowState.isFullScreen && hideControlsInFullscreen && !hudVisible;
   const showModePills = route === 'now-playing';
-  const isWelcome = route === 'welcome';
+  const isWelcome = route === 'welcome' && !connected;
 
   const handleModeChange = (next: string) => {
     const mode = next as VisualizerMode;
@@ -243,15 +246,17 @@ export function TopModeBar() {
 
       {/* Mobile (< md) Visualizer Mode Row — Clean non-overlapping row */}
       {showModePills && (
-        <div className="app-no-drag flex md:hidden justify-center px-4 pb-2 overflow-x-auto no-scrollbar">
-          <GlassTabs
-            aria-label="Visualizer mode mobile"
-            size="sm"
-            value={visualizer}
-            onValueChange={handleModeChange}
-            highlightClassName="bg-violet-600"
-            options={MODE_OPTIONS}
-          />
+        <div className="app-no-drag flex md:hidden justify-start sm:justify-center px-4 pb-2 overflow-x-auto no-scrollbar">
+          <div className="shrink-0">
+            <GlassTabs
+              aria-label="Visualizer mode mobile"
+              size="sm"
+              value={visualizer}
+              onValueChange={handleModeChange}
+              highlightClassName="bg-violet-600"
+              options={MODE_OPTIONS}
+            />
+          </div>
         </div>
       )}
     </header>

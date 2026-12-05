@@ -10,6 +10,7 @@ interface SceneProps {
   isPlaying: boolean;
   reducedMotion: boolean;
   lowPerformance: boolean;
+  beatSync?: boolean;
 }
 
 const PLANET_VERT = `
@@ -144,6 +145,7 @@ export default function UniverseScene({
   isPlaying,
   reducedMotion,
   lowPerformance,
+  beatSync = true,
 }: SceneProps) {
   const { camera } = useThree();
   const ribbon1Ref = useRef<THREE.Mesh>(null);
@@ -182,9 +184,9 @@ export default function UniverseScene({
 
   useFrame((_, delta) => {
     const dt = Math.min(delta, 0.05);
-    const audio = audioEngine.sample(dt, intensity, undefined, isPlaying);
-    const beatBoost = reducedMotion ? 0 : audio.beatPulse * 0.35 + audio.bass * 0.22;
-    const targetMotion = reducedMotion ? 0.15 : (isPlaying ? 1.0 : 0.35) * intensity * (1 + beatBoost * 0.4);
+    const audio = beatSync ? audioEngine.sample(dt, intensity, undefined, isPlaying) : null;
+    const beatBoost = reducedMotion || !audio ? 0 : audio.beatPulse * 0.45 + audio.bass * 0.25;
+    const targetMotion = reducedMotion ? 0.15 : (isPlaying ? 1.0 : 0.35) * intensity * (1 + beatBoost * 0.45);
     const lerpFactor = 1 - Math.exp(-3.0 * dt);
     motionRef.current = THREE.MathUtils.lerp(motionRef.current, targetMotion, lerpFactor);
     phaseRef.current += dt * motionRef.current;

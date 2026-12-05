@@ -59,6 +59,7 @@ export const VisualEngine = memo(function VisualEngine({
   const trackId = useSonoraStore((s) => s.playback.track?.id);
   const starFormationOverride = useSonoraStore((s) => s.starFormationOverride);
   const particleDensity = useSonoraStore((s) => s.particleDensity);
+  const beatSync = useSonoraStore((s) => s.beatSync);
   const performanceMode = useSonoraStore((s) => s.settings.performanceMode);
   const metadataReactivity = useSonoraStore((s) => s.settings.metadataReactivity);
   const animationIntensity = useSonoraStore((s) => s.settings.animationIntensity);
@@ -97,8 +98,9 @@ export const VisualEngine = memo(function VisualEngine({
       isPlaying,
       reducedMotion,
       lowPerformance,
+      beatSync,
     }),
-    [palette, effectiveIntensity, isPlaying, reducedMotion, lowPerformance]
+    [palette, effectiveIntensity, isPlaying, reducedMotion, lowPerformance, beatSync]
   );
 
   const backdropGradient = useMemo(() => {

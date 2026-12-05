@@ -406,30 +406,47 @@ async function getUserPlaylists(limit = 25) {
         ownerName: pl.owner?.display_name || 'Spotify',
     }));
 }
-async function getPlaylistTracks(playlistId, limit = 50) {
-    const safeLimit = Math.min(100, Math.max(1, limit));
+async function getPlaylistTracks(playlistId, maxTracks = 1000) {
+    const pageSize = 100;
     const encodedId = encodeURIComponent(playlistId);
-    let res = await spotifyFetch(`/playlists/${encodedId}/items?limit=${safeLimit}`);
-    if (res.status === 404 || res.status === 400) {
-        res = await spotifyFetch(`/playlists/${encodedId}/tracks?limit=${safeLimit}`);
-    }
-    if (!res.ok) {
-        let detail = '';
-        try {
-            const errJson = (await res.json());
-            if (errJson?.error?.message)
-                detail = `: ${errJson.error.message}`;
+    const allTracks = [];
+    let offset = 0;
+    let useLegacyTracksEndpoint = false;
+    while (allTracks.length < maxTracks) {
+        const endpoint = useLegacyTracksEndpoint
+            ? `/playlists/${encodedId}/tracks?limit=${pageSize}&offset=${offset}`
+            : `/playlists/${encodedId}/items?limit=${pageSize}&offset=${offset}`;
+        let res = await spotifyFetch(endpoint);
+        if (offset === 0 && !useLegacyTracksEndpoint && (res.status === 404 || res.status === 400)) {
+            useLegacyTracksEndpoint = true;
+            res = await spotifyFetch(`/playlists/${encodedId}/tracks?limit=${pageSize}&offset=${offset}`);
         }
-        catch {
-            // Ignore parse error
+        if (!res.ok) {
+            let detail = '';
+            try {
+                const errJson = (await res.json());
+                if (errJson?.error?.message)
+                    detail = `: ${errJson.error.message}`;
+            }
+            catch {
+                // Ignore parse error
+            }
+            throw new Error(`Failed to fetch playlist tracks (${res.status}${detail})`);
         }
-        throw new Error(`Failed to fetch playlist tracks (${res.status}${detail})`);
+        const data = (await res.json());
+        const pageItems = data.items || [];
+        for (const entry of pageItems) {
+            const raw = entry.item ?? entry.track ?? null;
+            if (raw && raw.id && raw.name) {
+                allTracks.push(mapTrack(raw));
+            }
+        }
+        if (!data.next || pageItems.length < pageSize) {
+            break;
+        }
+        offset += pageSize;
     }
-    const data = (await res.json());
-    return (data.items || [])
-        .map((entry) => entry.item ?? entry.track ?? null)
-        .filter((t) => Boolean(t && t.id && t.name))
-        .map(mapTrack);
+    return allTracks.slice(0, maxTracks);
 }
 async function controlPlayback(action, value, uri) {
     try {

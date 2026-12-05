@@ -79,6 +79,8 @@ export function VisualizersPage() {
   const setParticleDensity = useSonoraStore((s) => s.setParticleDensity);
   const colorLock = useSonoraStore((s) => s.colorLock);
   const setColorLock = useSonoraStore((s) => s.setColorLock);
+  const beatSync = useSonoraStore((s) => s.beatSync);
+  const setBeatSync = useSonoraStore((s) => s.setBeatSync);
   const visualizerPresets = useSonoraStore((s) => s.visualizerPresets);
   const saveVisualizerPreset = useSonoraStore((s) => s.saveVisualizerPreset);
   const applyVisualizerPreset = useSonoraStore((s) => s.applyVisualizerPreset);
@@ -196,18 +198,32 @@ export function VisualizersPage() {
                 Tune star formation, particle density, live audio spectrum input, and saved presets.
               </p>
             </div>
-            <button
-              type="button"
-              onClick={() => setColorLock(!colorLock)}
-              className={`inline-flex items-center gap-1.5 rounded-full border px-3 py-1.5 text-xs font-medium transition-colors ${
-                colorLock
-                  ? 'border-violet-400/50 bg-violet-600/25 text-white'
-                  : 'border-white/12 bg-white/[0.04] text-white/70 hover:text-white'
-              }`}
-            >
-              {colorLock ? <Lock className="h-3.5 w-3.5" /> : <Unlock className="h-3.5 w-3.5" />}
-              {colorLock ? 'Palette Locked' : 'Dynamic Album Palette'}
-            </button>
+            <div className="flex flex-wrap items-center gap-2">
+              <button
+                type="button"
+                onClick={() => setBeatSync(!beatSync)}
+                className={`inline-flex items-center gap-1.5 rounded-full border px-3 py-1.5 text-xs font-medium transition-colors ${
+                  beatSync
+                    ? 'border-emerald-400/50 bg-emerald-500/20 text-emerald-200'
+                    : 'border-white/12 bg-white/[0.04] text-white/70 hover:text-white'
+                }`}
+              >
+                <Radio className="h-3.5 w-3.5" />
+                {beatSync ? 'Beat Sync: On' : 'Beat Sync: Off'}
+              </button>
+              <button
+                type="button"
+                onClick={() => setColorLock(!colorLock)}
+                className={`inline-flex items-center gap-1.5 rounded-full border px-3 py-1.5 text-xs font-medium transition-colors ${
+                  colorLock
+                    ? 'border-violet-400/50 bg-violet-600/25 text-white'
+                    : 'border-white/12 bg-white/[0.04] text-white/70 hover:text-white'
+                }`}
+              >
+                {colorLock ? <Lock className="h-3.5 w-3.5" /> : <Unlock className="h-3.5 w-3.5" />}
+                {colorLock ? 'Palette Locked' : 'Dynamic Album Palette'}
+              </button>
+            </div>
           </div>
 
           <div className="grid grid-cols-1 md:grid-cols-2 gap-5">

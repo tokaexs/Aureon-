@@ -67,6 +67,9 @@ function SonoraShell() {
   const reducedMotion = useSonoraStore((s) => s.settings.reducedMotion);
   const isFullScreen = useSonoraStore((s) => s.windowState.isFullScreen);
   const miniPlayer = useSonoraStore((s) => s.miniPlayer);
+  const connected = useSonoraStore(
+    (s) => s.connectionStatus.connected || s.ytMusicStatus.connected
+  );
   const setHudVisible = useSonoraStore((s) => s.setHudVisible);
 
   const idleTimerRef = useRef<number | null>(null);
@@ -240,10 +243,11 @@ function SonoraShell() {
   );
 
   const showDock =
-    route !== 'welcome' &&
+    (route !== 'welcome' || connected) &&
     route !== 'connect' &&
     route !== 'now-playing';
   const dimBackground =
+    (route === 'welcome' && connected) ||
     route === 'settings' ||
     route === 'recently-played' ||
     route === 'visualizers' ||
@@ -273,7 +277,7 @@ function SonoraShell() {
         </div>
 
         {/* Floating Left Sidebar */}
-        {route !== 'welcome' && !miniPlayer && (
+        {(route !== 'welcome' || connected) && !miniPlayer && (
           <div className="relative z-40 hidden md:flex h-full p-3.5 pr-0 shrink-0">
             <Sidebar />
           </div>

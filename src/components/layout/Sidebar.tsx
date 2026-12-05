@@ -6,6 +6,8 @@ import {
   Home,
   Layers,
   ListMusic,
+  PanelLeftClose,
+  PanelLeftOpen,
   Plus,
   Settings,
 } from 'lucide-react';
@@ -39,10 +41,13 @@ export function Sidebar() {
   const ytMusicStatus = useSonoraStore((s) => s.ytMusicStatus);
   const windowState = useSonoraStore((s) => s.windowState);
   const hudVisible = useSonoraStore((s) => s.hudVisible);
+  const sidebarCollapsed = useSonoraStore((s) => s.sidebarCollapsed);
+  const toggleSidebarCollapsed = useSonoraStore((s) => s.toggleSidebarCollapsed);
   const hideControlsInFullscreen = useSonoraStore((s) => s.settings.hideControlsInFullscreen);
 
+  const connected = connectionStatus.connected || ytMusicStatus.connected;
   const hidden =
-    route === 'welcome' ||
+    (route === 'welcome' && !connected) ||
     (windowState.isFullScreen && hideControlsInFullscreen && !hudVisible);
 
   const isMac = windowState.platform === 'darwin';
@@ -66,45 +71,62 @@ export function Sidebar() {
           animate={{ opacity: 1, x: 0 }}
           exit={{ opacity: 0, x: -24 }}
           transition={{ duration: 0.28, ease: [0.22, 1, 0.36, 1] }}
-          className="relative flex h-full w-[200px] xl:w-[228px] shrink-0 flex-col justify-between rounded-[24px] sonora-glass-panel px-3.5 xl:px-4 py-4 overflow-hidden will-change-[transform,opacity]"
+          className={`relative flex h-full shrink-0 flex-col justify-between rounded-[24px] sonora-glass-panel py-4 overflow-hidden transition-[width,padding] duration-250 ease-[cubic-bezier(0.22,1,0.36,1)] will-change-[transform,opacity] ${
+            sidebarCollapsed ? 'w-[72px] px-2.5' : 'w-[200px] xl:w-[228px] px-3.5 xl:px-4'
+          }`}
         >
           <div className="flex flex-col min-h-0 overflow-y-auto no-scrollbar">
-            {/* Traffic light spacer + Centered SONORA Wave Logo + Tagline */}
+            {/* Traffic light spacer + Centered SONORA Wave Logo + Collapse Toggle */}
             <div
-              className={`app-drag-region px-1 pb-5 text-center ${
-                isMac && !windowState.isFullScreen ? 'pt-7' : 'pt-2'
+              className={`app-drag-region px-1 pb-4 ${
+                isMac && !windowState.isFullScreen ? 'pt-7' : 'pt-1'
               }`}
             >
-              <div className="flex flex-col items-center gap-1.5">
-                <svg viewBox="0 0 48 24" className="h-6 w-12" fill="none" aria-hidden="true">
-                  <defs>
-                    <linearGradient id="sonoraWave" x1="0" y1="0" x2="48" y2="24" gradientUnits="userSpaceOnUse">
-                      <stop offset="0%" stopColor="#38BDF8" />
-                      <stop offset="50%" stopColor="#A78BFA" />
-                      <stop offset="100%" stopColor="#EC4899" />
-                    </linearGradient>
-                  </defs>
-                  <path
-                    d="M3 16C9 16 12 4 18 4C24 4 25 20 31 20C37 20 40 7 45 7"
-                    stroke="url(#sonoraWave)"
-                    strokeWidth="2.8"
-                    strokeLinecap="round"
-                  />
-                  <path
-                    d="M3 12C8 12 11 19 17 19C23 19 25 6 31 6C37 6 40 15 45 15"
-                    stroke="url(#sonoraWave)"
-                    strokeWidth="1.4"
-                    strokeOpacity="0.6"
-                    strokeLinecap="round"
-                  />
-                </svg>
-                <span className="font-display text-base font-bold tracking-[0.34em] text-white">
-                  SONORA
-                </span>
+              <div className={`flex items-center ${sidebarCollapsed ? 'flex-col gap-2' : 'justify-between gap-2'}`}>
+                <div className="flex items-center gap-1.5 min-w-0">
+                  <svg viewBox="0 0 48 24" className="h-5 w-8 shrink-0" fill="none" aria-hidden="true">
+                    <defs>
+                      <linearGradient id="sonoraWave" x1="0" y1="0" x2="48" y2="24" gradientUnits="userSpaceOnUse">
+                        <stop offset="0%" stopColor="#38BDF8" />
+                        <stop offset="50%" stopColor="#A78BFA" />
+                        <stop offset="100%" stopColor="#EC4899" />
+                      </linearGradient>
+                    </defs>
+                    <path
+                      d="M3 16C9 16 12 4 18 4C24 4 25 20 31 20C37 20 40 7 45 7"
+                      stroke="url(#sonoraWave)"
+                      strokeWidth="2.8"
+                      strokeLinecap="round"
+                    />
+                    <path
+                      d="M3 12C8 12 11 19 17 19C23 19 25 6 31 6C37 6 40 15 45 15"
+                      stroke="url(#sonoraWave)"
+                      strokeWidth="1.4"
+                      strokeOpacity="0.6"
+                      strokeLinecap="round"
+                    />
+                  </svg>
+                  {!sidebarCollapsed && (
+                    <span className="font-display text-sm font-bold tracking-[0.2em] text-white">
+                      SONORA
+                    </span>
+                  )}
+                </div>
+                <button
+                  type="button"
+                  onClick={toggleSidebarCollapsed}
+                  aria-label={sidebarCollapsed ? 'Expand sidebar' : 'Collapse sidebar'}
+                  title={sidebarCollapsed ? 'Expand sidebar' : 'Collapse sidebar'}
+                  className="app-no-drag rounded-lg p-1.5 text-white/50 hover:bg-white/10 hover:text-white transition-colors shrink-0"
+                >
+                  {sidebarCollapsed ? <PanelLeftOpen className="h-4 w-4" /> : <PanelLeftClose className="h-4 w-4" />}
+                </button>
               </div>
-              <p className="mt-1 text-[8px] font-medium tracking-[0.18em] uppercase text-white/45">
-                YOUR MUSIC. YOUR VISUAL UNIVERSE.
-              </p>
+              {!sidebarCollapsed && (
+                <p className="mt-1.5 text-[8px] font-medium tracking-[0.16em] uppercase text-white/40">
+                  YOUR MUSIC. YOUR VISUAL UNIVERSE.
+                </p>
+              )}
             </div>
 
             {/* Navigation Links */}
@@ -119,7 +141,10 @@ export function Sidebar() {
                     type="button"
                     onClick={() => setRoute(item.id)}
                     aria-current={active ? 'page' : undefined}
-                    className={`relative flex w-full items-center gap-3 rounded-xl px-3.5 py-2.5 text-[13px] font-medium transition-colors duration-150 ${
+                    title={sidebarCollapsed ? item.label : undefined}
+                    className={`relative flex w-full items-center rounded-xl py-2.5 text-[13px] font-medium transition-colors duration-150 ${
+                      sidebarCollapsed ? 'justify-center px-0' : 'gap-3 px-3.5'
+                    } ${
                       active
                         ? 'text-white'
                         : 'text-white/60 hover:text-white hover:bg-white/[0.05]'
@@ -133,7 +158,7 @@ export function Sidebar() {
                       />
                     )}
                     <Icon className="relative z-10 h-4 w-4 shrink-0" />
-                    <span className="relative z-10 truncate">{item.label}</span>
+                    {!sidebarCollapsed && <span className="relative z-10 truncate">{item.label}</span>}
                   </button>
                 );
               })}
@@ -141,24 +166,26 @@ export function Sidebar() {
 
             {/* Playlists Section */}
             <div className="mt-5 pt-4 border-t border-white/[0.08]">
-              <div className="flex items-center justify-between px-2 mb-2.5">
-                <button
-                  type="button"
-                  onClick={() => setRoute('playlists')}
-                  className="text-[11px] font-semibold tracking-wider text-white/60 hover:text-white transition-colors"
-                >
-                  Playlists
-                </button>
-                <button
-                  type="button"
-                  onClick={handleCreatePlaylist}
-                  aria-label="Create New Playlist"
-                  title="Create New Playlist"
-                  className="rounded-md p-1 text-white/50 hover:bg-white/10 hover:text-white transition-colors duration-150"
-                >
-                  <Plus className="h-3.5 w-3.5" />
-                </button>
-              </div>
+              {!sidebarCollapsed && (
+                <div className="flex items-center justify-between px-2 mb-2.5">
+                  <button
+                    type="button"
+                    onClick={() => setRoute('playlists')}
+                    className="text-[11px] font-semibold tracking-wider text-white/60 hover:text-white transition-colors"
+                  >
+                    Playlists
+                  </button>
+                  <button
+                    type="button"
+                    onClick={handleCreatePlaylist}
+                    aria-label="Create New Playlist"
+                    title="Create New Playlist"
+                    className="rounded-md p-1 text-white/50 hover:bg-white/10 hover:text-white transition-colors duration-150"
+                  >
+                    <Plus className="h-3.5 w-3.5" />
+                  </button>
+                </div>
+              )}
               <div className="space-y-1">
                 {playlists.slice(0, 4).map((pl) => {
                   const firstTrack = knownTracks[pl.trackIds[0]];
@@ -169,8 +196,11 @@ export function Sidebar() {
                     <button
                       key={pl.id}
                       type="button"
+                      title={sidebarCollapsed ? pl.name : undefined}
                       onClick={() => handleOpenPlaylist(pl.id)}
-                      className={`flex w-full items-center gap-2.5 rounded-xl px-2 py-1.5 text-left transition-colors duration-150 ${
+                      className={`flex w-full items-center rounded-xl py-1.5 text-left transition-colors duration-150 ${
+                        sidebarCollapsed ? 'justify-center px-0' : 'gap-2.5 px-2'
+                      } ${
                         isActivePl ? 'bg-white/[0.08] text-white' : 'hover:bg-white/[0.05]'
                       }`}
                     >
@@ -185,12 +215,14 @@ export function Sidebar() {
                           <ListMusic className="h-4 w-4 text-white/50" />
                         </div>
                       )}
-                      <div className="min-w-0">
-                        <div className="truncate text-xs font-medium text-white/85">{pl.name}</div>
-                        <div className="text-[10px] text-white/45">
-                          {count} {count === 1 ? 'track' : 'tracks'}
+                      {!sidebarCollapsed && (
+                        <div className="min-w-0">
+                          <div className="truncate text-xs font-medium text-white/85">{pl.name}</div>
+                          <div className="text-[10px] text-white/45">
+                            {count} {count === 1 ? 'track' : 'tracks'}
+                          </div>
                         </div>
-                      </div>
+                      )}
                     </button>
                   );
                 })}
@@ -199,11 +231,20 @@ export function Sidebar() {
           </div>
 
           {/* Bottom Provider Status + Settings Button */}
-          <div className="relative z-10 flex items-center gap-2 pt-3 border-t border-white/[0.06]">
+          <div className={`relative z-10 flex pt-3 border-t border-white/[0.06] ${sidebarCollapsed ? 'flex-col items-center gap-2' : 'items-center gap-2'}`}>
             <button
               type="button"
               onClick={() => setRoute('connect')}
-              className={`flex h-10 flex-1 min-w-0 items-center gap-2 rounded-full border px-3 text-left transition-colors duration-150 ${
+              title={
+                activeProvider === 'ytmusic' && ytMusicStatus.connected
+                  ? 'YT Music'
+                  : connectionStatus.connected
+                    ? 'Spotify Live'
+                    : 'Connect'
+              }
+              className={`flex h-10 items-center rounded-full border transition-colors duration-150 ${
+                sidebarCollapsed ? 'w-10 justify-center px-0' : 'flex-1 min-w-0 gap-2 px-3 text-left'
+              } ${
                 route === 'connect'
                   ? 'border-violet-400/40 bg-violet-600/20'
                   : 'border-white/10 bg-white/[0.05] hover:bg-white/[0.09]'
@@ -228,13 +269,15 @@ export function Sidebar() {
                   }`}
                 />
               </span>
-              <span className="truncate text-[11px] font-medium text-white/90">
-                {activeProvider === 'ytmusic' && ytMusicStatus.connected
-                  ? 'YT Music'
-                  : connectionStatus.connected
-                    ? 'Spotify Live'
-                    : 'Connect'}
-              </span>
+              {!sidebarCollapsed && (
+                <span className="truncate text-[11px] font-medium text-white/90">
+                  {activeProvider === 'ytmusic' && ytMusicStatus.connected
+                    ? 'YT Music'
+                    : connectionStatus.connected
+                      ? 'Spotify Live'
+                      : 'Connect'}
+                </span>
+              )}
             </button>
 
             {activeProvider === 'ytmusic' && ytMusicStatus.connected && (

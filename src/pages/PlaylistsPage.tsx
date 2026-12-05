@@ -72,7 +72,7 @@ export function PlaylistsPage() {
     queryKey: ['spotify-playlist-tracks', activePlaylist.id, connectionStatus.connected],
     queryFn: async () => {
       if (!api || !connectionStatus.connected || !isSpotifyPlaylist) return [];
-      return api.spotify.getPlaylistTracks(activePlaylist.id, 50);
+      return api.spotify.getPlaylistTracks(activePlaylist.id, 1000);
     },
     enabled: Boolean(api && connectionStatus.connected && isSpotifyPlaylist),
     staleTime: 120_000,

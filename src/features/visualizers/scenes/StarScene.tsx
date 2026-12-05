@@ -15,6 +15,7 @@ interface SceneProps {
   trackId?: string
   particleDensity?: number
   starFormation?: StarFormationOverride
+  beatSync?: boolean
 }
 
 /* ───────────────────────── Shaders ───────────────────────── */
@@ -324,6 +325,7 @@ export default function StarScene({
   trackId,
   particleDensity = 1,
   starFormation = 'auto',
+  beatSync = true,
 }: SceneProps) {
   const { camera, size, viewport } = useThree()
   const galaxyGroupRef = useRef<THREE.Group>(null)
@@ -490,7 +492,7 @@ export default function StarScene({
   useFrame((state, delta) => {
     const dt = Math.min(delta, 0.05)
     const audio = audioEngine.sample(dt, energy, trackId, isPlaying)
-    const targetBeat = reducedMotion ? 0 : audio.beatPulse
+    const targetBeat = reducedMotion || !beatSync ? 0 : audio.beatPulse
     beatSmoothRef.current = THREE.MathUtils.lerp(beatSmoothRef.current, targetBeat, 1 - Math.exp(-14 * dt))
     const bp = beatSmoothRef.current
 
@@ -618,11 +620,11 @@ export default function StarScene({
         spawnMeteor(true)
       }
 
-      if (audio.isLiveAudio && isPlaying) {
+      if (beatSync && audio.isLiveAudio && isPlaying) {
         if (audio.beatHit && activeCount < cap) {
           spawnMeteor(audio.bass > 0.55)
         }
-      } else if (isPlaying && audio.beatIndex !== lastBeatRef.current) {
+      } else if (beatSync && isPlaying && audio.beatIndex !== lastBeatRef.current) {
         lastBeatRef.current = audio.beatIndex
         if (activeCount < cap && audio.beatIndex % starEnv.meteorEveryBeats === 0) {
           const count = audio.isBarDownbeat ? Math.min(starEnv.barBurstCount, cap - activeCount) : 1
