@@ -187,6 +187,18 @@ async function fetchJsonWithTimeout<T>(url: string): Promise<{ ok: boolean; stat
   }
 }
 
+const LYRICS_CACHE_MAX = 80;
+const lyricsCache = new Map<string, LyricsResult>();
+
+function cacheLyrics(key: string, value: LyricsResult): LyricsResult {
+  if (lyricsCache.size >= LYRICS_CACHE_MAX) {
+    const oldestKey = lyricsCache.keys().next().value;
+    if (oldestKey !== undefined) lyricsCache.delete(oldestKey);
+  }
+  lyricsCache.set(key, value);
+  return value;
+}
+
 export async function fetchLyricsForTrack(params: {
   trackId: string;
   title: string;
@@ -229,6 +241,10 @@ export async function fetchLyricsForTrack(params: {
     };
   }
 
+  const cacheKey = `${providerUrl}|${params.trackId}|${params.title}|${params.artist}`;
+  const cached = lyricsCache.get(cacheKey);
+  if (cached) return cached;
+
   try {
     const url = new URL(providerUrl);
     url.searchParams.set('track_name', params.title);
@@ -241,7 +257,7 @@ export async function fetchLyricsForTrack(params: {
     const direct = await fetchJsonWithTimeout<LyricsApiPayload>(url.toString());
     if (direct.ok && direct.data) {
       const mapped = payloadToResult(direct.data, params, url.hostname);
-      if (mapped) return mapped;
+      if (mapped) return cacheLyrics(cacheKey, mapped);
     }
 
     // Fallback to LRCLIB search endpoint when exact metadata lookup misses (e.g. "- From ..." suffixes)
@@ -258,11 +274,11 @@ export async function fetchLyricsForTrack(params: {
           searchRes.data.find((item) => Boolean(item.plainLyrics)) ||
           searchRes.data[0];
         const mapped = payloadToResult(bestMatch, params, url.hostname);
-        if (mapped) return mapped;
+        if (mapped) return cacheLyrics(cacheKey, mapped);
       }
     }
 
-    return {
+    return cacheLyrics(cacheKey, {
       trackId: params.trackId,
       title: params.title,
       artist: params.artist,
@@ -271,7 +287,7 @@ export async function fetchLyricsForTrack(params: {
       isSynced: false,
       lines: [],
       notice: 'No lyrics were found for this track from the configured provider.',
-    };
+    });
   } catch (err) {
     return {
       trackId: params.trackId,

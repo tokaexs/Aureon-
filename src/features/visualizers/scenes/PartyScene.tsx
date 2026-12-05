@@ -365,7 +365,7 @@ function HeroCore({
     if (lightC.current) lightC.current.intensity = 8 + a.high * 14;
   });
 
-  const detail = lowPerformance ? 8 : 14;
+  const detail = lowPerformance ? 5 : 8;
 
   return (
     <>
@@ -462,7 +462,29 @@ function RadialBars({
 }) {
   const main = useRef<THREE.InstancedMesh>(null);
   const refl = useRef<THREE.InstancedMesh>(null);
-  const dummy = useMemo(() => new THREE.Object3D(), []);
+  const barLayout = useMemo(() => {
+    const x = new Float32Array(count);
+    const z = new Float32Array(count);
+    const sinA = new Float32Array(count);
+    const cosA = new Float32Array(count);
+    const bandIdx = new Uint16Array(count);
+    for (let i = 0; i < count; i++) {
+      const t = i / count;
+      const u = 1 - Math.abs(2 * t - 1);
+      bandIdx[i] = bandStart + Math.min(bandSpan - 1, Math.floor(u * (bandSpan - 1)));
+      const ang = t * Math.PI * 2;
+      const sa = Math.sin(ang);
+      const ca = Math.cos(ang);
+      sinA[i] = sa;
+      cosA[i] = ca;
+      x[i] = sa * radius;
+      z[i] = ca * radius;
+    }
+    return { x, z, sinA, cosA, bandIdx };
+  }, [count, radius, bandStart, bandSpan]);
+
+  const matArr = useMemo(() => new Float32Array(16), []);
+  const mat = useMemo(() => new THREE.Matrix4(), []);
 
   useLayoutEffect(() => {
     const col = new THREE.Color();
@@ -483,26 +505,39 @@ function RadialBars({
     const r = refl.current;
     if (!m || !r) return;
     const bands = audio.current.bands;
+    const { x, z, sinA, cosA, bandIdx } = barLayout;
+    const depth = width * 0.55;
+    const e = matArr;
+    // Column-major affine matrix for Y-rotation + scale(width, h, depth) + translate(px, py, pz)
+    e[1] = 0;
+    e[3] = 0;
+    e[4] = 0;
+    e[6] = 0;
+    e[7] = 0;
+    e[9] = 0;
+    e[11] = 0;
+    e[15] = 1;
+
     for (let i = 0; i < count; i++) {
-      const t = i / count;
-      const u = 1 - Math.abs(2 * t - 1); // bass at the front, treble at the back
-      const idx = bandStart + Math.min(bandSpan - 1, Math.floor(u * (bandSpan - 1)));
-      const v = bands[idx];
+      const v = bands[bandIdx[i]];
       const h = 0.04 + Math.pow(v, 0.85) * maxH;
-      const ang = t * Math.PI * 2;
-      const x = Math.sin(ang) * radius;
-      const z = Math.cos(ang) * radius;
+      const sa = sinA[i];
+      const ca = cosA[i];
+      e[0] = ca * width;
+      e[2] = -sa * width;
+      e[5] = h;
+      e[8] = sa * depth;
+      e[10] = ca * depth;
+      e[12] = x[i];
+      e[14] = z[i];
 
-      dummy.rotation.set(0, ang, 0);
-      dummy.scale.set(width, h, width * 0.55);
+      e[13] = FLOOR_Y + h * 0.5;
+      mat.fromArray(e);
+      m.setMatrixAt(i, mat);
 
-      dummy.position.set(x, FLOOR_Y + h / 2, z);
-      dummy.updateMatrix();
-      m.setMatrixAt(i, dummy.matrix);
-
-      dummy.position.set(x, FLOOR_Y - h / 2, z);
-      dummy.updateMatrix();
-      r.setMatrixAt(i, dummy.matrix);
+      e[13] = FLOOR_Y - h * 0.5;
+      mat.fromArray(e);
+      r.setMatrixAt(i, mat);
     }
     m.instanceMatrix.needsUpdate = true;
     r.instanceMatrix.needsUpdate = true;
@@ -679,12 +714,13 @@ function Lasers({
     [count],
   );
 
+  const paletteArr = useMemo(() => [cols.c1, cols.c2, cols.c3], [cols]);
+
   useFrame(({ clock }) => {
     const g = root.current;
     if (!g) return;
     const t = clock.elapsedTime;
     const a = audio.current;
-    const palette = [cols.c1, cols.c2, cols.c3];
 
     g.children.forEach((child, i) => {
       const dir = i % 2 ? -1 : 1;
@@ -695,7 +731,7 @@ function Lasers({
 
       const u = beamUniformsList[i];
       if (u) {
-        u.uColor.value.copy(palette[i % 3]);
+        u.uColor.value.copy(paletteArr[i % 3]);
         u.uOpacity.value = 0.14 + a.beat * 0.16 + a.mid * 0.16;
       }
     });
@@ -979,7 +1015,7 @@ export default function PartyScene({
       <RadialBars
         audio={audio}
         cols={cols}
-        count={lowPerformance ? 72 : 120}
+        count={lowPerformance ? 56 : 96}
         radius={3.0}
         width={0.12}
         maxH={1.6}
@@ -987,7 +1023,7 @@ export default function PartyScene({
       <RadialBars
         audio={audio}
         cols={cols}
-        count={lowPerformance ? 48 : 80}
+        count={lowPerformance ? 40 : 64}
         radius={2.15}
         width={0.09}
         maxH={0.8}
@@ -998,7 +1034,7 @@ export default function PartyScene({
       <RadialBars
         audio={audio}
         cols={cols}
-        count={lowPerformance ? 96 : 160}
+        count={lowPerformance ? 72 : 120}
         radius={4.1}
         width={0.07}
         maxH={0.7}
@@ -1007,9 +1043,9 @@ export default function PartyScene({
         reflectionOpacity={0.12}
       />
 
-      <Lasers audio={audio} cols={cols} count={lowPerformance ? 8 : 14} move={move} />
-      <Shards audio={audio} cols={cols} count={lowPerformance ? 16 : 36} move={move} />
-      <Stardust audio={audio} count={lowPerformance ? 140 : 320} move={move} />
+      <Lasers audio={audio} cols={cols} count={lowPerformance ? 6 : 12} move={move} />
+      <Shards audio={audio} cols={cols} count={lowPerformance ? 14 : 30} move={move} />
+      <Stardust audio={audio} count={lowPerformance ? 120 : 280} move={move} />
     </>
   );
 }

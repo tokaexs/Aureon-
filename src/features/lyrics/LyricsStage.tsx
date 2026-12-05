@@ -1,6 +1,6 @@
 import { memo, useEffect, useRef, useState } from 'react';
 import { MicVocal, Sparkles } from 'lucide-react';
-import { GlassButton } from '@/components/liquid-glass';
+import { GlassButton } from '@/components/liquid-glass/glass-button';
 import { useLyricsQuery } from '@/hooks/useLyricsQuery';
 import { getElectronAPI } from '@/services/electronBridge';
 import { useSonoraStore } from '@/store/useSonoraStore';
@@ -8,6 +8,7 @@ import {
   getLiveProgressMs,
   getPlaybackClockSnapshot,
   subscribePlaybackClock,
+  syncPlaybackClock,
 } from '@/utils/playbackClock';
 
 interface LyricsStageProps {
@@ -29,6 +30,7 @@ export const LyricsStage = memo(function LyricsStage({
 
   const containerRef = useRef<HTMLDivElement | null>(null);
   const activeLineRef = useRef<HTMLDivElement | null>(null);
+  const scrollRafRef = useRef<number>(0);
   const api = getElectronAPI();
 
   const [activeIndex, setActiveIndex] = useState(-1);
@@ -100,7 +102,7 @@ export const LyricsStage = memo(function LyricsStage({
       container.clientHeight / 2 +
       aRect.height / 2;
 
-    let rafId = 0;
+    if (scrollRafRef.current) cancelAnimationFrame(scrollRafRef.current);
     let lastTime = performance.now();
 
     const step = (now: number) => {
@@ -109,21 +111,41 @@ export const LyricsStage = memo(function LyricsStage({
       const diff = targetTop - container.scrollTop;
       if (Math.abs(diff) < 0.5) {
         container.scrollTop = targetTop;
+        scrollRafRef.current = 0;
         return;
       }
       container.scrollTop += diff * (1 - Math.exp(-9 * dt));
-      rafId = requestAnimationFrame(step);
+      scrollRafRef.current = requestAnimationFrame(step);
     };
 
-    rafId = requestAnimationFrame(step);
-    return () => cancelAnimationFrame(rafId);
+    scrollRafRef.current = requestAnimationFrame(step);
+    return () => {
+      if (scrollRafRef.current) {
+        cancelAnimationFrame(scrollRafRef.current);
+        scrollRafRef.current = 0;
+      }
+    };
   }, [activeIndex, lyrics?.trackId]);
+
+  const cancelAutoScroll = () => {
+    if (scrollRafRef.current) {
+      cancelAnimationFrame(scrollRafRef.current);
+      scrollRafRef.current = 0;
+    }
+  };
 
   const handleLineClick = (timeMs: number | null) => {
     if (timeMs === null) return;
     if (isDemoMode) {
       demoControl('seek', timeMs);
-    } else if (api) {
+    } else if (api && track) {
+      syncPlaybackClock({
+        progressMs: timeMs,
+        durationMs: track.durationMs,
+        isPlaying: getPlaybackClockSnapshot().isPlaying,
+        trackId: track.id,
+        forceSnap: true,
+      });
       void api.spotify.controlPlayback('seek', timeMs);
     }
   };
@@ -191,6 +213,8 @@ export const LyricsStage = memo(function LyricsStage({
       {/* Typography Stream with Top/Bottom Fade & Centered Padding */}
       <div
         ref={containerRef}
+        onWheel={cancelAutoScroll}
+        onTouchStart={cancelAutoScroll}
         className={`relative flex-1 min-h-0 w-full overflow-y-auto no-scrollbar lyrics-mask py-24 space-y-5 ${
           isLeft ? 'text-left pl-5 pr-2' : 'text-center px-3 mx-auto max-w-3xl'
         }`}

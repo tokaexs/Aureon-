@@ -2795,7 +2795,16 @@ function createEngine(): GlassEngine | null {
       if (melts && v.visible !== shownButtons.has(v)) regroup = true
       if (!v.visible) continue
       const again = v.repaint === true
-      if (moving || glowing || v.dirty || again || relight) {
+      let shouldRelight = relight
+      if (shouldRelight && !(moving || glowing || v.dirty || again) && pointer.mix === target) {
+        const cachedLight = lights.get(v)
+        if (cachedLight && cachedLight.hx > 0) {
+          const dx = pointer.x - cachedLight.sx
+          const dy = pointer.y - cachedLight.sy
+          if (dx * dx + dy * dy > 115600) shouldRelight = false
+        }
+      }
+      if (moving || glowing || v.dirty || again || shouldRelight) {
         const refresh = v.dirty
         v.dirty = false
         v.repaint = false
@@ -2841,17 +2850,26 @@ function createEngine(): GlassEngine | null {
     }
   }
   const wake = () => {
-    if (!raf && !dead) raf = requestAnimationFrame(frame)
+    if (!raf && !dead && (typeof document === 'undefined' || document.visibilityState !== 'hidden')) {
+      raf = requestAnimationFrame(frame)
+    }
   }
   const invalidateAll = () => {
     for (const v of views) v.dirty = true
     wake()
   }
 
+  let lastPointerWake = 0
   window.addEventListener(
     'pointermove',
     (e) => {
       if (e.pointerType !== 'mouse') return
+      const dx = e.clientX - pointer.x
+      const dy = e.clientY - pointer.y
+      if (pointer.active && dx * dx + dy * dy < 9) return
+      const now = performance.now()
+      if (pointer.active && !busy && now - lastPointerWake < 28) return
+      lastPointerWake = now
       pointer.x = e.clientX
       pointer.y = e.clientY
       pointer.active = true

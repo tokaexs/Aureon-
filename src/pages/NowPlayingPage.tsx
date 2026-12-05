@@ -1,4 +1,4 @@
-import { useMemo, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import { AnimatePresence, motion } from 'framer-motion';
 import {
   Disc3,
@@ -19,16 +19,18 @@ import {
   SkipBack,
   SkipForward,
   Sparkles,
+  Volume1,
   Volume2,
+  VolumeX,
 } from 'lucide-react';
+import { GlassButton } from '@/components/liquid-glass/glass-button';
 import {
-  GlassButton,
   GlassButtonGroup,
   GlassButtonGroupItem,
   GlassButtonGroupSeparator,
-  GlassCard,
-  GlassTabs,
-} from '@/components/liquid-glass';
+} from '@/components/liquid-glass/glass-button-group';
+import { GlassCard } from '@/components/liquid-glass/glass-card';
+import { GlassTabs } from '@/components/liquid-glass/glass-tabs';
 import { SmoothProgressBar } from '@/components/playback/SmoothProgressBar';
 import { LyricsStage } from '@/features/lyrics/LyricsStage';
 import { StarLyricsStage } from '@/features/lyrics/StarLyricsStage';
@@ -62,14 +64,40 @@ export function NowPlayingPage({ onControl }: NowPlayingPageProps) {
   const hudVisible = useSonoraStore((s) => s.hudVisible);
   const themePreset = useSonoraStore((s) => s.settings.themePreset);
   const hideControlsInFullscreen = useSonoraStore((s) => s.settings.hideControlsInFullscreen);
+  const likedTrackIds = useSonoraStore((s) => s.likedTrackIds);
+  const toggleLikeTrack = useSonoraStore((s) => s.toggleLikeTrack);
   const api = getElectronAPI();
 
   const [pure3D, setPure3D] = useState(false);
-  const [liked, setLiked] = useState(false);
   const [shuffleOn, setShuffleOn] = useState(false);
   const [repeatOn, setRepeatOn] = useState(false);
   const [rightTab, setRightTab] = useState<'lyrics' | 'details'>('lyrics');
   const [volume, setVolume] = useState(playback.device?.volumePercent ?? 78);
+  const lastNonZeroVolumeRef = useRef(78);
+  const volumeDraggingRef = useRef(false);
+
+  const remoteVolume = playback.device?.volumePercent;
+  useEffect(() => {
+    if (typeof remoteVolume === 'number' && !volumeDraggingRef.current) {
+      setVolume(remoteVolume);
+      if (remoteVolume > 0) lastNonZeroVolumeRef.current = remoteVolume;
+    }
+  }, [remoteVolume]);
+
+  const track = playback.track;
+  const liked = track ? Boolean(likedTrackIds[track.id]) : false;
+
+  const handleToggleMute = () => {
+    if (volume > 0) {
+      lastNonZeroVolumeRef.current = volume;
+      setVolume(0);
+      onControl('volume', 0);
+    } else {
+      const restored = lastNonZeroVolumeRef.current > 0 ? lastNonZeroVolumeRef.current : 70;
+      setVolume(restored);
+      onControl('volume', restored);
+    }
+  };
 
   const waveformScales = useMemo(
     () =>
@@ -80,7 +108,6 @@ export function NowPlayingPage({ onControl }: NowPlayingPageProps) {
     []
   );
 
-  const track = playback.track;
   const hideHud = windowState.isFullScreen && hideControlsInFullscreen && !hudVisible;
 
   const progressGradient =
@@ -185,13 +212,13 @@ export function NowPlayingPage({ onControl }: NowPlayingPageProps) {
           ) : visualizer === 'star' && !pure3D ? (
             <motion.div
               key="star-center"
-              initial={{ opacity: 0, scale: 0.98 }}
+              initial={{ opacity: 0, scale: 0.985 }}
               animate={{ opacity: 1, scale: 1 }}
-              exit={{ opacity: 0, scale: 0.98 }}
-              transition={{ duration: 0.45, ease: [0.22, 1, 0.36, 1] }}
-              className="fixed inset-0 z-10 flex flex-col"
+              exit={{ opacity: 0, scale: 0.985 }}
+              transition={{ duration: 0.35, ease: [0.22, 1, 0.36, 1] }}
+              className="relative z-10 flex h-full w-full flex-col min-h-0"
             >
-              <StarLyricsStage />
+              <StarLyricsStage withBackdrop={false} />
             </motion.div>
           ) : (
             <motion.div
@@ -273,7 +300,8 @@ export function NowPlayingPage({ onControl }: NowPlayingPageProps) {
                         size="sm"
                         material="tinted"
                         aria-label={liked ? 'Remove from favorites' : 'Add to favorites'}
-                        onClick={() => setLiked(!liked)}
+                        title={liked ? 'Remove from favorites' : 'Add to favorites'}
+                        onClick={() => toggleLikeTrack(track.id)}
                         className={`w-8 !px-0 ${
                           liked ? 'bg-emerald-500 text-neutral-950' : 'bg-neutral-900 text-white'
                         }`}
@@ -458,11 +486,12 @@ export function NowPlayingPage({ onControl }: NowPlayingPageProps) {
               </div>
             </div>
 
-            <div className="flex items-center gap-2">
+            <div className="flex items-center gap-2 shrink-0">
               <button
                 type="button"
-                onClick={() => setLiked(!liked)}
-                aria-label="Favorite"
+                onClick={() => toggleLikeTrack(track.id)}
+                aria-label={liked ? 'Remove from favorites' : 'Add to favorites'}
+                title={liked ? 'Remove from favorites' : 'Add to favorites'}
                 className={`rounded-full p-1.5 transition-colors duration-200 ${
                   liked ? 'text-emerald-400' : 'text-white/55 hover:text-white'
                 }`}
@@ -474,6 +503,7 @@ export function NowPlayingPage({ onControl }: NowPlayingPageProps) {
                   type="button"
                   onClick={() => api?.system.openExternal(track.externalUrl!)}
                   aria-label="Open in Spotify"
+                  title="Open in Spotify"
                   className="rounded-full p-1.5 text-white/55 hover:text-white transition-colors duration-200"
                 >
                   <ExternalLink className="h-4 w-4" />
@@ -548,17 +578,38 @@ export function NowPlayingPage({ onControl }: NowPlayingPageProps) {
 
         {/* Separate Bottom-Right Liquid Glass Volume & Stage View Pill */}
         <div className="hidden sm:flex items-center gap-3 rounded-[22px] sonora-glass-panel px-4 py-3 shrink-0">
-          <div className="flex items-center gap-2.5 w-36">
-            <Volume2 className="h-4 w-4 text-white/65 shrink-0" />
-            <div className="relative flex-1 min-w-0 flex items-center h-6">
+          <div className="flex items-center gap-2.5 w-32 lg:w-36">
+            <button
+              type="button"
+              onClick={handleToggleMute}
+              aria-label={volume === 0 ? 'Unmute' : 'Mute'}
+              title={volume === 0 ? 'Unmute' : `Mute (${volume}%)`}
+              className="text-white/65 hover:text-white transition-colors duration-150 shrink-0"
+            >
+              {volume === 0 ? (
+                <VolumeX className="h-4 w-4" />
+              ) : volume < 50 ? (
+                <Volume1 className="h-4 w-4" />
+              ) : (
+                <Volume2 className="h-4 w-4" />
+              )}
+            </button>
+            <div className="group relative flex-1 min-w-0 flex items-center h-6">
               <div className="relative h-1.5 w-full rounded-full bg-white/15 overflow-hidden">
                 <div
-                  className="h-full rounded-full transition-[width] duration-75"
+                  className="h-full w-full origin-left rounded-full will-change-transform"
                   style={{
-                    width: `${volume}%`,
+                    transform: `scaleX(${volume / 100})`,
                     backgroundColor: sliderAccentHex,
                   }}
                 />
+              </div>
+              <div
+                aria-hidden="true"
+                className="pointer-events-none absolute inset-y-0 left-0 right-2.5 will-change-transform"
+                style={{ transform: `translate3d(${volume}%, 0, 0)` }}
+              >
+                <span className="absolute top-1/2 left-0 -translate-y-1/2 block h-2.5 w-2.5 rounded-full bg-white shadow-[0_0_8px_rgba(255,255,255,0.8)] opacity-80 group-hover:opacity-100 group-hover:scale-110 transition-all duration-150" />
               </div>
               <input
                 type="range"
@@ -567,9 +618,19 @@ export function NowPlayingPage({ onControl }: NowPlayingPageProps) {
                 max={100}
                 step={1}
                 value={volume}
+                onPointerDown={() => {
+                  volumeDraggingRef.current = true;
+                }}
+                onPointerUp={() => {
+                  volumeDraggingRef.current = false;
+                }}
+                onBlur={() => {
+                  volumeDraggingRef.current = false;
+                }}
                 onChange={(e) => {
                   const val = Number(e.target.value);
                   setVolume(val);
+                  if (val > 0) lastNonZeroVolumeRef.current = val;
                   onControl('volume', val);
                 }}
                 className="absolute inset-0 w-full h-full opacity-0 cursor-pointer"
@@ -585,6 +646,7 @@ export function NowPlayingPage({ onControl }: NowPlayingPageProps) {
           >
             <GlassButtonGroupItem
               aria-label={pure3D ? 'Show Lyrics and Details' : 'Pure 3D Focus'}
+              title={pure3D ? 'Show Lyrics & Details' : 'Pure 3D Focus'}
               onClick={() => setPure3D(!pure3D)}
               className="px-0"
             >
@@ -593,6 +655,7 @@ export function NowPlayingPage({ onControl }: NowPlayingPageProps) {
             <GlassButtonGroupSeparator />
             <GlassButtonGroupItem
               aria-label={windowState.isFullScreen ? 'Exit Fullscreen' : 'Enter Fullscreen'}
+              title={windowState.isFullScreen ? 'Exit Fullscreen (F)' : 'Enter Fullscreen (F)'}
               onClick={() => api?.window.setFullScreen(!windowState.isFullScreen)}
               className="px-0"
             >

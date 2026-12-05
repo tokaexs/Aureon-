@@ -1,6 +1,6 @@
 import { motion } from 'framer-motion';
 import { Flame, Globe2, MicVocal, Sparkles, Star } from 'lucide-react';
-import { GlassBadge } from '@/components/liquid-glass';
+import { GlassBadge } from '@/components/liquid-glass/glass-badge';
 import { useSonoraStore } from '@/store/useSonoraStore';
 import { VisualizerMode } from '@/types/sonora';
 
@@ -71,14 +71,14 @@ export function VisualizersPage() {
   const setRoute = useSonoraStore((s) => s.setRoute);
 
   return (
-    <section className="relative z-10 h-full w-full overflow-y-auto px-6 md:px-20 pt-8 pb-36">
+    <section className="relative z-10 h-full w-full overflow-y-auto px-6 md:px-14 lg:px-20 pt-6 pb-36">
       <div className="mx-auto max-w-5xl">
         <div className="mb-8">
           <p className="text-xs font-medium uppercase tracking-[0.3em] text-violet-glow mb-2">
             Visual Engine
           </p>
           <h2 className="font-display text-3xl sm:text-4xl font-bold text-white">
-            Four Visual Experiences
+            Five Visual Experiences
           </h2>
           <p className="mt-2 text-sm text-white/60 max-w-xl">
             Each environment runs a dedicated Three.js scene and custom GLSL shader pipeline
@@ -105,9 +105,11 @@ export function VisualizersPage() {
                 }}
                 onClick={() => {
                   setVisualizer(exp.id);
-                  setRoute('now-playing');
+                  setRoute(exp.id === 'lyrics' ? 'lyrics' : 'now-playing');
                 }}
                 className={`group relative overflow-hidden rounded-3xl p-7 text-left glass-surface transition-[border-color,box-shadow] duration-300 will-change-transform ${
+                  exp.id === 'universe' ? 'md:col-span-2' : ''
+                } ${
                   active
                     ? 'ring-2 ring-violet-electric shadow-[0_0_40px_var(--sonora-glow)]'
                     : 'hover:border-white/25'

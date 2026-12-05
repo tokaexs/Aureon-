@@ -14,6 +14,14 @@ import { applyPaletteCssVars, extractPaletteFromArtwork, PRESET_PALETTES } from 
 import { getLiveProgressMs } from '@/utils/playbackClock';
 import { deriveSongVibe, SongVibeProfile } from '@/utils/songVibe';
 
+function detectInitialPlatform(): 'darwin' | 'win32' | 'linux' {
+  if (typeof navigator === 'undefined') return 'win32';
+  const ua = navigator.userAgent.toLowerCase();
+  if (ua.includes('mac')) return 'darwin';
+  if (ua.includes('linux')) return 'linux';
+  return 'win32';
+}
+
 interface SonoraStoreState {
   route: ScreenRoute;
   visualizer: VisualizerMode;
@@ -21,8 +29,8 @@ interface SonoraStoreState {
   demoTrackIndex: number;
   demoIsPlaying: boolean;
   demoProgressMs: number;
-  showLyricsPanel: boolean;
   hudVisible: boolean;
+  likedTrackIds: Record<string, boolean>;
   palette: ArtworkPalette;
   vibe: SongVibeProfile;
   autoMatchVisualizer: boolean;
@@ -33,18 +41,17 @@ interface SonoraStoreState {
 
   setRoute: (route: ScreenRoute) => void;
   setVisualizer: (mode: VisualizerMode) => void;
-  setShowLyricsPanel: (show: boolean) => void;
   setHudVisible: (visible: boolean) => void;
+  toggleLikeTrack: (trackId: string) => void;
   setAutoMatchVisualizer: (enabled: boolean) => void;
   enterDemoMode: () => void;
   exitDemoMode: () => void;
   demoControl: (action: 'play' | 'pause' | 'next' | 'previous' | 'seek', value?: number) => void;
-  tickDemoProgress: (deltaMs: number) => void;
   setPlayback: (playback: PlaybackState) => void;
   setConnectionStatus: (status: SpotifyConnectionStatus) => void;
   setWindowState: (state: WindowStateInfo) => void;
   loadSettings: () => Promise<void>;
-  updateSettings: (partial: Partial<SonoraSettings>) => Promise<void>;
+  updateSettings: (partial: Partial<SonoraSettings>, options?: { persist?: boolean }) => Promise<void>;
   refreshPaletteForArtwork: (artUrl: string) => Promise<void>;
 }
 
@@ -58,8 +65,8 @@ export const useSonoraStore = create<SonoraStoreState>((set, get) => ({
   demoTrackIndex: 0,
   demoIsPlaying: true,
   demoProgressMs: 14_000,
-  showLyricsPanel: false,
   hudVisible: true,
+  likedTrackIds: {},
   palette: INITIAL_PALETTE,
   vibe: INITIAL_VIBE,
   autoMatchVisualizer: false,
@@ -85,22 +92,32 @@ export const useSonoraStore = create<SonoraStoreState>((set, get) => ({
   windowState: {
     isMaximized: false,
     isFullScreen: false,
-    platform: 'darwin',
+    platform: detectInitialPlatform(),
     appVersion: '1.0.0',
   },
 
   setRoute: (route) => {
-    set({ route });
     if (route === 'lyrics') {
-      set({ visualizer: 'lyrics' });
+      set({ route: 'lyrics', visualizer: 'lyrics' });
+      return;
     }
+    set({ route });
   },
 
   setVisualizer: (visualizer) => set({ visualizer }),
 
-  setShowLyricsPanel: (showLyricsPanel) => set({ showLyricsPanel }),
+  setHudVisible: (hudVisible) => {
+    if (get().hudVisible === hudVisible) return;
+    set({ hudVisible });
+  },
 
-  setHudVisible: (hudVisible) => set({ hudVisible }),
+  toggleLikeTrack: (trackId) =>
+    set((state) => ({
+      likedTrackIds: {
+        ...state.likedTrackIds,
+        [trackId]: !state.likedTrackIds[trackId],
+      },
+    })),
 
   setAutoMatchVisualizer: (autoMatchVisualizer) => {
     set({ autoMatchVisualizer });
@@ -181,41 +198,30 @@ export const useSonoraStore = create<SonoraStoreState>((set, get) => ({
     }
   },
 
-  tickDemoProgress: (deltaMs) => {
-    const state = get();
-    if (!state.isDemoMode || !state.demoIsPlaying) return;
-    const track = DEMO_TRACKS[state.demoTrackIndex];
-    let nextProgress = state.demoProgressMs + deltaMs;
-    if (nextProgress >= track.durationMs) {
-      const nextIdx = (state.demoTrackIndex + 1) % DEMO_TRACKS.length;
-      const nextTrack = DEMO_TRACKS[nextIdx];
-      set({
-        demoTrackIndex: nextIdx,
-        demoProgressMs: 0,
-        playback: {
-          ...state.playback,
-          progressMs: 0,
-          timestamp: Date.now(),
-          track: nextTrack,
-        },
-      });
-      void get().refreshPaletteForArtwork(nextTrack.albumArtUrl);
+  setPlayback: (playback) => {
+    const prev = get().playback;
+    const prevId = prev.track?.id;
+    const nextId = playback.track?.id;
+
+    // Avoid redundant React re-renders on steady 3s Spotify polls when only progressMs advanced smoothly
+    const isMateriallyUnchanged =
+      prevId === nextId &&
+      prev.isPlaying === playback.isPlaying &&
+      prev.hasActiveDevice === playback.hasActiveDevice &&
+      prev.isDemoMode === playback.isDemoMode &&
+      prev.device?.id === playback.device?.id &&
+      prev.device?.volumePercent === playback.device?.volumePercent &&
+      prev.shuffleState === playback.shuffleState &&
+      prev.repeatState === playback.repeatState &&
+      prev.error === playback.error &&
+      Math.abs(getLiveProgressMs() - playback.progressMs) <= 1400;
+
+    if (isMateriallyUnchanged) {
       return;
     }
-    set({
-      demoProgressMs: nextProgress,
-      playback: {
-        ...state.playback,
-        progressMs: nextProgress,
-        timestamp: Date.now(),
-      },
-    });
-  },
 
-  setPlayback: (playback) => {
-    const prevId = get().playback.track?.id;
     set({ playback });
-    if (playback.track?.albumArtUrl && playback.track.id !== prevId) {
+    if (playback.track?.albumArtUrl && nextId !== prevId) {
       void get().refreshPaletteForArtwork(playback.track.albumArtUrl);
     }
   },
@@ -233,11 +239,12 @@ export const useSonoraStore = create<SonoraStoreState>((set, get) => ({
     void get().refreshPaletteForArtwork(art);
   },
 
-  updateSettings: async (partial) => {
+  updateSettings: async (partial, options) => {
     const api = getElectronAPI();
+    const persist = options?.persist !== false;
     const optimistic = { ...get().settings, ...partial };
     set({ settings: optimistic });
-    if (api) {
+    if (api && persist) {
       const saved = await api.settings.update(partial);
       set({ settings: saved });
     }

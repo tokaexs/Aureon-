@@ -1,4 +1,4 @@
-import { useEffect } from 'react';
+import { useCallback, useEffect, useRef } from 'react';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { getElectronAPI } from '@/services/electronBridge';
 import { DEMO_RECENTLY_PLAYED } from '@/services/mockSpotify';
@@ -14,13 +14,13 @@ export function useSpotifySync() {
   const setPlayback = useSonoraStore((s) => s.setPlayback);
   const demoControl = useSonoraStore((s) => s.demoControl);
   const playback = useSonoraStore((s) => s.playback);
-  const route = useSonoraStore((s) => s.route);
   const setRoute = useSonoraStore((s) => s.setRoute);
+  const hasAutoRedirectedRef = useRef(false);
 
   const statusQuery = useQuery({
     queryKey: ['spotify-status'],
     queryFn: async () => {
-      if (!api) return connectionStatus;
+      if (!api) return useSonoraStore.getState().connectionStatus;
       return api.spotify.getStatus();
     },
     refetchOnWindowFocus: true,
@@ -30,11 +30,16 @@ export function useSpotifySync() {
   useEffect(() => {
     if (statusQuery.data) {
       setConnectionStatus(statusQuery.data);
-      if (statusQuery.data.connected && route === 'welcome') {
+      if (
+        statusQuery.data.connected &&
+        !hasAutoRedirectedRef.current &&
+        useSonoraStore.getState().route === 'welcome'
+      ) {
+        hasAutoRedirectedRef.current = true;
         setRoute('now-playing');
       }
     }
-  }, [statusQuery.data, setConnectionStatus, route, setRoute]);
+  }, [statusQuery.data, setConnectionStatus, setRoute]);
 
   const playbackQuery = useQuery({
     queryKey: ['spotify-playback'],
@@ -49,11 +54,18 @@ export function useSpotifySync() {
 
   useEffect(() => {
     if (playbackQuery.data && !isDemoMode) {
+      syncPlaybackClock({
+        progressMs: playbackQuery.data.progressMs,
+        durationMs: playbackQuery.data.track?.durationMs ?? 1,
+        isPlaying: playbackQuery.data.isPlaying,
+        trackId: playbackQuery.data.track?.id ?? null,
+        forceSnap: false,
+      });
       setPlayback(playbackQuery.data);
     }
   }, [playbackQuery.data, isDemoMode, setPlayback]);
 
-  // Sync the zero-rerender 60fps playback clock whenever authoritative playback state changes
+  // Sync the zero-rerender 60fps playback clock whenever demo or optimistic playback changes
   useEffect(() => {
     syncPlaybackClock({
       progressMs: playback.progressMs,
@@ -89,7 +101,7 @@ export function useSpotifySync() {
   ]);
 
   const recentlyPlayedQuery = useQuery({
-    queryKey: ['spotify-recently-played', isDemoMode],
+    queryKey: ['spotify-recently-played', isDemoMode, connectionStatus.connected],
     queryFn: async () => {
       if (isDemoMode || !api || !connectionStatus.connected) {
         return DEMO_RECENTLY_PLAYED;
@@ -99,11 +111,11 @@ export function useSpotifySync() {
     staleTime: 30_000,
   });
 
-  const refreshAll = () => {
+  const refreshAll = useCallback(() => {
     void queryClient.invalidateQueries({ queryKey: ['spotify-status'] });
     void queryClient.invalidateQueries({ queryKey: ['spotify-playback'] });
     void queryClient.invalidateQueries({ queryKey: ['spotify-recently-played'] });
-  };
+  }, [queryClient]);
 
   return {
     isLoadingPlayback: playbackQuery.isLoading,

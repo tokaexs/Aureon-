@@ -2,14 +2,13 @@ import { AnimatePresence, motion } from 'framer-motion';
 import {
   Clock,
   Disc3,
-  History,
   Home,
   Layers,
   MicVocal,
   Plus,
   Settings,
 } from 'lucide-react';
-import { GlassButton } from '@/components/liquid-glass';
+import { GlassButton } from '@/components/liquid-glass/glass-button';
 import { DEMO_TRACKS } from '@/services/mockSpotify';
 import { useSonoraStore } from '@/store/useSonoraStore';
 import { ScreenRoute } from '@/types/sonora';
@@ -25,7 +24,6 @@ const PRIMARY_NAV: Array<{
   { id: 'visualizers', label: 'Visualizers', icon: Layers },
   { id: 'lyrics', label: 'Lyrics', icon: MicVocal, forceMode: 'lyrics' },
   { id: 'recently-played', label: 'Recently Played', icon: Clock },
-  { id: 'recently-played', label: 'Listening History', icon: History },
 ];
 
 const SIDEBAR_PLAYLISTS = [
@@ -122,10 +120,7 @@ export function Sidebar() {
             <nav className="space-y-0.5">
               {PRIMARY_NAV.map((item) => {
                 const Icon = item.icon;
-                const active =
-                  item.label === 'Listening History'
-                    ? false
-                    : route === item.id;
+                const active = route === item.id;
 
                 return (
                   <button
@@ -237,6 +232,7 @@ export function Sidebar() {
               size="md"
               material="tinted"
               aria-label="Settings"
+              title="Settings"
               onClick={() => setRoute('settings')}
               className={`w-10 !px-0 ${
                 route === 'settings'

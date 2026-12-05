@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useRef } from 'react';
+import { Suspense, lazy, useCallback, useEffect, useRef } from 'react';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { AnimatePresence, MotionConfig, motion } from 'framer-motion';
 import { GlassToaster, toast } from '@/components/liquid-glass/glass-toast';
@@ -8,16 +8,26 @@ import { PlaybackDock } from '@/components/playback/PlaybackDock';
 import { VisualEngine } from '@/features/visualizers/VisualEngine';
 import { useKeyboardShortcuts } from '@/hooks/useKeyboardShortcuts';
 import { useSpotifySync } from '@/hooks/useSpotifySync';
-import { ConnectSpotifyPage } from '@/pages/ConnectSpotifyPage';
 import { NowPlayingPage } from '@/pages/NowPlayingPage';
-import { RecentlyPlayedPage } from '@/pages/RecentlyPlayedPage';
-import { SettingsPage } from '@/pages/SettingsPage';
-import { VisualizersPage } from '@/pages/VisualizersPage';
 import { WelcomePage } from '@/pages/WelcomePage';
 import { getElectronAPI } from '@/services/electronBridge';
 import { DEMO_TRACKS } from '@/services/mockSpotify';
 import { useSonoraStore } from '@/store/useSonoraStore';
 import { RecentlyPlayedItem } from '@/types/sonora';
+import { getLiveProgressMs, syncPlaybackClock } from '@/utils/playbackClock';
+
+const ConnectSpotifyPage = lazy(() =>
+  import('@/pages/ConnectSpotifyPage').then((m) => ({ default: m.ConnectSpotifyPage }))
+);
+const RecentlyPlayedPage = lazy(() =>
+  import('@/pages/RecentlyPlayedPage').then((m) => ({ default: m.RecentlyPlayedPage }))
+);
+const SettingsPage = lazy(() =>
+  import('@/pages/SettingsPage').then((m) => ({ default: m.SettingsPage }))
+);
+const VisualizersPage = lazy(() =>
+  import('@/pages/VisualizersPage').then((m) => ({ default: m.VisualizersPage }))
+);
 
 const queryClient = new QueryClient({
   defaultOptions: {
@@ -43,12 +53,32 @@ function SonoraShell() {
   const setHudVisible = useSonoraStore((s) => s.setHudVisible);
 
   const idleTimerRef = useRef<number | null>(null);
+  const volumeTimerRef = useRef<number | null>(null);
+  const refreshTimerRef = useRef<number | null>(null);
 
   useEffect(() => {
     void loadSettings();
   }, [loadSettings]);
 
+  useEffect(() => {
+    return () => {
+      if (volumeTimerRef.current) window.clearTimeout(volumeTimerRef.current);
+      if (refreshTimerRef.current) window.clearTimeout(refreshTimerRef.current);
+    };
+  }, []);
+
   const { recentlyPlayed, isLoadingRecent, refreshAll } = useSpotifySync();
+
+  const scheduleRefresh = useCallback(
+    (delayMs = 350) => {
+      if (refreshTimerRef.current) window.clearTimeout(refreshTimerRef.current);
+      refreshTimerRef.current = window.setTimeout(() => {
+        refreshTimerRef.current = null;
+        refreshAll();
+      }, delayMs);
+    },
+    [refreshAll]
+  );
 
   const handlePlaybackControl = useCallback(
     async (
@@ -60,14 +90,56 @@ function SonoraShell() {
         return;
       }
       if (!api) return;
+
+      // Debounce high-frequency volume drags so we don't spam Spotify API or hit 429 rate limits
+      if (action === 'volume' && typeof value === 'number') {
+        const clamped = Math.min(100, Math.max(0, Math.round(value)));
+        if (volumeTimerRef.current) window.clearTimeout(volumeTimerRef.current);
+        volumeTimerRef.current = window.setTimeout(async () => {
+          volumeTimerRef.current = null;
+          const res = await api.spotify.controlPlayback('volume', clamped);
+          if (!res.ok && res.error) {
+            toast.error('Volume error', { description: res.error });
+          }
+        }, 140);
+        return;
+      }
+
+      // Immediate optimistic UI & clock sync for zero-latency feel
+      const current = useSonoraStore.getState().playback;
+      if (action === 'play' || action === 'pause') {
+        const nextPlaying = action === 'play';
+        const liveMs = getLiveProgressMs();
+        syncPlaybackClock({
+          progressMs: liveMs,
+          durationMs: current.track?.durationMs ?? 1,
+          isPlaying: nextPlaying,
+          trackId: current.track?.id ?? null,
+          forceSnap: true,
+        });
+        useSonoraStore.setState({
+          playback: { ...current, isPlaying: nextPlaying, progressMs: liveMs, timestamp: Date.now() },
+        });
+      } else if (action === 'seek' && typeof value === 'number') {
+        const clamped = Math.max(0, Math.min(current.track?.durationMs ?? value, Math.round(value)));
+        syncPlaybackClock({
+          progressMs: clamped,
+          durationMs: current.track?.durationMs ?? 1,
+          isPlaying: current.isPlaying,
+          trackId: current.track?.id ?? null,
+          forceSnap: true,
+        });
+      }
+
       const res = await api.spotify.controlPlayback(action, value);
       if (!res.ok && res.error) {
         toast.error('Playback error', { description: res.error });
+        scheduleRefresh(100);
       } else {
-        setTimeout(refreshAll, 350);
+        scheduleRefresh(action === 'next' || action === 'previous' ? 450 : 600);
       }
     },
-    [api, demoControl, isDemoMode, refreshAll]
+    [api, demoControl, isDemoMode, scheduleRefresh]
   );
 
   useKeyboardShortcuts(handlePlaybackControl);
@@ -114,10 +186,10 @@ function SonoraShell() {
         toast.error('Playback error', { description: res.error });
       } else {
         setRoute('now-playing');
-        setTimeout(refreshAll, 400);
+        scheduleRefresh(400);
       }
     },
-    [api, isDemoMode, refreshAll, setRoute]
+    [api, isDemoMode, scheduleRefresh, setRoute]
   );
 
   const showDock =
@@ -147,42 +219,46 @@ function SonoraShell() {
         </div>
 
         {/* Floating Left Sidebar */}
-        <div className="relative z-40 hidden md:flex h-full p-3.5 pr-0">
-          <Sidebar />
-        </div>
+        {route !== 'welcome' && (
+          <div className="relative z-40 hidden md:flex h-full p-3.5 pr-0 shrink-0">
+            <Sidebar />
+          </div>
+        )}
 
         {/* Main Content Stage */}
         <div className="relative z-10 flex flex-1 flex-col min-w-0 h-full overflow-hidden">
           <TopModeBar />
 
           <div className="relative z-10 flex flex-1 flex-col min-h-0 w-full overflow-hidden">
-            <AnimatePresence mode="popLayout" initial={false}>
-              <motion.div
-                key={pageKey}
-                initial={{ opacity: 0, y: 10, scale: 0.992 }}
-                animate={{ opacity: 1, y: 0, scale: 1 }}
-                exit={{ opacity: 0, y: -6, scale: 0.995 }}
-                transition={{ duration: 0.24, ease: PAGE_EASE }}
-                className="flex flex-1 flex-col min-h-0 w-full h-full will-change-[transform,opacity]"
-              >
-                {route === 'welcome' && <WelcomePage />}
-                {route === 'connect' && <ConnectSpotifyPage onConnected={refreshAll} />}
-                {(route === 'now-playing' || route === 'lyrics') && (
-                  <NowPlayingPage
-                    onControl={(action, val) => void handlePlaybackControl(action, val)}
-                  />
-                )}
-                {route === 'visualizers' && <VisualizersPage />}
-                {route === 'recently-played' && (
-                  <RecentlyPlayedPage
-                    items={recentlyPlayed}
-                    isLoading={isLoadingRecent}
-                    onPlayTrack={(item) => void handlePlayRecent(item)}
-                  />
-                )}
-                {route === 'settings' && <SettingsPage />}
-              </motion.div>
-            </AnimatePresence>
+            <Suspense fallback={null}>
+              <AnimatePresence mode="wait" initial={false}>
+                <motion.div
+                  key={pageKey}
+                  initial={{ opacity: 0, y: 8 }}
+                  animate={{ opacity: 1, y: 0 }}
+                  exit={{ opacity: 0, y: -6 }}
+                  transition={{ duration: 0.16, ease: PAGE_EASE }}
+                  className="flex flex-1 flex-col min-h-0 w-full h-full will-change-[transform,opacity]"
+                >
+                  {route === 'welcome' && <WelcomePage />}
+                  {route === 'connect' && <ConnectSpotifyPage onConnected={refreshAll} />}
+                  {(route === 'now-playing' || route === 'lyrics') && (
+                    <NowPlayingPage
+                      onControl={(action, val) => void handlePlaybackControl(action, val)}
+                    />
+                  )}
+                  {route === 'visualizers' && <VisualizersPage />}
+                  {route === 'recently-played' && (
+                    <RecentlyPlayedPage
+                      items={recentlyPlayed}
+                      isLoading={isLoadingRecent}
+                      onPlayTrack={(item) => void handlePlayRecent(item)}
+                    />
+                  )}
+                  {route === 'settings' && <SettingsPage />}
+                </motion.div>
+              </AnimatePresence>
+            </Suspense>
           </div>
 
           <AnimatePresence>

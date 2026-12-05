@@ -25,25 +25,37 @@ exports.DEFAULT_SETTINGS = {
     lyricsProviderUrl: 'https://lrclib.net/api/get',
     enableLicensedLyrics: true,
 };
+let cachedSettings = null;
+let cachedTokens = undefined;
+let ensuredDataDir = null;
 function getDataDir() {
+    if (ensuredDataDir)
+        return ensuredDataDir;
     const dir = node_path_1.default.join(electron_1.app.getPath('userData'), 'sonora-data');
     if (!node_fs_1.default.existsSync(dir)) {
         node_fs_1.default.mkdirSync(dir, { recursive: true });
     }
+    ensuredDataDir = dir;
     return dir;
 }
 function loadSettings() {
+    if (cachedSettings) {
+        return { ...cachedSettings };
+    }
     try {
         const file = node_path_1.default.join(getDataDir(), 'settings.json');
         if (!node_fs_1.default.existsSync(file)) {
-            return { ...exports.DEFAULT_SETTINGS };
+            cachedSettings = { ...exports.DEFAULT_SETTINGS };
+            return { ...cachedSettings };
         }
         const raw = node_fs_1.default.readFileSync(file, 'utf-8');
         const parsed = JSON.parse(raw);
-        return { ...exports.DEFAULT_SETTINGS, ...parsed };
+        cachedSettings = { ...exports.DEFAULT_SETTINGS, ...parsed };
+        return { ...cachedSettings };
     }
     catch {
-        return { ...exports.DEFAULT_SETTINGS };
+        cachedSettings = { ...exports.DEFAULT_SETTINGS };
+        return { ...cachedSettings };
     }
 }
 function saveSettings(partial) {
@@ -53,11 +65,15 @@ function saveSettings(partial) {
         ...partial,
         animationIntensity: Math.min(1.5, Math.max(0.25, partial.animationIntensity ?? current.animationIntensity)),
     };
+    cachedSettings = next;
     const file = node_path_1.default.join(getDataDir(), 'settings.json');
-    node_fs_1.default.writeFileSync(file, JSON.stringify(next, null, 2), 'utf-8');
-    return next;
+    void node_fs_1.default.promises.writeFile(file, JSON.stringify(next, null, 2), 'utf-8').catch(() => {
+        // Ignore transient disk write errors
+    });
+    return { ...next };
 }
 function saveTokens(tokens) {
+    cachedTokens = { ...tokens };
     const file = node_path_1.default.join(getDataDir(), 'spotify-tokens.bin');
     const payload = JSON.stringify(tokens);
     if (electron_1.safeStorage.isEncryptionAvailable()) {
@@ -70,10 +86,15 @@ function saveTokens(tokens) {
     }
 }
 function loadTokens() {
+    if (cachedTokens !== undefined) {
+        return cachedTokens ? { ...cachedTokens } : null;
+    }
     try {
         const file = node_path_1.default.join(getDataDir(), 'spotify-tokens.bin');
-        if (!node_fs_1.default.existsSync(file))
+        if (!node_fs_1.default.existsSync(file)) {
+            cachedTokens = null;
             return null;
+        }
         const raw = node_fs_1.default.readFileSync(file);
         let jsonStr;
         if (electron_1.safeStorage.isEncryptionAvailable()) {
@@ -82,13 +103,16 @@ function loadTokens() {
         else {
             jsonStr = raw.toString('utf-8');
         }
-        return JSON.parse(jsonStr);
+        cachedTokens = JSON.parse(jsonStr);
+        return { ...cachedTokens };
     }
     catch {
+        cachedTokens = null;
         return null;
     }
 }
 function clearTokens() {
+    cachedTokens = null;
     const file = node_path_1.default.join(getDataDir(), 'spotify-tokens.bin');
     if (node_fs_1.default.existsSync(file)) {
         node_fs_1.default.unlinkSync(file);

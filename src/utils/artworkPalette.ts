@@ -47,6 +47,8 @@ function colorSaturation(r: number, g: number, b: number): number {
   return max === 0 ? 0 : (max - min) / max;
 }
 
+const paletteCache = new Map<string, ArtworkPalette>();
+
 export async function extractPaletteFromArtwork(
   imageUrl: string,
   preset: ThemePreset = 'dynamic'
@@ -57,6 +59,11 @@ export async function extractPaletteFromArtwork(
 
   if (!imageUrl) {
     return PRESET_PALETTES['midnight-violet'];
+  }
+
+  const cached = paletteCache.get(imageUrl);
+  if (cached) {
+    return cached;
   }
 
   return new Promise((resolve) => {
@@ -107,13 +114,19 @@ export async function extractPaletteFromArtwork(
               Math.abs(c.r - secondary.r) + Math.abs(c.g - secondary.g) + Math.abs(c.b - secondary.b) > 70
           ) || buckets[Math.floor(buckets.length * 0.65)];
 
-        resolve({
+        const result: ArtworkPalette = {
           primary: rgbToHex(primary.r, primary.g, primary.b),
           secondary: rgbToHex(secondary.r, secondary.g, secondary.b),
           accent: rgbToHex(accent.r, accent.g, accent.b),
           background: rgbToHex(primary.r * 0.08, primary.g * 0.08, primary.b * 0.12),
           glow: `rgba(${primary.r}, ${primary.g}, ${primary.b}, 0.45)`,
-        });
+        };
+        if (paletteCache.size > 60) {
+          const oldest = paletteCache.keys().next().value;
+          if (oldest !== undefined) paletteCache.delete(oldest);
+        }
+        paletteCache.set(imageUrl, result);
+        resolve(result);
       } catch {
         resolve(PRESET_PALETTES['midnight-violet']);
       }

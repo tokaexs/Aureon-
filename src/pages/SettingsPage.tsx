@@ -1,14 +1,11 @@
-import { useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { LogOut, Shield, Sliders, Sparkles } from 'lucide-react';
-import {
-  GlassActionButton,
-  GlassButton,
-  GlassTabs,
-} from '@/components/liquid-glass';
-import { RangeSlider } from '@/components/liquid-glass/controls/RangeSlider';
-import { Switch } from '@/components/liquid-glass/controls/Switch';
+import { GlassActionButton } from '@/components/liquid-glass/glass-action-button';
+import { GlassButton } from '@/components/liquid-glass/glass-button';
 import { GlassSelect } from '@/components/liquid-glass/glass-select';
+import { GlassTabs } from '@/components/liquid-glass/glass-tabs';
 import { toast } from '@/components/liquid-glass/glass-toast';
+import { GlassSlider, GlassSwitch } from '@/components/ui/GlassControls';
 import { getElectronAPI } from '@/services/electronBridge';
 import { useSonoraStore } from '@/store/useSonoraStore';
 import { PerformanceMode, ThemePreset, VisualizerMode } from '@/types/sonora';
@@ -22,9 +19,9 @@ const THEME_OPTIONS = [
 ];
 
 const PERFORMANCE_OPTIONS = [
-  { value: 'high', label: 'High (Full Detail & 1.25x DPR)' },
-  { value: 'balanced', label: 'Balanced (1.15x DPR)' },
-  { value: 'low', label: 'Low Power (Reduced Particles)' },
+  { value: 'high', label: 'High (Full Detail • 1.25x DPR)' },
+  { value: 'balanced', label: 'Balanced (Smooth • 1.0x DPR)' },
+  { value: 'low', label: 'Low Power (Reduced Particles • 0.8x DPR)' },
 ];
 
 const VISUALIZER_OPTIONS: Array<{ value: VisualizerMode; label: string }> = [
@@ -32,7 +29,7 @@ const VISUALIZER_OPTIONS: Array<{ value: VisualizerMode; label: string }> = [
   { value: 'party', label: 'Party' },
   { value: 'lyrics', label: 'Lyrics' },
   { value: 'star', label: 'Star' },
-  { value: 'universe', label: '3D' },
+  { value: 'universe', label: '3D Universe' },
 ];
 
 const REACTIVITY_OPTIONS = [
@@ -50,6 +47,32 @@ export function SettingsPage() {
   const setRoute = useSonoraStore((s) => s.setRoute);
 
   const [updateMsg, setUpdateMsg] = useState<string | null>(null);
+  const [clientIdDraft, setClientIdDraft] = useState(settings.spotifyClientId);
+  const [lyricsUrlDraft, setLyricsUrlDraft] = useState(settings.lyricsProviderUrl);
+  const debounceRef = useRef<Record<string, number>>({});
+
+  useEffect(() => {
+    setClientIdDraft(settings.spotifyClientId);
+  }, [settings.spotifyClientId]);
+
+  useEffect(() => {
+    setLyricsUrlDraft(settings.lyricsProviderUrl);
+  }, [settings.lyricsProviderUrl]);
+
+  useEffect(() => {
+    const timers = debounceRef.current;
+    return () => {
+      Object.values(timers).forEach((id) => window.clearTimeout(id));
+    };
+  }, []);
+
+  const schedulePersist = (key: string, partial: Partial<typeof settings>) => {
+    if (debounceRef.current[key]) window.clearTimeout(debounceRef.current[key]);
+    debounceRef.current[key] = window.setTimeout(() => {
+      delete debounceRef.current[key];
+      void updateSettings(partial, { persist: true });
+    }, 320);
+  };
 
   const handleDisconnect = async () => {
     if (!api) return;
@@ -71,7 +94,7 @@ export function SettingsPage() {
   };
 
   return (
-    <section className="relative z-10 h-full w-full overflow-y-auto px-6 md:px-20 pt-8 pb-36">
+    <section className="relative z-10 h-full w-full overflow-y-auto px-6 md:px-14 lg:px-20 pt-6 pb-36">
       <div className="mx-auto max-w-3xl space-y-6">
         <div>
           <p className="text-xs font-medium uppercase tracking-[0.3em] text-violet-glow mb-2">
@@ -115,13 +138,20 @@ export function SettingsPage() {
           </div>
 
           <div>
-            <label className="block text-xs text-white/60 mb-1.5">
+            <label htmlFor="spotify-client-id" className="block text-xs text-white/60 mb-1.5">
               Spotify Client ID (optional override)
             </label>
             <input
+              id="spotify-client-id"
               type="text"
-              value={settings.spotifyClientId}
-              onChange={(e) => void updateSettings({ spotifyClientId: e.target.value })}
+              value={clientIdDraft}
+              onChange={(e) => {
+                const next = e.target.value;
+                setClientIdDraft(next);
+                void updateSettings({ spotifyClientId: next }, { persist: false });
+                schedulePersist('spotifyClientId', { spotifyClientId: next });
+              }}
+              onBlur={() => void updateSettings({ spotifyClientId: clientIdDraft }, { persist: true })}
               placeholder="Set via SPOTIFY_CLIENT_ID in .env or enter here"
               className="w-full rounded-xl border border-white/12 bg-black/40 px-3.5 py-2.5 text-sm text-white placeholder-white/30 focus:border-violet-electric focus:outline-none transition-colors duration-200"
             />
@@ -159,19 +189,21 @@ export function SettingsPage() {
             />
           </div>
 
-          <div className="grid grid-cols-1 sm:grid-cols-2 gap-5">
+          <div className="space-y-5">
             <div className="space-y-2">
               <div className="text-xs font-medium text-white/65">Default Visualizer</div>
-              <GlassTabs
-                aria-label="Default visualizer"
-                size="md"
-                value={settings.defaultVisualizer}
-                onValueChange={(val) =>
-                  void updateSettings({ defaultVisualizer: val as VisualizerMode })
-                }
-                highlightClassName="bg-violet-500/85"
-                options={VISUALIZER_OPTIONS}
-              />
+              <div className="max-w-full overflow-x-auto no-scrollbar">
+                <GlassTabs
+                  aria-label="Default visualizer"
+                  size="md"
+                  value={settings.defaultVisualizer}
+                  onValueChange={(val) =>
+                    void updateSettings({ defaultVisualizer: val as VisualizerMode })
+                  }
+                  highlightClassName="bg-violet-500/85"
+                  options={VISUALIZER_OPTIONS}
+                />
+              </div>
             </div>
 
             <div className="space-y-2">
@@ -192,58 +224,58 @@ export function SettingsPage() {
           </div>
 
           <div className="pt-1">
-            <RangeSlider
+            <GlassSlider
               label="Animation Intensity"
               min={25}
               max={150}
               step={5}
-              size="md"
-              theme="dark"
-              color="#8B5CF6"
               value={Math.round(settings.animationIntensity * 100)}
               onChange={(val) =>
-                void updateSettings({ animationIntensity: Number((val / 100).toFixed(2)) })
+                void updateSettings(
+                  { animationIntensity: Number((val / 100).toFixed(2)) },
+                  { persist: false }
+                )
+              }
+              onCommit={(val) =>
+                void updateSettings(
+                  { animationIntensity: Number((val / 100).toFixed(2)) },
+                  { persist: true }
+                )
               }
             />
           </div>
 
-          <div className="space-y-4 pt-2 border-t border-white/[0.08]">
-            <div className="flex items-center justify-between">
-              <div>
+          <div className="space-y-4 pt-3 border-t border-white/[0.08]">
+            <div className="flex items-center justify-between gap-4">
+              <div className="min-w-0">
                 <div className="text-sm font-medium text-white/90">Reduced Motion</div>
                 <div className="text-xs text-white/45">
                   Softens 3D camera motion and page transitions
                 </div>
               </div>
-              <Switch
-                label=""
-                size="md"
-                theme="dark"
-                color="#8B5CF6"
+              <GlassSwitch
+                ariaLabel="Reduced Motion"
                 checked={settings.reducedMotion}
                 onChange={(checked) => void updateSettings({ reducedMotion: checked })}
               />
             </div>
 
-            <div className="flex items-center justify-between">
-              <div>
+            <div className="flex items-center justify-between gap-4">
+              <div className="min-w-0">
                 <div className="text-sm font-medium text-white/90">Auto-hide HUD in Fullscreen</div>
                 <div className="text-xs text-white/45">
                   Fades chrome away after 3 seconds of pointer inactivity
                 </div>
               </div>
-              <Switch
-                label=""
-                size="md"
-                theme="dark"
-                color="#8B5CF6"
+              <GlassSwitch
+                ariaLabel="Auto-hide HUD in Fullscreen"
                 checked={settings.autoHideHudInFullscreen}
                 onChange={(checked) => void updateSettings({ autoHideHudInFullscreen: checked })}
               />
             </div>
 
-            <div className="flex items-center justify-between">
-              <div>
+            <div className="flex items-center justify-between gap-4">
+              <div className="min-w-0">
                 <div className="text-sm font-medium text-white/90">
                   Hide Navigation &amp; Controls in Fullscreen
                 </div>
@@ -251,11 +283,8 @@ export function SettingsPage() {
                   Pure edge-to-edge visualizer stage when fullscreen is active
                 </div>
               </div>
-              <Switch
-                label=""
-                size="md"
-                theme="dark"
-                color="#8B5CF6"
+              <GlassSwitch
+                ariaLabel="Hide Navigation and Controls in Fullscreen"
                 checked={settings.hideControlsInFullscreen}
                 onChange={(checked) => void updateSettings({ hideControlsInFullscreen: checked })}
               />
@@ -275,8 +304,8 @@ export function SettingsPage() {
             Mode.
           </p>
 
-          <div className="flex items-center justify-between">
-            <div>
+          <div className="flex items-center justify-between gap-4">
+            <div className="min-w-0">
               <div className="text-sm font-medium text-white/90">
                 Enable Licensed Lyrics Provider
               </div>
@@ -284,24 +313,28 @@ export function SettingsPage() {
                 Syncs live vocal timestamps from your configured endpoint
               </div>
             </div>
-            <Switch
-              label=""
-              size="md"
-              theme="dark"
-              color="#8B5CF6"
+            <GlassSwitch
+              ariaLabel="Enable Licensed Lyrics Provider"
               checked={settings.enableLicensedLyrics}
               onChange={(checked) => void updateSettings({ enableLicensedLyrics: checked })}
             />
           </div>
 
           <div>
-            <label className="block text-xs text-white/60 mb-1.5">
+            <label htmlFor="lyrics-provider-url" className="block text-xs text-white/60 mb-1.5">
               Licensed Lyrics API URL
             </label>
             <input
+              id="lyrics-provider-url"
               type="url"
-              value={settings.lyricsProviderUrl}
-              onChange={(e) => void updateSettings({ lyricsProviderUrl: e.target.value })}
+              value={lyricsUrlDraft}
+              onChange={(e) => {
+                const next = e.target.value;
+                setLyricsUrlDraft(next);
+                void updateSettings({ lyricsProviderUrl: next }, { persist: false });
+                schedulePersist('lyricsProviderUrl', { lyricsProviderUrl: next });
+              }}
+              onBlur={() => void updateSettings({ lyricsProviderUrl: lyricsUrlDraft }, { persist: true })}
               placeholder="https://your-licensed-lyrics-endpoint.example/get"
               className="w-full rounded-xl border border-white/12 bg-black/40 px-3.5 py-2.5 text-sm text-white placeholder-white/30 focus:border-violet-electric focus:outline-none transition-colors duration-200"
             />
@@ -311,7 +344,7 @@ export function SettingsPage() {
         {/* Application Info */}
         <div className="glass-surface rounded-3xl p-6 flex flex-wrap items-center justify-between gap-4">
           <div className="flex items-center gap-3">
-            <Shield className="h-5 w-5 text-violet-glow" />
+            <Shield className="h-5 w-5 text-violet-glow shrink-0" />
             <div>
               <div className="text-sm font-semibold text-white">
                 SONORA Desktop v{windowState.appVersion}

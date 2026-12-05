@@ -4,6 +4,7 @@ import {
   getLiveProgressMs,
   getPlaybackClockSnapshot,
   subscribePlaybackClock,
+  syncPlaybackClock,
 } from '@/utils/playbackClock';
 
 interface SmoothProgressBarProps {
@@ -48,9 +49,14 @@ export const SmoothProgressBar = memo(function SmoothProgressBar({
       thumbWrapRef.current.style.transform = `translate3d(${clamped * 100}%, 0, 0)`;
     }
     const sec = Math.floor(ms / 1000);
-    if (sec !== lastSecRef.current && currentTimeRef.current) {
+    if (sec !== lastSecRef.current) {
       lastSecRef.current = sec;
-      currentTimeRef.current.textContent = formatDuration(ms);
+      if (currentTimeRef.current) {
+        currentTimeRef.current.textContent = formatDuration(ms);
+      }
+      if (trackRef.current) {
+        trackRef.current.setAttribute('aria-valuenow', String(sec));
+      }
     }
   };
 
@@ -105,14 +111,46 @@ export const SmoothProgressBar = memo(function SmoothProgressBar({
     applyVisualRatio(ratio, ratio * safeDuration);
   };
 
+  const commitSeek = (targetMs: number) => {
+    const clampedMs = Math.max(0, Math.min(safeDuration, Math.round(targetMs)));
+    const snap = getPlaybackClockSnapshot();
+    syncPlaybackClock({
+      progressMs: clampedMs,
+      durationMs: safeDuration,
+      isPlaying: snap.isPlaying,
+      trackId: snap.trackId,
+      forceSnap: true,
+    });
+    applyVisualRatio(clampedMs / safeDuration, clampedMs);
+    onSeek(clampedMs);
+  };
+
   const handlePointerUp = (e: React.PointerEvent<HTMLDivElement>) => {
     if (!draggingRef.current) return;
     draggingRef.current = false;
     if (e.currentTarget.hasPointerCapture(e.pointerId)) {
       e.currentTarget.releasePointerCapture(e.pointerId);
     }
-    const targetMs = Math.round(dragRatioRef.current * safeDuration);
-    onSeek(targetMs);
+    commitSeek(dragRatioRef.current * safeDuration);
+  };
+
+  const handleKeyDown = (e: React.KeyboardEvent<HTMLDivElement>) => {
+    if (disabled) return;
+    const step = 5000;
+    const current = getLiveProgressMs();
+    if (e.key === 'ArrowRight' || e.key === 'ArrowUp') {
+      e.preventDefault();
+      commitSeek(current + step);
+    } else if (e.key === 'ArrowLeft' || e.key === 'ArrowDown') {
+      e.preventDefault();
+      commitSeek(current - step);
+    } else if (e.key === 'Home') {
+      e.preventDefault();
+      commitSeek(0);
+    } else if (e.key === 'End') {
+      e.preventDefault();
+      commitSeek(safeDuration);
+    }
   };
 
   return (
@@ -131,11 +169,13 @@ export const SmoothProgressBar = memo(function SmoothProgressBar({
         aria-label="Track progress"
         aria-valuemin={0}
         aria-valuemax={Math.round(safeDuration / 1000)}
+        aria-valuenow={Math.floor(getLiveProgressMs() / 1000)}
         onPointerDown={handlePointerDown}
         onPointerMove={handlePointerMove}
         onPointerUp={handlePointerUp}
         onPointerCancel={handlePointerUp}
-        className={`group relative flex-1 touch-none py-2 -my-2 ${
+        onKeyDown={handleKeyDown}
+        className={`group relative flex-1 touch-none py-2 -my-2 outline-none focus-visible:ring-2 focus-visible:ring-violet-glow/60 focus-visible:rounded-full ${
           disabled ? 'cursor-default opacity-40' : 'cursor-pointer'
         }`}
       >

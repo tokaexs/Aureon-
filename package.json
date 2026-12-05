@@ -6,9 +6,9 @@
   "license": "MIT",
   "main": "dist-electron/main.js",
   "scripts": {
-    "dev": "concurrently -k \"npm:dev:electron\" \"npm:dev:vite\"",
+    "dev": "npm run build:electron && concurrently -k \"npm:dev:electron\" \"npm:dev:vite\"",
     "dev:vite": "vite",
-    "dev:electron": "tsc -p tsconfig.electron.json --watch & wait-on http://localhost:5173 && cross-env NODE_ENV=development electron .",
+    "dev:electron": "concurrently -k \"tsc -p tsconfig.electron.json --watch\" \"wait-on http://localhost:5173 && cross-env NODE_ENV=development electron .\"",
     "build:electron": "tsc -p tsconfig.electron.json",
     "build:vite": "vite build",
     "build": "npm run build:electron && npm run build:vite",

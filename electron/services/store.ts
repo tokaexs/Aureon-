@@ -37,25 +37,37 @@ export const DEFAULT_SETTINGS: StoredSettings = {
   enableLicensedLyrics: true,
 };
 
+let cachedSettings: StoredSettings | null = null;
+let cachedTokens: StoredTokens | null | undefined = undefined;
+let ensuredDataDir: string | null = null;
+
 function getDataDir(): string {
+  if (ensuredDataDir) return ensuredDataDir;
   const dir = path.join(app.getPath('userData'), 'sonora-data');
   if (!fs.existsSync(dir)) {
     fs.mkdirSync(dir, { recursive: true });
   }
+  ensuredDataDir = dir;
   return dir;
 }
 
 export function loadSettings(): StoredSettings {
+  if (cachedSettings) {
+    return { ...cachedSettings };
+  }
   try {
     const file = path.join(getDataDir(), 'settings.json');
     if (!fs.existsSync(file)) {
-      return { ...DEFAULT_SETTINGS };
+      cachedSettings = { ...DEFAULT_SETTINGS };
+      return { ...cachedSettings };
     }
     const raw = fs.readFileSync(file, 'utf-8');
     const parsed = JSON.parse(raw) as Partial<StoredSettings>;
-    return { ...DEFAULT_SETTINGS, ...parsed };
+    cachedSettings = { ...DEFAULT_SETTINGS, ...parsed };
+    return { ...cachedSettings };
   } catch {
-    return { ...DEFAULT_SETTINGS };
+    cachedSettings = { ...DEFAULT_SETTINGS };
+    return { ...cachedSettings };
   }
 }
 
@@ -66,12 +78,16 @@ export function saveSettings(partial: Partial<StoredSettings>): StoredSettings {
     ...partial,
     animationIntensity: Math.min(1.5, Math.max(0.25, partial.animationIntensity ?? current.animationIntensity)),
   };
+  cachedSettings = next;
   const file = path.join(getDataDir(), 'settings.json');
-  fs.writeFileSync(file, JSON.stringify(next, null, 2), 'utf-8');
-  return next;
+  void fs.promises.writeFile(file, JSON.stringify(next, null, 2), 'utf-8').catch(() => {
+    // Ignore transient disk write errors
+  });
+  return { ...next };
 }
 
 export function saveTokens(tokens: StoredTokens): void {
+  cachedTokens = { ...tokens };
   const file = path.join(getDataDir(), 'spotify-tokens.bin');
   const payload = JSON.stringify(tokens);
   if (safeStorage.isEncryptionAvailable()) {
@@ -84,9 +100,15 @@ export function saveTokens(tokens: StoredTokens): void {
 }
 
 export function loadTokens(): StoredTokens | null {
+  if (cachedTokens !== undefined) {
+    return cachedTokens ? { ...cachedTokens } : null;
+  }
   try {
     const file = path.join(getDataDir(), 'spotify-tokens.bin');
-    if (!fs.existsSync(file)) return null;
+    if (!fs.existsSync(file)) {
+      cachedTokens = null;
+      return null;
+    }
     const raw = fs.readFileSync(file);
     let jsonStr: string;
     if (safeStorage.isEncryptionAvailable()) {
@@ -94,13 +116,16 @@ export function loadTokens(): StoredTokens | null {
     } else {
       jsonStr = raw.toString('utf-8');
     }
-    return JSON.parse(jsonStr) as StoredTokens;
+    cachedTokens = JSON.parse(jsonStr) as StoredTokens;
+    return { ...cachedTokens };
   } catch {
+    cachedTokens = null;
     return null;
   }
 }
 
 export function clearTokens(): void {
+  cachedTokens = null;
   const file = path.join(getDataDir(), 'spotify-tokens.bin');
   if (fs.existsSync(file)) {
     fs.unlinkSync(file);

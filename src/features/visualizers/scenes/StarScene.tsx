@@ -268,13 +268,13 @@ export default function StarScene({ palette, intensity, isPlaying, reducedMotion
   const revealRef = useRef(0)
   const meteors = useRef<Meteor[]>(Array.from({ length: MAX_METEORS }, () => ({ active: false, t: 0, dur: 1, x: 0, y: 0, dx: 1, dy: -0.4, len: 1.6 })))
 
-  const starCount = lowPerformance ? 80 : 150
-  const dustCount = lowPerformance ? 350 : 1100
-  const nBokeh = lowPerformance ? 5 : 12
-  const maxSegs = lowPerformance ? 220 : 520
+  const starCount = lowPerformance ? 75 : 130
+  const dustCount = lowPerformance ? 320 : 900
+  const nBokeh = lowPerformance ? 5 : 10
+  const maxSegs = lowPerformance ? 200 : 420
   const connect = lowPerformance ? 1.8 : 2.0
   const connectSq = connect * connect
-  const octaves = lowPerformance ? 3 : 5
+  const octaves = lowPerformance ? 2 : 3
 
   // Wine is the house colour; the track's artwork only nudges it (18%) so every song still feels like itself.
   const primary = useMemo(() => new THREE.Color('#8a1538').lerp(new THREE.Color(palette.primary), 0.18), [palette.primary])
@@ -291,7 +291,7 @@ export default function StarScene({ palette, intensity, isPlaying, reducedMotion
       bokeh: { uTime: shared.uTime, uReveal: reveal, uBreath: breath, uPixelRatio: { value: 1 }, uCam: { value: new THREE.Vector2() }, uPrimary: shared.uPrimary, uAccent: shared.uAccent },
       dust: { uReveal: reveal, uTime: shared.uTime, uPixelRatio: { value: 1 }, uCam: { value: new THREE.Vector2() }, uTint: { value: new THREE.Color('#ffb0bd') } },
       line: shared,
-      meteor: { uAlpha: { value: 0 } },
+      meteors: Array.from({ length: MAX_METEORS }, () => ({ uAlpha: { value: 0 } })),
     }
   }, [])
 
@@ -347,10 +347,12 @@ export default function StarScene({ palette, intensity, isPlaying, reducedMotion
     }
   }, [starCount, dustCount, maxSegs, nBokeh])
 
+  const dustPink = useMemo(() => new THREE.Color('#ffc9d1'), [])
+
   useEffect(() => {
     // Hand the dust a tint that matches the artwork without re-creating the material.
-    U.dust.uTint.value.copy(primary).lerp(new THREE.Color('#ffc9d1'), 0.7)
-  }, [primary, U])
+    U.dust.uTint.value.copy(primary).lerp(dustPink, 0.7)
+  }, [primary, U, dustPink])
 
   useFrame((state, delta) => {
     const dt = Math.min(delta, 0.05)
@@ -397,17 +399,23 @@ export default function StarScene({ palette, intensity, isPlaying, reducedMotion
         ; (starGeom.current.getAttribute('aFade') as THREE.BufferAttribute).needsUpdate = true
     }
 
-    // Constellation threads
+    // Constellation threads (with fast axis-aligned rejection before squared distance)
     const { linePos, lineAlpha, linePh } = data
     let seg = 0
     for (let i = 0; i < starCount && seg < maxSegs; i++) {
+      const fi = fades[i]
+      if (fi < 0.03) continue
       const ax = pos[i * 3], ay = pos[i * 3 + 1], az = pos[i * 3 + 2]
       for (let j = i + 1; j < starCount && seg < maxSegs; j++) {
-        const dx = ax - pos[j * 3], dy = ay - pos[j * 3 + 1], dz = az - pos[j * 3 + 2]
+        const dx = ax - pos[j * 3]
+        if (dx >= connect || dx <= -connect) continue
+        const dy = ay - pos[j * 3 + 1]
+        if (dy >= connect || dy <= -connect) continue
+        const dz = az - pos[j * 3 + 2]
         const dSq = dx * dx + dy * dy + dz * dz
         if (dSq >= connectSq) continue
         const fade = 1 - Math.sqrt(dSq) / connect
-        const alpha = fade * fade * 0.42 * Math.min(fades[i], fades[j])
+        const alpha = fade * fade * 0.42 * (fi < fades[j] ? fi : fades[j])
         if (alpha < 0.01) continue
         const b = seg * 6
         linePos[b] = ax; linePos[b + 1] = ay; linePos[b + 2] = az
@@ -517,7 +525,7 @@ export default function StarScene({ palette, intensity, isPlaying, reducedMotion
       {Array.from({ length: MAX_METEORS }, (_, i) => (
         <mesh key={i} ref={(el) => { meteorRefs.current[i] = el }} visible={false} frustumCulled={false}>
           <planeGeometry args={[1, 1]} />
-          <shaderMaterial vertexShader={METEOR_VERT} fragmentShader={METEOR_FRAG} uniforms={{ uAlpha: { value: 0 } }} transparent depthWrite={false} blending={THREE.AdditiveBlending} />
+          <shaderMaterial vertexShader={METEOR_VERT} fragmentShader={METEOR_FRAG} uniforms={U.meteors[i]} transparent depthWrite={false} blending={THREE.AdditiveBlending} />
         </mesh>
       ))}
     </>

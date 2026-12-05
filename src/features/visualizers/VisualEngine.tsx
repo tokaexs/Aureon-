@@ -1,12 +1,14 @@
-import { memo, useMemo } from 'react';
-import { Canvas } from '@react-three/fiber';
+import { Suspense, lazy, memo, useEffect, useMemo, useState } from 'react';
+import { Canvas, useThree } from '@react-three/fiber';
+import * as THREE from 'three';
 import { useSonoraStore } from '@/store/useSonoraStore';
 import { VisualizerMode } from '@/types/sonora';
-import AmbientScene from './scenes/AmbientScene';
-import LyricsBackdropScene from './scenes/LyricsBackdropScene';
-import PartyScene from './scenes/PartyScene';
-import StarScene from './scenes/StarScene';
 import UniverseScene from './scenes/UniverseScene';
+
+const AmbientScene = lazy(() => import('./scenes/AmbientScene'));
+const LyricsBackdropScene = lazy(() => import('./scenes/LyricsBackdropScene'));
+const PartyScene = lazy(() => import('./scenes/PartyScene'));
+const StarScene = lazy(() => import('./scenes/StarScene'));
 
 interface VisualEngineProps {
   modeOverride?: VisualizerMode;
@@ -28,6 +30,25 @@ const CAMERA_CONFIG = {
   far: 100,
 };
 
+function CameraModeReset({ activeMode }: { activeMode: VisualizerMode }) {
+  const { camera } = useThree();
+
+  useEffect(() => {
+    if (activeMode === 'party') return;
+    camera.position.set(0, 0, 6.2);
+    camera.lookAt(0, 0, 0);
+    const persp = camera as THREE.PerspectiveCamera;
+    if (persp.isPerspectiveCamera) {
+      persp.fov = 48;
+      persp.near = 0.1;
+      persp.far = 100;
+      persp.updateProjectionMatrix();
+    }
+  }, [activeMode, camera]);
+
+  return null;
+}
+
 export const VisualEngine = memo(function VisualEngine({
   modeOverride,
   className = '',
@@ -41,13 +62,25 @@ export const VisualEngine = memo(function VisualEngine({
   const reducedMotion = useSonoraStore((s) => s.settings.reducedMotion);
   const isPlaying = useSonoraStore((s) => s.playback.isPlaying);
 
+  const [isVisible, setIsVisible] = useState(
+    () => typeof document === 'undefined' || document.visibilityState !== 'hidden'
+  );
+
+  useEffect(() => {
+    const onVisChange = () => {
+      setIsVisible(document.visibilityState !== 'hidden');
+    };
+    document.addEventListener('visibilitychange', onVisChange);
+    return () => document.removeEventListener('visibilitychange', onVisChange);
+  }, []);
+
   const activeMode = modeOverride ?? visualizer;
   const lowPerformance = performanceMode === 'low';
 
   const dpr: [number, number] = useMemo(() => {
-    if (performanceMode === 'low') return [0.7, 0.85];
-    if (performanceMode === 'balanced') return [0.85, 1];
-    return [1, 1];
+    if (performanceMode === 'low') return [0.65, 0.8];
+    if (performanceMode === 'balanced') return [0.85, 1.0];
+    return [1, 1.25];
   }, [performanceMode]);
 
   const effectiveIntensity =
@@ -88,15 +121,19 @@ export const VisualEngine = memo(function VisualEngine({
 
       <Canvas
         dpr={dpr}
+        frameloop={isVisible ? 'always' : 'never'}
         camera={CAMERA_CONFIG}
         gl={GL_CONFIG}
         className="absolute inset-0"
       >
-        {activeMode === 'ambient' && <AmbientScene {...sceneProps} />}
-        {activeMode === 'party' && <PartyScene {...sceneProps} />}
-        {activeMode === 'lyrics' && <LyricsBackdropScene {...sceneProps} />}
-        {activeMode === 'star' && <StarScene {...sceneProps} />}
-        {activeMode === 'universe' && <UniverseScene {...sceneProps} />}
+        <CameraModeReset activeMode={activeMode} />
+        <Suspense fallback={null}>
+          {activeMode === 'ambient' && <AmbientScene {...sceneProps} />}
+          {activeMode === 'party' && <PartyScene {...sceneProps} />}
+          {activeMode === 'lyrics' && <LyricsBackdropScene {...sceneProps} />}
+          {activeMode === 'star' && <StarScene {...sceneProps} />}
+          {activeMode === 'universe' && <UniverseScene {...sceneProps} />}
+        </Suspense>
       </Canvas>
 
       {/* Subtle vignette & organic film grain */}

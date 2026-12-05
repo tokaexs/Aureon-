@@ -8,19 +8,20 @@ import {
   getLiveProgressMs,
   getPlaybackClockSnapshot,
   subscribePlaybackClock,
+  syncPlaybackClock,
 } from '@/utils/playbackClock';
 
-// Lines flow diagonally from lower-right -> centre -> upper-left, like a slow constellation being read.
+// Lines flow diagonally from lower-right -> centre -> upper-left inside the safe stage bounds.
 const PAST_SLOTS: ReadonlyArray<{ x: number; y: number; sway: number; curve: number }> = [
-  { x: 30, y: 24, sway: 5, curve: -24 },
-  { x: 24, y: 35, sway: 4, curve: 20 },
+  { x: 30, y: 18, sway: 5, curve: -22 },
+  { x: 26, y: 31, sway: 4, curve: 18 },
 ];
-const ACTIVE_SLOT = { x: 50, y: 46, sway: 3, curve: -18 } as const;
+const ACTIVE_SLOT = { x: 50, y: 47, sway: 3, curve: -16 } as const;
 const UPCOMING_SLOTS: ReadonlyArray<{ x: number; y: number; sway: number; curve: number }> = [
-  { x: 68, y: 61, sway: 5, curve: 26 },
-  { x: 46, y: 72, sway: 4, curve: -22 },
-  { x: 72, y: 83, sway: 5, curve: 22 },
-  { x: 34, y: 90, sway: 4, curve: -20 },
+  { x: 68, y: 63, sway: 5, curve: 24 },
+  { x: 44, y: 74, sway: 4, curve: -20 },
+  { x: 70, y: 84, sway: 5, curve: 20 },
+  { x: 36, y: 90, sway: 4, curve: -18 },
 ];
 
 const RING_R = 11;
@@ -43,11 +44,11 @@ function makeBackdrop(count: number): BackdropStar[] {
 }
 
 interface Props {
-  /** Paint a soft starfield + aura behind the lyrics. Turn off if a 3D scene already fills the background. */
+  /** Paint a soft starfield + aura behind the lyrics. Turn off when a 3D scene already fills the background. */
   withBackdrop?: boolean;
 }
 
-export const StarLyricsStage = memo(function StarLyricsStage({ withBackdrop = true }: Props) {
+export const StarLyricsStage = memo(function StarLyricsStage({ withBackdrop = false }: Props) {
   const { data: lyrics, isLoading } = useLyricsQuery();
   const track = useSonoraStore((s) => s.playback.track);
   const isDemoMode = useSonoraStore((s) => s.isDemoMode);
@@ -60,11 +61,13 @@ export const StarLyricsStage = memo(function StarLyricsStage({ withBackdrop = tr
   const canvasRef = useRef<HTMLCanvasElement | null>(null);
   const ringRef = useRef<SVGCircleElement | null>(null);
   const wrapperRefs = useRef<Map<number, HTMLDivElement>>(new Map());
+  const widthMapRef = useRef<Map<number, number>>(new Map());
   const posMapRef = useRef<Map<number, { x: number; y: number }>>(new Map());
-  const backdrop = useMemo(() => makeBackdrop(110), []);
+  const backdrop = useMemo(() => (withBackdrop ? makeBackdrop(80) : []), [withBackdrop]);
 
   useEffect(() => {
     posMapRef.current.clear();
+    widthMapRef.current.clear();
   }, [lyrics?.trackId]);
 
   useEffect(() => {
@@ -125,7 +128,7 @@ export const StarLyricsStage = memo(function StarLyricsStage({ withBackdrop = tr
     return slice;
   }, [lyrics, activeIndex]);
 
-  // One canvas, one loop: starfield + aura + threads that run node-to-node (never through the words).
+  // One canvas, one loop: cached layout measurements (zero layout thrashing) + clamped node-to-node threads.
   useEffect(() => {
     if (visibleWindow.length === 0) return;
     const stage = stageRef.current;
@@ -136,31 +139,71 @@ export const StarLyricsStage = memo(function StarLyricsStage({ withBackdrop = tr
 
     let stageW = stage.clientWidth || 800;
     let stageH = stage.clientHeight || 420;
-    let dpr = Math.min(window.devicePixelRatio || 1, 2);
+    let dpr = Math.min(window.devicePixelRatio || 1, 1.5);
+
+    const measureWrappers = () => {
+      for (const item of visibleWindow) {
+        const w = wrapperRefs.current.get(item.index);
+        if (w) widthMapRef.current.set(item.index, w.offsetWidth);
+      }
+    };
+
     const resize = () => {
       stageW = stage.clientWidth || 800;
       stageH = stage.clientHeight || 420;
-      dpr = Math.min(window.devicePixelRatio || 1, 2);
+      dpr = Math.min(window.devicePixelRatio || 1, 1.5);
       canvas.width = Math.round(stageW * dpr);
       canvas.height = Math.round(stageH * dpr);
+      measureWrappers();
     };
     resize();
     const ro = new ResizeObserver(resize);
     ro.observe(stage);
 
+    const live = new Set(visibleWindow.map((v) => v.index));
+    for (const key of posMapRef.current.keys()) {
+      if (!live.has(key)) {
+        posMapRef.current.delete(key);
+        widthMapRef.current.delete(key);
+      }
+    }
+
     let rafId = 0;
     let phase = performance.now() * 0.001;
     let clock = 0;
     let lastNow = performance.now();
+    let hidden = document.visibilityState === 'hidden';
+
+    const onVisibilityChange = () => {
+      hidden = document.visibilityState === 'hidden';
+      if (!hidden) {
+        lastNow = performance.now();
+        if (!rafId) rafId = requestAnimationFrame(animate);
+      } else if (rafId) {
+        cancelAnimationFrame(rafId);
+        rafId = 0;
+      }
+    };
+    document.addEventListener('visibilitychange', onVisibilityChange);
 
     const animate = (now: number) => {
+      rafId = 0;
+      if (hidden) return;
       const dt = Math.min(0.05, (now - lastNow) / 1000);
       lastNow = now;
       const playing = getPlaybackClockSnapshot().isPlaying;
       const speedScale = reducedMotion ? 0.12 : playing ? 0.8 : 0.3;
       phase += dt * speedScale;
       clock += dt * (reducedMotion ? 0.2 : 1);
-      const glideDamp = reducedMotion ? 1 : 1 - Math.exp(-2.4 * dt);
+      const glideDamp = reducedMotion ? 1 : 1 - Math.exp(-2.8 * dt);
+
+      // Measure any newly mounted wrapper BEFORE writing transforms (avoids layout thrashing)
+      for (const item of visibleWindow) {
+        if (!widthMapRef.current.has(item.index)) {
+          const w = wrapperRefs.current.get(item.index);
+          if (w && w.offsetWidth > 0) widthMapRef.current.set(item.index, w.offsetWidth);
+        }
+      }
 
       type Node = { x: number; y: number; curve: number; index: number };
       const nodes: Node[] = [];
@@ -173,76 +216,66 @@ export const StarLyricsStage = memo(function StarLyricsStage({ withBackdrop = tr
         const kind = item.index % 4;
         const speedMult = 0.72 + ((item.index * 37) % 10) * 0.055;
         const t = phase * speedMult + seed;
-        const amp = isActive ? 0.45 : 1.0;
+        const amp = isActive ? 0.45 : 0.9;
 
         let dx = 0, dy = 0;
-        if (kind === 0) { const w = Math.sin(t * 0.48); dx = w * 14 * amp; dy = w * 9 * amp + Math.cos(t * 0.31) * 4 * amp; }
-        else if (kind === 1) { dx = Math.sin(t * 0.42) * 16 * amp; dy = -Math.abs(Math.cos(t * 0.42)) * 10 * amp + 5 * amp; }
-        else if (kind === 2) { dx = Math.cos(t * 0.29) * 11 * amp; dy = Math.sin(t * 0.64) * s.sway * 1.4 * amp; }
-        else { dx = Math.sin(t * 0.38) * 15 * amp; dy = Math.sin(t * 0.76 + 0.8) * 8 * amp; }
+        if (kind === 0) { const w = Math.sin(t * 0.48); dx = w * 12 * amp; dy = w * 7 * amp + Math.cos(t * 0.31) * 3 * amp; }
+        else if (kind === 1) { dx = Math.sin(t * 0.42) * 14 * amp; dy = -Math.abs(Math.cos(t * 0.42)) * 8 * amp + 4 * amp; }
+        else if (kind === 2) { dx = Math.cos(t * 0.29) * 10 * amp; dy = Math.sin(t * 0.64) * s.sway * 1.2 * amp; }
+        else { dx = Math.sin(t * 0.38) * 13 * amp; dy = Math.sin(t * 0.76 + 0.8) * 7 * amp; }
 
-        const tx = (s.x / 100) * stageW + dx;
-        const ty = (s.y / 100) * stageH + dy;
+        const cachedW = widthMapRef.current.get(item.index) ?? (isActive ? 360 : 220);
+        const padX = Math.min(stageW * 0.45, cachedW * 0.5 + 20);
+        const padY = isActive ? 42 : 24;
+        const rawTx = (s.x / 100) * stageW + dx;
+        const rawTy = (s.y / 100) * stageH + dy;
+        const tx = Math.min(Math.max(rawTx, padX), Math.max(padX, stageW - padX));
+        const ty = Math.min(Math.max(rawTy, padY), Math.max(padY, stageH - padY));
 
         let cur = posMapRef.current.get(item.index);
         if (!cur) {
           const a = (item.index * 2.39996) % (Math.PI * 2);
-          cur = { x: tx + Math.cos(a) * 76, y: ty + Math.sin(a) * 44 };
+          cur = {
+            x: Math.min(Math.max(tx + Math.cos(a) * 56, padX), Math.max(padX, stageW - padX)),
+            y: Math.min(Math.max(ty + Math.sin(a) * 34, padY), Math.max(padY, stageH - padY)),
+          };
           posMapRef.current.set(item.index, cur);
         } else {
           cur.x += (tx - cur.x) * glideDamp;
           cur.y += (ty - cur.y) * glideDamp;
         }
 
-        let nodeX = cur.x;
         if (wrapper) {
           wrapper.style.transform = `translate3d(calc(-50% + ${cur.x.toFixed(1)}px), calc(-50% + ${cur.y.toFixed(1)}px), 0)`;
-          nodeX = cur.x - wrapper.offsetWidth / 2 + (isActive ? 14 : 8);
         }
+        const nodeX = cur.x - cachedW / 2 + (isActive ? 14 : 8);
         nodes.push({ x: nodeX, y: cur.y, curve: s.curve, index: item.index });
       }
 
-      const live = new Set(visibleWindow.map((v) => v.index));
-      for (const key of posMapRef.current.keys()) if (!live.has(key)) posMapRef.current.delete(key);
-
-      // progress ring on the active node: how far through the current line we are
+      // Progress ring on the active node
       if (ringRef.current && lyrics) {
         const a = lyrics.lines[activeIndex]?.timeMs;
         const b = lyrics.lines[activeIndex + 1]?.timeMs;
         let p = 0;
-        if (lyrics.isSynced && a != null && b != null && b > a) p = Math.min(1, Math.max(0, (getLiveProgressMs() + 250 - a) / (b - a)));
-        ringRef.current.setAttribute('stroke-dashoffset', String(RING_C * (1 - p)));
+        if (lyrics.isSynced && a != null && b != null && b > a) {
+          p = Math.min(1, Math.max(0, (getLiveProgressMs() + 250 - a) / (b - a)));
+        }
+        ringRef.current.style.strokeDashoffset = String(RING_C * (1 - p));
       }
 
       ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
       ctx.clearRect(0, 0, stageW, stageH);
       ctx.globalCompositeOperation = 'lighter';
 
-      if (withBackdrop) {
+      if (withBackdrop && backdrop.length > 0) {
         for (const st of backdrop) {
           const tw = 0.6 + 0.4 * Math.sin(st.phase + clock * st.speed);
           const x = st.x * stageW;
           const y = st.y * stageH;
           const rr = st.r * (0.9 + 0.2 * tw);
           const col = st.warm ? '255,236,214' : '255,196,208';
-          if (st.r > 1.2) {
-            const g = ctx.createRadialGradient(x, y, 0, x, y, rr * 6);
-            g.addColorStop(0, `rgba(${col},${(0.55 * tw).toFixed(3)})`);
-            g.addColorStop(1, `rgba(${col},0)`);
-            ctx.fillStyle = g;
-            ctx.beginPath(); ctx.arc(x, y, rr * 6, 0, Math.PI * 2); ctx.fill();
-          }
           ctx.fillStyle = `rgba(${col},${(0.35 + 0.5 * tw).toFixed(3)})`;
           ctx.beginPath(); ctx.arc(x, y, rr, 0, Math.PI * 2); ctx.fill();
-        }
-        const act = nodes.find((n) => n.index === activeIndex);
-        if (act) {
-          const g = ctx.createRadialGradient(act.x + 160, act.y, 0, act.x + 160, act.y, Math.max(stageW, stageH) * 0.42);
-          g.addColorStop(0, 'rgba(190,40,80,0.10)');
-          g.addColorStop(0.5, 'rgba(200,60,110,0.04)');
-          g.addColorStop(1, 'rgba(190,40,80,0)');
-          ctx.fillStyle = g;
-          ctx.fillRect(0, 0, stageW, stageH);
         }
       }
 
@@ -268,13 +301,13 @@ export const StarLyricsStage = memo(function StarLyricsStage({ withBackdrop = tr
         ctx.stroke();
         ctx.restore();
 
-        // slow light travelling along the thread
+        // Slow light travelling along the thread
         const u = (phase * 0.16 + i * 0.27) % 1;
         const inv = 1 - u;
         const sx = inv * inv * a.x + 2 * inv * u * cx + u * u * b.x;
         const sy = inv * inv * a.y + 2 * inv * u * cy + u * u * b.y;
         const al = Math.sin(u * Math.PI) * (touches ? 0.9 : 0.4);
-        const rad = touches ? 9 : 5;
+        const rad = touches ? 8 : 4.5;
         const g = ctx.createRadialGradient(sx, sy, 0, sx, sy, rad);
         g.addColorStop(0, `rgba(255,240,242,${al.toFixed(3)})`);
         g.addColorStop(1, 'rgba(255,160,180,0)');
@@ -284,17 +317,28 @@ export const StarLyricsStage = memo(function StarLyricsStage({ withBackdrop = tr
 
       rafId = requestAnimationFrame(animate);
     };
-    rafId = requestAnimationFrame(animate);
+    if (!hidden) rafId = requestAnimationFrame(animate);
     return () => {
-      cancelAnimationFrame(rafId);
+      document.removeEventListener('visibilitychange', onVisibilityChange);
+      if (rafId) cancelAnimationFrame(rafId);
       ro.disconnect();
     };
   }, [visibleWindow, activeIndex, reducedMotion, lyrics, withBackdrop, backdrop]);
 
   const handleLineClick = (timeMs: number | null) => {
     if (timeMs === null) return;
-    if (isDemoMode) demoControl('seek', timeMs);
-    else if (api) void api.spotify.controlPlayback('seek', timeMs);
+    if (isDemoMode) {
+      demoControl('seek', timeMs);
+    } else if (api && track) {
+      syncPlaybackClock({
+        progressMs: timeMs,
+        durationMs: track.durationMs,
+        isPlaying: getPlaybackClockSnapshot().isPlaying,
+        trackId: track.id,
+        forceSnap: true,
+      });
+      void api.spotify.controlPlayback('seek', timeMs);
+    }
   };
 
   if (!track || isLoading) {
@@ -320,16 +364,15 @@ export const StarLyricsStage = memo(function StarLyricsStage({ withBackdrop = tr
   }
 
   return (
-    <div ref={stageRef} className="relative h-full min-h-[340px] w-full select-none overflow-hidden">
+    <div ref={stageRef} className="relative h-full min-h-[260px] w-full select-none overflow-hidden">
       <canvas ref={canvasRef} aria-hidden="true" className="pointer-events-none absolute inset-0 h-full w-full" />
 
       <AnimatePresence mode="popLayout" initial={false}>
         {visibleWindow.map((item) => {
           const distance = Math.abs(item.index - activeIndex);
           const isActive = item.index === activeIndex;
-          const opacity = isActive ? 1 : distance === 1 ? 0.82 : 0.5;
+          const opacity = isActive ? 1 : distance === 1 ? 0.78 : 0.44;
           const scale = isActive ? 1 : distance === 1 ? 0.93 : 0.86;
-          const blur = isActive ? 0 : distance === 1 ? 0.4 : 1.4;
           const words = item.text ? item.text.split(' ') : ['···'];
           const seekable = item.timeMs !== null;
 
@@ -345,13 +388,13 @@ export const StarLyricsStage = memo(function StarLyricsStage({ withBackdrop = tr
               >
                 <motion.button
                   type="button"
-                  initial={{ opacity: 0, scale: 0.8, filter: 'blur(8px)' }}
-                  animate={{ opacity, scale, filter: `blur(${blur}px)` }}
-                  exit={{ opacity: 0, scale: 0.78, filter: 'blur(8px)' }}
-                  transition={{ duration: 1.1, ease: EASE }}
+                  initial={{ opacity: 0, scale: 0.88 }}
+                  animate={{ opacity, scale }}
+                  exit={{ opacity: 0, scale: 0.86 }}
+                  transition={{ duration: 0.55, ease: EASE }}
                   onClick={() => handleLineClick(item.timeMs)}
                   aria-label={`${item.text}${seekable ? ' (jump to this line)' : ''}`}
-                  className={`group flex appearance-none items-center gap-4 rounded-full border-0 bg-transparent p-0 text-left outline-none focus-visible:ring-1 focus-visible:ring-rose-300/50 ${seekable ? 'cursor-pointer' : 'cursor-default'} ${isActive ? 'max-w-[min(72vw,900px)]' : 'max-w-[42vw]'}`}
+                  className={`group flex appearance-none items-center gap-4 rounded-full border-0 bg-transparent p-0 text-left outline-none focus-visible:ring-1 focus-visible:ring-rose-300/50 ${seekable ? 'cursor-pointer' : 'cursor-default'} ${isActive ? 'max-w-[min(86%,780px)]' : 'max-w-[min(62%,420px)]'}`}
                 >
                   <span className="relative flex shrink-0 items-center justify-center">
                     {isActive ? (
@@ -364,29 +407,29 @@ export const StarLyricsStage = memo(function StarLyricsStage({ withBackdrop = tr
                         <span className="absolute h-8 w-8 animate-pulse rounded-full bg-rose-300/10" style={{ animationDuration: '4.5s' }} />
                       </>
                     ) : (
-                      <span className="h-2 w-2 rounded-full bg-rose-200/60 shadow-[0_0_10px_rgba(244,114,150,0.5)] transition-colors duration-700 group-hover:bg-white" />
+                      <span className="h-2 w-2 rounded-full bg-rose-200/60 shadow-[0_0_10px_rgba(244,114,150,0.5)] transition-colors duration-500 group-hover:bg-white" />
                     )}
                   </span>
 
                   {isActive ? (
                     <span
                       key={`active-${item.index}`}
-                      className="font-display text-balance text-2xl font-medium leading-[1.15] tracking-[0.01em] sm:text-3xl xl:text-[36px] [filter:drop-shadow(0_0_20px_rgba(244,114,150,0.4))]"
+                      className="font-display text-balance text-xl font-medium leading-[1.18] tracking-[0.01em] sm:text-3xl xl:text-[34px] [text-shadow:0_0_20px_rgba(244,114,150,0.4)]"
                     >
                       {words.map((w, wi) => (
                         <motion.span
                           key={wi}
-                          initial={{ opacity: 0, y: 10, filter: 'blur(8px)' }}
-                          animate={{ opacity: 1, y: 0, filter: 'blur(0px)' }}
-                          transition={{ duration: 0.9, delay: 0.06 * wi, ease: EASE }}
-                          className="mr-[0.28em] inline-block py-[0.08em] bg-gradient-to-b from-white via-white to-rose-200 bg-clip-text text-transparent"
+                          initial={{ opacity: 0, y: 8 }}
+                          animate={{ opacity: 1, y: 0 }}
+                          transition={{ duration: 0.45, delay: Math.min(0.35, 0.045 * wi), ease: EASE }}
+                          className="mr-[0.28em] inline-block py-[0.06em] bg-gradient-to-b from-white via-white to-rose-200 bg-clip-text text-transparent"
                         >
                           {w}
                         </motion.span>
                       ))}
                     </span>
                   ) : (
-                    <span className="font-display truncate text-xs font-normal leading-snug tracking-wide text-rose-100/90 [text-shadow:0_0_14px_rgba(3,6,22,0.95),0_0_3px_rgba(3,6,22,0.9)] transition-colors duration-700 group-hover:text-white sm:text-sm">
+                    <span className="font-display truncate text-xs font-normal leading-snug tracking-wide text-rose-100/90 [text-shadow:0_0_14px_rgba(3,6,22,0.95),0_0_3px_rgba(3,6,22,0.9)] transition-colors duration-500 group-hover:text-white sm:text-sm">
                       {item.text || '···'}
                     </span>
                   )}

@@ -1,7 +1,8 @@
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import { motion } from 'framer-motion';
 import { AlertCircle, CheckCircle2, ExternalLink, LogOut, ShieldCheck, Wifi } from 'lucide-react';
-import { GlassActionButton, GlassButton } from '@/components/liquid-glass';
+import { GlassActionButton } from '@/components/liquid-glass/glass-action-button';
+import { GlassButton } from '@/components/liquid-glass/glass-button';
 import { toast } from '@/components/liquid-glass/glass-toast';
 import { getElectronAPI } from '@/services/electronBridge';
 import { useSonoraStore } from '@/store/useSonoraStore';
@@ -21,6 +22,12 @@ export function ConnectSpotifyPage({ onConnected }: ConnectSpotifyPageProps) {
 
   const [clientIdInput, setClientIdInput] = useState(settings.spotifyClientId || '');
   const [error, setError] = useState<string | null>(connectionStatus.error);
+
+  useEffect(() => {
+    if (settings.spotifyClientId && !clientIdInput) {
+      setClientIdInput(settings.spotifyClientId);
+    }
+  }, [settings.spotifyClientId, clientIdInput]);
 
   const handleConnect = async () => {
     if (!api) {
@@ -54,12 +61,12 @@ export function ConnectSpotifyPage({ onConnected }: ConnectSpotifyPageProps) {
   };
 
   return (
-    <section className="relative z-10 flex h-full w-full items-center justify-center px-6 pt-8 pb-24 overflow-y-auto">
+    <section className="relative z-10 flex h-full w-full flex-col items-center px-6 pt-6 pb-16 overflow-y-auto">
       <motion.div
         initial={{ opacity: 0, y: 14, scale: 0.985 }}
         animate={{ opacity: 1, y: 0, scale: 1 }}
         transition={{ duration: 0.4, ease: [0.22, 1, 0.36, 1] }}
-        className="glass-surface w-full max-w-xl rounded-3xl p-8 sm:p-10 will-change-[transform,opacity]"
+        className="glass-surface my-auto w-full max-w-xl rounded-3xl p-7 sm:p-10 will-change-[transform,opacity]"
       >
         <div className="flex items-center justify-between mb-6">
           <div className="flex items-center gap-3">
@@ -150,7 +157,7 @@ export function ConnectSpotifyPage({ onConnected }: ConnectSpotifyPageProps) {
                   placeholder="Enter your Spotify Developer Client ID"
                   className="w-full rounded-xl border border-white/12 bg-black/40 px-4 py-3 text-sm text-white placeholder-white/30 focus:border-violet-electric focus:outline-none transition-colors duration-200"
                 />
-                <p className="mt-2 text-[11px] text-white/45 flex items-center justify-between gap-2">
+                <p className="mt-2 text-[11px] text-white/45 flex flex-wrap items-center justify-between gap-2">
                   <span>Redirect URI: http://127.0.0.1:43821/callback</span>
                   <button
                     type="button"

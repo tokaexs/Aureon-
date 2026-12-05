@@ -63,8 +63,16 @@ export function useKeyboardShortcuts(onPlaybackAction: (action: 'play' | 'pause'
 
   useEffect(() => {
     const handleKeyDown = (e: KeyboardEvent) => {
+      if (e.metaKey || e.ctrlKey || e.altKey) return;
+
       const target = e.target as HTMLElement | null;
-      if (target && (target.tagName === 'INPUT' || target.tagName === 'TEXTAREA')) {
+      if (
+        target &&
+        (target.tagName === 'INPUT' ||
+          target.tagName === 'TEXTAREA' ||
+          target.tagName === 'SELECT' ||
+          target.isContentEditable)
+      ) {
         return;
       }
 
@@ -85,6 +93,14 @@ export function useKeyboardShortcuts(onPlaybackAction: (action: 'play' | 'pause'
       } else if (e.key === '5') {
         setVisualizer('star');
       } else if (e.key === ' ') {
+        if (
+          target &&
+          (target.tagName === 'BUTTON' ||
+            target.tagName === 'A' ||
+            target.closest('[role="button"], [role="switch"], [role="slider"], [role="radio"], [role="tab"]'))
+        ) {
+          return;
+        }
         e.preventDefault();
         const isPlaying = useSonoraStore.getState().playback.isPlaying;
         onPlaybackActionRef.current(isPlaying ? 'pause' : 'play');

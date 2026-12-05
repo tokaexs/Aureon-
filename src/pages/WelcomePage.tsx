@@ -1,6 +1,6 @@
 import { motion } from 'framer-motion';
 import { ArrowRight, Play, Sparkles } from 'lucide-react';
-import { GlassButton } from '@/components/liquid-glass';
+import { GlassButton } from '@/components/liquid-glass/glass-button';
 import { useSonoraStore } from '@/store/useSonoraStore';
 
 export function WelcomePage() {

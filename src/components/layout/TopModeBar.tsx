@@ -1,11 +1,15 @@
 import {
   Bell,
   Box,
+  Clock,
+  Disc3,
+  Layers,
   Leaf,
   Maximize2,
   Minimize2,
   Minus,
   Quote,
+  Settings,
   Square,
   Star,
   X,
@@ -15,8 +19,8 @@ import {
   GlassButtonGroup,
   GlassButtonGroupItem,
   GlassButtonGroupSeparator,
-  GlassTabs,
-} from '@/components/liquid-glass';
+} from '@/components/liquid-glass/glass-button-group';
+import { GlassTabs } from '@/components/liquid-glass/glass-tabs';
 import { getElectronAPI } from '@/services/electronBridge';
 import { useSonoraStore } from '@/store/useSonoraStore';
 import { VisualizerMode } from '@/types/sonora';
@@ -42,20 +46,68 @@ export function TopModeBar() {
   const isMac = windowState.platform === 'darwin';
   const hideInFullscreen = windowState.isFullScreen && hideControlsInFullscreen && !hudVisible;
   const showModePills = route === 'now-playing' || route === 'lyrics';
+  const isWelcome = route === 'welcome';
 
   return (
     <header
-      className={`app-drag-region relative z-40 flex h-16 w-full shrink-0 items-center justify-between gap-4 px-6 transition-[opacity,transform] duration-400 ease-[cubic-bezier(0.22,1,0.36,1)] ${
+      className={`app-drag-region z-40 grid h-16 w-full shrink-0 grid-cols-[1fr_auto_1fr] items-center gap-3 px-4 sm:px-6 transition-[opacity,transform] duration-400 ease-[cubic-bezier(0.22,1,0.36,1)] ${
+        isWelcome ? 'absolute top-0 left-0 right-0' : 'relative'
+      } ${
         hideInFullscreen
           ? '-translate-y-3 opacity-0 pointer-events-none'
           : 'translate-y-0 opacity-100'
       }`}
     >
-      <div className="hidden md:block w-24 shrink-0" />
+      {/* Left Slot: Compact Nav for Narrow (< md) Viewports */}
+      <div className="app-no-drag flex items-center justify-start min-w-0">
+        {!isWelcome && (
+          <div className="flex md:hidden items-center gap-1">
+            <GlassButtonGroup
+              aria-label="Quick navigation"
+              size="sm"
+              material="tinted"
+              className="bg-neutral-900/90 text-white"
+            >
+              <GlassButtonGroupItem
+                aria-label="Now Playing"
+                title="Now Playing"
+                onClick={() => setRoute('now-playing')}
+                className={`px-0 ${route === 'now-playing' || route === 'lyrics' ? 'text-violet-glow' : ''}`}
+              >
+                <Disc3 />
+              </GlassButtonGroupItem>
+              <GlassButtonGroupItem
+                aria-label="Visualizers"
+                title="Visualizers"
+                onClick={() => setRoute('visualizers')}
+                className={`px-0 ${route === 'visualizers' ? 'text-violet-glow' : ''}`}
+              >
+                <Layers />
+              </GlassButtonGroupItem>
+              <GlassButtonGroupItem
+                aria-label="Recently Played"
+                title="Recently Played"
+                onClick={() => setRoute('recently-played')}
+                className={`px-0 ${route === 'recently-played' ? 'text-violet-glow' : ''}`}
+              >
+                <Clock />
+              </GlassButtonGroupItem>
+              <GlassButtonGroupItem
+                aria-label="Settings"
+                title="Settings"
+                onClick={() => setRoute('settings')}
+                className={`px-0 ${route === 'settings' ? 'text-violet-glow' : ''}`}
+              >
+                <Settings />
+              </GlassButtonGroupItem>
+            </GlassButtonGroup>
+          </div>
+        )}
+      </div>
 
       {/* Centered Liquid Glass Visualizer Mode Switcher */}
-      {showModePills ? (
-        <div className="app-no-drag min-w-0 max-w-full overflow-x-auto no-scrollbar">
+      <div className="app-no-drag flex justify-center min-w-0 max-w-full overflow-x-auto no-scrollbar">
+        {showModePills && (
           <GlassTabs
             aria-label="Visualizer mode"
             size="md"
@@ -63,18 +115,20 @@ export function TopModeBar() {
             onValueChange={(next) => {
               const mode = next as VisualizerMode;
               setVisualizer(mode);
-              if (route !== 'now-playing') setRoute('now-playing');
+              if (mode === 'lyrics') {
+                if (route !== 'lyrics') setRoute('lyrics');
+              } else if (route !== 'now-playing') {
+                setRoute('now-playing');
+              }
             }}
             highlightClassName="bg-violet-500/85"
             options={MODE_OPTIONS}
           />
-        </div>
-      ) : (
-        <div />
-      )}
+        )}
+      </div>
 
       {/* Top-right Notification & Window Controls */}
-      <div className="app-no-drag flex items-center gap-2">
+      <div className="app-no-drag flex items-center justify-end gap-2 shrink-0">
         <GlassButtonGroup
           aria-label="Window controls"
           size="sm"
@@ -83,6 +137,7 @@ export function TopModeBar() {
         >
           <GlassButtonGroupItem
             aria-label="Listening Activity"
+            title="Recently Played"
             onClick={() => setRoute('recently-played')}
             className="px-0"
           >
@@ -90,6 +145,7 @@ export function TopModeBar() {
           </GlassButtonGroupItem>
           <GlassButtonGroupItem
             aria-label={windowState.isFullScreen ? 'Exit Fullscreen' : 'Enter Fullscreen'}
+            title={windowState.isFullScreen ? 'Exit Fullscreen (F)' : 'Enter Fullscreen (F)'}
             onClick={() => api?.window.setFullScreen(!windowState.isFullScreen)}
             className="px-0"
           >
@@ -101,6 +157,7 @@ export function TopModeBar() {
               <GlassButtonGroupSeparator />
               <GlassButtonGroupItem
                 aria-label="Minimize window"
+                title="Minimize"
                 onClick={() => api?.window.minimize()}
                 className="px-0"
               >
@@ -108,6 +165,7 @@ export function TopModeBar() {
               </GlassButtonGroupItem>
               <GlassButtonGroupItem
                 aria-label="Toggle maximize window"
+                title={windowState.isMaximized ? 'Restore' : 'Maximize'}
                 onClick={() => api?.window.maximizeToggle()}
                 className="px-0"
               >
@@ -115,6 +173,7 @@ export function TopModeBar() {
               </GlassButtonGroupItem>
               <GlassButtonGroupItem
                 aria-label="Close window"
+                title="Close"
                 onClick={() => api?.window.close()}
                 className="px-0 hover:text-rose-300"
               >
