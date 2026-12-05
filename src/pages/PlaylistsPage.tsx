@@ -1,9 +1,10 @@
 import { useEffect, useMemo, useState } from 'react';
+import { useQuery } from '@tanstack/react-query';
 import { motion } from 'framer-motion';
-import { Clock, Heart, ListMusic, Play, Plus, Shuffle, Trash2, X } from 'lucide-react';
+import { ArrowDown, ArrowUp, Clock, Heart, ListMusic, Play, Plus, Shuffle, Trash2, X } from 'lucide-react';
 import { GlassButton } from '@/components/liquid-glass/glass-button';
 import { toast } from '@/components/liquid-glass/glass-toast';
-import { DEMO_TRACKS } from '@/services/mockSpotify';
+import { getElectronAPI } from '@/services/electronBridge';
 import { useSonoraStore } from '@/store/useSonoraStore';
 import { SonoraPlaylist, TrackMetadata } from '@/types/sonora';
 import { formatDuration } from '@/utils/format';
@@ -11,23 +12,31 @@ import { formatDuration } from '@/utils/format';
 const FAVORITES_ID = '__favorites__';
 
 export function PlaylistsPage() {
+  const api = getElectronAPI();
   const playlists = useSonoraStore((s) => s.playlists);
+  const knownTracks = useSonoraStore((s) => s.knownTracks);
+  const registerTracks = useSonoraStore((s) => s.registerTracks);
+  const setPlaylistTrackIds = useSonoraStore((s) => s.setPlaylistTrackIds);
+  const connectionStatus = useSonoraStore((s) => s.connectionStatus);
+  const activeProvider = useSonoraStore((s) => s.activeProvider);
+  const setRoute = useSonoraStore((s) => s.setRoute);
   const selectedPlaylistId = useSonoraStore((s) => s.selectedPlaylistId);
   const setSelectedPlaylistId = useSonoraStore((s) => s.setSelectedPlaylistId);
   const openCreatePlaylist = useSonoraStore((s) => s.openCreatePlaylist);
   const setOpenCreatePlaylist = useSonoraStore((s) => s.setOpenCreatePlaylist);
   const createPlaylist = useSonoraStore((s) => s.createPlaylist);
   const deletePlaylist = useSonoraStore((s) => s.deletePlaylist);
+  const toggleTrackInPlaylist = useSonoraStore((s) => s.toggleTrackInPlaylist);
+  const moveTrackInPlaylist = useSonoraStore((s) => s.moveTrackInPlaylist);
   const likedTrackIds = useSonoraStore((s) => s.likedTrackIds);
   const toggleLikeTrack = useSonoraStore((s) => s.toggleLikeTrack);
-  const playDemoTrackById = useSonoraStore((s) => s.playDemoTrackById);
   const setShuffleOn = useSonoraStore((s) => s.setShuffleOn);
   const currentTrackId = useSonoraStore((s) => s.playback.track?.id);
   const isPlaying = useSonoraStore((s) => s.playback.isPlaying);
 
   const [newTitle, setNewTitle] = useState('');
   const [newDesc, setNewDesc] = useState('');
-  const [pickedIds, setPickedIds] = useState<string[]>([DEMO_TRACKS[0].id, DEMO_TRACKS[1].id]);
+  const [pickedIds, setPickedIds] = useState<string[]>([]);
 
   useEffect(() => {
     if (!selectedPlaylistId && playlists.length > 0) {
@@ -35,15 +44,11 @@ export function PlaylistsPage() {
     }
   }, [playlists, selectedPlaylistId, setSelectedPlaylistId]);
 
-  const trackById = useMemo(() => {
-    const map = new Map<string, TrackMetadata>();
-    for (const t of DEMO_TRACKS) map.set(t.id, t);
-    return map;
-  }, []);
+  const allKnownTracks = useMemo(() => Object.values(knownTracks), [knownTracks]);
 
   const favoriteTrackIds = useMemo(
-    () => DEMO_TRACKS.filter((t) => likedTrackIds[t.id]).map((t) => t.id),
-    [likedTrackIds]
+    () => allKnownTracks.filter((t) => likedTrackIds[t.id]).map((t) => t.id),
+    [allKnownTracks, likedTrackIds]
   );
 
   const favoritesPlaylist: SonoraPlaylist = useMemo(
@@ -61,12 +66,35 @@ export function PlaylistsPage() {
       ? favoritesPlaylist
       : playlists.find((p) => p.id === selectedPlaylistId) || playlists[0] || favoritesPlaylist;
 
+  const isSpotifyPlaylist = Boolean(activePlaylist.spotifyUri);
+
+  const spotifyTracksQuery = useQuery({
+    queryKey: ['spotify-playlist-tracks', activePlaylist.id, connectionStatus.connected],
+    queryFn: async () => {
+      if (!api || !connectionStatus.connected || !isSpotifyPlaylist) return [];
+      return api.spotify.getPlaylistTracks(activePlaylist.id, 50);
+    },
+    enabled: Boolean(api && connectionStatus.connected && isSpotifyPlaylist),
+    staleTime: 120_000,
+    retry: 1,
+  });
+
+  useEffect(() => {
+    if (spotifyTracksQuery.data && spotifyTracksQuery.data.length > 0) {
+      registerTracks(spotifyTracksQuery.data);
+      setPlaylistTrackIds(
+        activePlaylist.id,
+        spotifyTracksQuery.data.map((t) => t.id)
+      );
+    }
+  }, [spotifyTracksQuery.data, activePlaylist.id, registerTracks, setPlaylistTrackIds]);
+
   const activeTracks = useMemo(
     () =>
       activePlaylist.trackIds
-        .map((id) => trackById.get(id))
+        .map((id) => knownTracks[id])
         .filter((t): t is TrackMetadata => Boolean(t)),
-    [activePlaylist.trackIds, trackById]
+    [activePlaylist.trackIds, knownTracks]
   );
 
   const totalDurationMs = useMemo(
@@ -74,20 +102,35 @@ export function PlaylistsPage() {
     [activeTracks]
   );
 
+  const playRemoteUri = async (uri: string, navigate = true) => {
+    if (!api) {
+      toast.info('Connect Spotify or YouTube Music to play tracks');
+      return;
+    }
+    const providerApi = activeProvider === 'ytmusic' ? api.ytmusic : api.spotify;
+    const res = await providerApi.controlPlayback('play', undefined, uri);
+    if (!res.ok && res.error) {
+      toast.error('Playback error', { description: res.error });
+    } else if (navigate) {
+      setRoute('now-playing');
+    }
+  };
+
   const handlePlayMix = (shuffled = false) => {
+    setShuffleOn(shuffled);
+    if (activePlaylist.spotifyUri && api && connectionStatus.connected) {
+      void api.spotify.controlPlayback('shuffle', shuffled ? 1 : 0);
+      void playRemoteUri(activePlaylist.spotifyUri, true);
+      return;
+    }
     if (activeTracks.length === 0) {
       toast.info('No tracks in this playlist yet');
       return;
     }
-    setShuffleOn(shuffled);
     const startTrack = shuffled
       ? activeTracks[Math.floor(Math.random() * activeTracks.length)]
       : activeTracks[0];
-    playDemoTrackById(
-      startTrack.id,
-      activeTracks.map((t) => t.id),
-      { navigate: true }
-    );
+    void playRemoteUri(startTrack.uri, true);
   };
 
   const handleCreateSubmit = (e: React.FormEvent) => {
@@ -99,13 +142,13 @@ export function PlaylistsPage() {
     const created = createPlaylist(newTitle, newDesc, pickedIds);
     setNewTitle('');
     setNewDesc('');
-    setPickedIds([DEMO_TRACKS[0].id]);
+    setPickedIds([]);
     toast.success(`Created "${created.name}"`);
   };
 
   return (
-    <section className="relative z-10 h-full w-full overflow-y-auto px-6 md:px-14 lg:px-16 pt-6 pb-40">
-      <div className="mx-auto max-w-6xl space-y-6">
+    <section className="relative z-10 h-full w-full overflow-y-auto px-4 sm:px-6 lg:px-10 pt-5 pb-44">
+      <div className="mx-auto max-w-6xl space-y-5 min-w-0">
         <div className="flex flex-wrap items-end justify-between gap-4">
           <div>
             <p className="text-xs font-medium uppercase tracking-[0.3em] text-violet-glow mb-2">
@@ -175,7 +218,7 @@ export function PlaylistsPage() {
             <div>
               <div className="text-xs text-white/65 mb-2">Select Tracks ({pickedIds.length} selected)</div>
               <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-2">
-                {DEMO_TRACKS.map((t) => {
+                {allKnownTracks.map((t) => {
                   const selected = pickedIds.includes(t.id);
                   return (
                     <button
@@ -214,9 +257,9 @@ export function PlaylistsPage() {
         )}
 
         {/* Two-Column Playlists Layout */}
-        <div className="grid grid-cols-1 lg:grid-cols-[290px_1fr] gap-6 items-start">
+        <div className="grid grid-cols-1 xl:grid-cols-[260px_minmax(0,1fr)] gap-5 items-start min-w-0">
           {/* Left: Playlist Selector */}
-          <div className="glass-surface rounded-3xl p-3 space-y-1.5">
+          <div className="glass-surface rounded-3xl p-3 space-y-1.5 min-w-0 max-h-[260px] xl:max-h-none overflow-y-auto">
             <button
               type="button"
               onClick={() => setSelectedPlaylistId(FAVORITES_ID)}
@@ -240,7 +283,9 @@ export function PlaylistsPage() {
             <div className="my-2 border-t border-white/[0.08]" />
 
             {playlists.map((pl) => {
-              const firstTrack = trackById.get(pl.trackIds[0]);
+              const firstTrack = knownTracks[pl.trackIds[0]];
+              const thumbUrl = pl.imageUrl || firstTrack?.albumArtUrl;
+              const count = pl.totalTracks ?? pl.trackIds.length;
               const active = activePlaylist.id === pl.id;
               return (
                 <button
@@ -253,9 +298,9 @@ export function PlaylistsPage() {
                       : 'border border-transparent text-white/75 hover:bg-white/[0.05]'
                   }`}
                 >
-                  {firstTrack?.albumArtUrl ? (
+                  {thumbUrl ? (
                     <img
-                      src={firstTrack.albumArtUrl}
+                      src={thumbUrl}
                       alt={pl.name}
                       className="h-11 w-11 rounded-xl object-cover ring-1 ring-white/15 shrink-0"
                     />
@@ -267,7 +312,7 @@ export function PlaylistsPage() {
                   <div className="min-w-0 flex-1">
                     <div className="truncate text-sm font-semibold">{pl.name}</div>
                     <div className="text-[11px] text-white/50">
-                      {pl.trackIds.length} {pl.trackIds.length === 1 ? 'track' : 'tracks'}
+                      {count} {count === 1 ? 'track' : 'tracks'}
                     </div>
                   </div>
                 </button>
@@ -276,12 +321,12 @@ export function PlaylistsPage() {
           </div>
 
           {/* Right: Selected Playlist Detail & Track List */}
-          <div className="glass-surface rounded-3xl p-6 sm:p-7 space-y-6">
-            <div className="flex flex-wrap items-start justify-between gap-4 border-b border-white/[0.08] pb-6">
-              <div className="flex items-center gap-4 min-w-0">
-                {activeTracks[0]?.albumArtUrl ? (
+          <div className="glass-surface rounded-3xl p-4 sm:p-6 space-y-5 min-w-0 overflow-hidden">
+            <div className="flex flex-wrap items-start justify-between gap-4 border-b border-white/[0.08] pb-5">
+              <div className="flex items-center gap-4 min-w-0 flex-1 basis-[240px]">
+                {activePlaylist.imageUrl || activeTracks[0]?.albumArtUrl ? (
                   <img
-                    src={activeTracks[0].albumArtUrl}
+                    src={activePlaylist.imageUrl || activeTracks[0]?.albumArtUrl}
                     alt={activePlaylist.name}
                     className="h-20 w-20 rounded-2xl object-cover ring-1 ring-white/15 shrink-0"
                   />
@@ -292,7 +337,11 @@ export function PlaylistsPage() {
                 )}
                 <div className="min-w-0">
                   <div className="text-[11px] font-semibold uppercase tracking-[0.22em] text-violet-glow mb-1">
-                    {activePlaylist.isCustom ? 'Custom Playlist' : 'SONORA Mix'}
+                    {activePlaylist.spotifyUri
+                      ? `Spotify Playlist • ${activePlaylist.ownerName || 'Spotify'}`
+                      : activePlaylist.isCustom
+                        ? 'Custom Playlist'
+                        : 'Liked Tracks'}
                   </div>
                   <h2 className="font-display text-2xl font-bold text-white truncate">
                     {activePlaylist.name}
@@ -318,7 +367,7 @@ export function PlaylistsPage() {
                   className="bg-violet-600 text-white"
                   icon={<Play className="fill-current" />}
                   iconPosition="start"
-                  disabled={activeTracks.length === 0}
+                  disabled={activeTracks.length === 0 && !activePlaylist.spotifyUri}
                   onClick={() => handlePlayMix(false)}
                 >
                   Play Mix
@@ -328,7 +377,7 @@ export function PlaylistsPage() {
                   material="clear"
                   icon={<Shuffle />}
                   iconPosition="start"
-                  disabled={activeTracks.length === 0}
+                  disabled={activeTracks.length === 0 && !activePlaylist.spotifyUri}
                   onClick={() => handlePlayMix(true)}
                 >
                   Shuffle
@@ -350,13 +399,45 @@ export function PlaylistsPage() {
               </div>
             </div>
 
-            {activeTracks.length === 0 ? (
-              <div className="py-12 text-center">
-                <Heart className="mx-auto h-9 w-9 text-white/20 mb-3" />
-                <p className="text-sm font-medium text-white/80">No tracks in {activePlaylist.name}</p>
-                <p className="mt-1 text-xs text-white/50">
-                  Tap the heart icon on any track to save it to your Liked Tracks mix.
+            {spotifyTracksQuery.isLoading ? (
+              <div className="py-12 text-center text-xs text-white/55">Loading Spotify playlist tracks...</div>
+            ) : spotifyTracksQuery.isError ? (
+              <div className="py-12 text-center space-y-3">
+                <p className="text-sm font-medium text-white/80">Could not load Spotify playlist tracks</p>
+                <p className="text-xs text-white/55 max-w-md mx-auto">
+                  {spotifyTracksQuery.error instanceof Error
+                    ? spotifyTracksQuery.error.message
+                    : 'Reconnect Spotify in Connect Music to grant playlist read access.'}
                 </p>
+                <div className="flex items-center justify-center gap-2">
+                  {activePlaylist.spotifyUri && (
+                    <GlassButton size="sm" material="tinted" className="bg-violet-600 text-white" onClick={() => handlePlayMix(false)}>
+                      Play on Spotify
+                    </GlassButton>
+                  )}
+                  <GlassButton size="sm" material="clear" onClick={() => setRoute('connect')}>
+                    Reconnect Spotify
+                  </GlassButton>
+                </div>
+              </div>
+            ) : activeTracks.length === 0 ? (
+              <div className="py-12 text-center space-y-3">
+                <Heart className="mx-auto h-9 w-9 text-white/20 mb-2" />
+                <p className="text-sm font-medium text-white/80">
+                  {!connectionStatus.connected
+                    ? 'Connect Spotify to view your Spotify playlists'
+                    : `No tracks in ${activePlaylist.name}`}
+                </p>
+                <p className="text-xs text-white/50">
+                  {!connectionStatus.connected
+                    ? 'Authorize Spotify in Connect Music to browse and play your playlists.'
+                    : 'Tap the heart icon on any track to save it to your Liked Tracks mix.'}
+                </p>
+                {!connectionStatus.connected && (
+                  <GlassButton size="sm" material="tinted" className="bg-violet-600 text-white" onClick={() => setRoute('connect')}>
+                    Connect Spotify
+                  </GlassButton>
+                )}
               </div>
             ) : (
               <div className="space-y-1.5">
@@ -374,13 +455,7 @@ export function PlaylistsPage() {
                     >
                       <button
                         type="button"
-                        onClick={() =>
-                          playDemoTrackById(
-                            track.id,
-                            activeTracks.map((t) => t.id),
-                            { navigate: true }
-                          )
-                        }
+                        onClick={() => void playRemoteUri(track.uri, true)}
                         className="flex flex-1 min-w-0 items-center gap-3 text-left"
                       >
                         <span className="w-5 text-center font-mono text-xs text-white/45 shrink-0">
@@ -412,12 +487,69 @@ export function PlaylistsPage() {
                         <Heart className={`h-4 w-4 ${liked ? 'fill-current' : ''}`} />
                       </button>
 
+                      {activePlaylist.id !== FAVORITES_ID && (
+                        <div className="flex items-center gap-0.5 opacity-80 group-hover:opacity-100">
+                          <button
+                            type="button"
+                            disabled={index === 0}
+                            onClick={() => moveTrackInPlaylist(activePlaylist.id, index, index - 1)}
+                            aria-label={`Move ${track.title} up`}
+                            className="rounded-lg p-1.5 text-white/45 hover:bg-white/10 hover:text-white disabled:opacity-25 transition-colors"
+                          >
+                            <ArrowUp className="h-3.5 w-3.5" />
+                          </button>
+                          <button
+                            type="button"
+                            disabled={index === activeTracks.length - 1}
+                            onClick={() => moveTrackInPlaylist(activePlaylist.id, index, index + 1)}
+                            aria-label={`Move ${track.title} down`}
+                            className="rounded-lg p-1.5 text-white/45 hover:bg-white/10 hover:text-white disabled:opacity-25 transition-colors"
+                          >
+                            <ArrowDown className="h-3.5 w-3.5" />
+                          </button>
+                          {activePlaylist.isCustom && (
+                            <button
+                              type="button"
+                              onClick={() => toggleTrackInPlaylist(activePlaylist.id, track.id)}
+                              aria-label={`Remove ${track.title} from ${activePlaylist.name}`}
+                              className="rounded-lg p-1.5 text-rose-300/70 hover:bg-rose-500/20 hover:text-rose-200 transition-colors"
+                            >
+                              <X className="h-3.5 w-3.5" />
+                            </button>
+                          )}
+                        </div>
+                      )}
+
                       <span className="w-12 text-right font-mono text-xs text-white/50 tabular-nums shrink-0">
                         {formatDuration(track.durationMs)}
                       </span>
                     </div>
                   );
                 })}
+              </div>
+            )}
+
+            {activePlaylist.isCustom && (
+              <div className="border-t border-white/[0.08] pt-4">
+                <p className="mb-2.5 text-[11px] font-semibold uppercase tracking-[0.2em] text-white/45">
+                  Add Tracks to {activePlaylist.name}
+                </p>
+                <div className="flex flex-wrap gap-2">
+                  {allKnownTracks.filter((t) => !activePlaylist.trackIds.includes(t.id)).map((t) => (
+                    <button
+                      key={t.id}
+                      type="button"
+                      onClick={() => {
+                        toggleTrackInPlaylist(activePlaylist.id, t.id);
+                        toast.success(`Added ${t.title}`);
+                      }}
+                      className="inline-flex items-center gap-1.5 rounded-full border border-white/10 bg-white/[0.04] px-3 py-1 text-xs text-white/75 hover:bg-violet-600/25 hover:text-white transition-colors"
+                    >
+                      <Plus className="h-3 w-3" />
+                      {t.title}
+                    </button>
+                  ))}
+                </div>
               </div>
             )}
           </div>

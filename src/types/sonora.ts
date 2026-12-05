@@ -12,15 +12,42 @@ export type ScreenRoute =
   | 'recently-played'
   | 'settings';
 
+export interface SpotifyPlaylistSummary {
+  id: string;
+  name: string;
+  description: string;
+  uri: string;
+  imageUrl: string;
+  totalTracks: number;
+  ownerName: string;
+}
+
 export interface SonoraPlaylist {
   id: string;
   name: string;
   description: string;
   trackIds: string[];
   isCustom?: boolean;
+  spotifyUri?: string;
+  imageUrl?: string;
+  ownerName?: string;
+  totalTracks?: number;
 }
 
 export type ThemePreset = 'dynamic' | 'crimson-noir' | 'midnight-violet' | 'deep-obsidian' | 'aurora-blue';
+
+export type StarFormationOverride = 'auto' | 'cascade' | 'orbit' | 'ascent' | 'spiral';
+
+export interface VisualizerPreset {
+  id: string;
+  name: string;
+  mode: VisualizerMode;
+  starFormation: StarFormationOverride;
+  particleDensity: number;
+  colorLock: boolean;
+  themePreset: ThemePreset;
+  animationIntensity: number;
+}
 
 export type PerformanceMode = 'high' | 'balanced' | 'low';
 
@@ -155,6 +182,8 @@ export interface SonoraElectronAPI {
     disconnect: () => Promise<SpotifyConnectionStatus>;
     getCurrentPlayback: () => Promise<PlaybackState>;
     getRecentlyPlayed: (limit?: number) => Promise<RecentlyPlayedItem[]>;
+    getPlaylists: (limit?: number) => Promise<SpotifyPlaylistSummary[]>;
+    getPlaylistTracks: (playlistId: string, limit?: number) => Promise<TrackMetadata[]>;
     controlPlayback: (
       action: 'play' | 'pause' | 'next' | 'previous' | 'seek' | 'volume' | 'shuffle' | 'repeat',
       value?: number,
@@ -169,6 +198,8 @@ export interface SonoraElectronAPI {
     disconnect: () => Promise<YtMusicConnectionStatus>;
     getCurrentPlayback: () => Promise<PlaybackState>;
     getRecentlyPlayed: (limit?: number) => Promise<RecentlyPlayedItem[]>;
+    getPlaylists: (limit?: number) => Promise<SpotifyPlaylistSummary[]>;
+    getPlaylistTracks: (playlistId: string, limit?: number) => Promise<TrackMetadata[]>;
     controlPlayback: (
       action: 'play' | 'pause' | 'next' | 'previous' | 'seek' | 'volume' | 'shuffle' | 'repeat',
       value?: number,

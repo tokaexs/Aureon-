@@ -94,7 +94,7 @@ export function SettingsPage() {
   };
 
   return (
-    <section className="relative z-10 h-full w-full overflow-y-auto px-6 md:px-14 lg:px-20 pt-6 pb-44">
+    <section className="relative z-10 h-full w-full overflow-y-auto px-4 sm:px-6 lg:px-10 xl:px-16 pt-5 pb-44">
       <div className="mx-auto max-w-3xl space-y-6">
         <div>
           <p className="text-xs font-medium uppercase tracking-[0.3em] text-violet-glow mb-2">

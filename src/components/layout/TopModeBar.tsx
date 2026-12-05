@@ -7,12 +7,15 @@ import {
   Layers,
   Leaf,
   ListMusic,
+  ListOrdered,
   Maximize2,
   Menu,
   MicVocal,
   Minimize2,
   Minus,
+  PictureInPicture2,
   Quote,
+  Search,
   Settings,
   Square,
   Star,
@@ -57,6 +60,11 @@ export function TopModeBar() {
   const setRoute = useSonoraStore((s) => s.setRoute);
   const windowState = useSonoraStore((s) => s.windowState);
   const hudVisible = useSonoraStore((s) => s.hudVisible);
+  const queueOpen = useSonoraStore((s) => s.queueOpen);
+  const setQueueOpen = useSonoraStore((s) => s.setQueueOpen);
+  const setSearchOpen = useSonoraStore((s) => s.setSearchOpen);
+  const miniPlayer = useSonoraStore((s) => s.miniPlayer);
+  const setMiniPlayer = useSonoraStore((s) => s.setMiniPlayer);
   const hideControlsInFullscreen = useSonoraStore((s) => s.settings.hideControlsInFullscreen);
   const api = getElectronAPI();
 
@@ -156,14 +164,40 @@ export function TopModeBar() {
             className="bg-neutral-900/90 text-white"
           >
             {!isWelcome && (
-              <GlassButtonGroupItem
-                aria-label="Recently Played"
-                title="Recently Played"
-                onClick={() => setRoute('recently-played')}
-                className={`px-0 ${route === 'recently-played' ? 'text-violet-glow' : ''}`}
-              >
-                <Clock />
-              </GlassButtonGroupItem>
+              <>
+                <GlassButtonGroupItem
+                  aria-label="Global Search"
+                  title="Search (Ctrl+K or /)"
+                  onClick={() => setSearchOpen(true)}
+                  className="px-0"
+                >
+                  <Search />
+                </GlassButtonGroupItem>
+                <GlassButtonGroupItem
+                  aria-label="Up Next Queue"
+                  title="Queue (Q)"
+                  onClick={() => setQueueOpen(!queueOpen)}
+                  className={`px-0 ${queueOpen ? 'text-violet-glow' : ''}`}
+                >
+                  <ListOrdered />
+                </GlassButtonGroupItem>
+                <GlassButtonGroupItem
+                  aria-label="Toggle Mini Player"
+                  title={miniPlayer ? 'Exit Mini Player' : 'Mini Player'}
+                  onClick={() => setMiniPlayer(!miniPlayer)}
+                  className={`px-0 ${miniPlayer ? 'text-violet-glow' : ''}`}
+                >
+                  <PictureInPicture2 />
+                </GlassButtonGroupItem>
+                <GlassButtonGroupItem
+                  aria-label="Recently Played"
+                  title="Recently Played"
+                  onClick={() => setRoute('recently-played')}
+                  className={`px-0 ${route === 'recently-played' ? 'text-violet-glow' : ''}`}
+                >
+                  <Clock />
+                </GlassButtonGroupItem>
+              </>
             )}
             <GlassButtonGroupItem
               aria-label={windowState.isFullScreen ? 'Exit Fullscreen' : 'Enter Fullscreen'}

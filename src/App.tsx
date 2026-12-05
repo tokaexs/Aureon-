@@ -4,7 +4,10 @@ import { AnimatePresence, MotionConfig, motion } from 'framer-motion';
 import { GlassToaster, toast } from '@/components/liquid-glass/glass-toast';
 import { Sidebar } from '@/components/layout/Sidebar';
 import { TopModeBar } from '@/components/layout/TopModeBar';
+import { GlobalSearchModal } from '@/components/playback/GlobalSearchModal';
+import { MiniPlayerOverlay } from '@/components/playback/MiniPlayerOverlay';
 import { PlaybackDock } from '@/components/playback/PlaybackDock';
+import { QueueDrawer } from '@/components/playback/QueueDrawer';
 import { VisualEngine } from '@/features/visualizers/VisualEngine';
 import { useKeyboardShortcuts } from '@/hooks/useKeyboardShortcuts';
 import { useSpotifySync } from '@/hooks/useSpotifySync';
@@ -56,16 +59,14 @@ function SonoraShell() {
   const route = useSonoraStore((s) => s.route);
   const setRoute = useSonoraStore((s) => s.setRoute);
   const visualizer = useSonoraStore((s) => s.visualizer);
-  const isDemoMode = useSonoraStore((s) => s.isDemoMode);
   const activeProvider = useSonoraStore((s) => s.activeProvider);
-  const demoControl = useSonoraStore((s) => s.demoControl);
-  const playDemoTrackById = useSonoraStore((s) => s.playDemoTrackById);
   const setShuffleOn = useSonoraStore((s) => s.setShuffleOn);
   const setRepeatState = useSonoraStore((s) => s.setRepeatState);
   const loadSettings = useSonoraStore((s) => s.loadSettings);
   const autoHideHudInFullscreen = useSonoraStore((s) => s.settings.autoHideHudInFullscreen);
   const reducedMotion = useSonoraStore((s) => s.settings.reducedMotion);
   const isFullScreen = useSonoraStore((s) => s.windowState.isFullScreen);
+  const miniPlayer = useSonoraStore((s) => s.miniPlayer);
   const setHudVisible = useSonoraStore((s) => s.setHudVisible);
 
   const idleTimerRef = useRef<number | null>(null);
@@ -101,7 +102,7 @@ function SonoraShell() {
       if (action === 'shuffle') {
         const nextShuffle = typeof value === 'number' ? value > 0 : !useSonoraStore.getState().shuffleOn;
         setShuffleOn(nextShuffle);
-        if (isDemoMode || !api) return;
+        if (!api) return;
         const providerApi = activeProvider === 'ytmusic' ? api.ytmusic : api.spotify;
         const res = await providerApi.controlPlayback('shuffle', nextShuffle ? 1 : 0);
         if (!res.ok && res.error) {
@@ -128,7 +129,7 @@ function SonoraShell() {
                     ? 'track'
                     : 'off';
         setRepeatState(nextMode);
-        if (isDemoMode || !api) return;
+        if (!api) return;
         const enumVal = nextMode === 'track' ? 2 : nextMode === 'context' ? 1 : 0;
         const providerApi = activeProvider === 'ytmusic' ? api.ytmusic : api.spotify;
         const res = await providerApi.controlPlayback('repeat', enumVal);
@@ -141,10 +142,6 @@ function SonoraShell() {
         return;
       }
 
-      if (isDemoMode) {
-        demoControl(action, value);
-        return;
-      }
       if (!api) return;
 
       if (action === 'volume' && typeof value === 'number') {
@@ -195,7 +192,7 @@ function SonoraShell() {
         scheduleRefresh(action === 'next' || action === 'previous' ? 450 : 600);
       }
     },
-    [activeProvider, api, demoControl, isDemoMode, scheduleRefresh, setRepeatState, setShuffleOn]
+    [activeProvider, api, scheduleRefresh, setRepeatState, setShuffleOn]
   );
 
   useKeyboardShortcuts(handlePlaybackControl);
@@ -226,9 +223,8 @@ function SonoraShell() {
 
   const handlePlayRecent = useCallback(
     async (item: RecentlyPlayedItem) => {
-      if (isDemoMode || !api) {
-        playDemoTrackById(item.track.id, null, { navigate: true });
-        toast.info(item.track.title, { description: item.track.artist });
+      if (!api) {
+        toast.info('Connect Spotify or YouTube Music to play tracks');
         return;
       }
       const providerApi = activeProvider === 'ytmusic' ? api.ytmusic : api.spotify;
@@ -240,7 +236,7 @@ function SonoraShell() {
         scheduleRefresh(400);
       }
     },
-    [activeProvider, api, isDemoMode, playDemoTrackById, scheduleRefresh, setRoute]
+    [activeProvider, api, scheduleRefresh, setRoute]
   );
 
   const showDock =
@@ -277,7 +273,7 @@ function SonoraShell() {
         </div>
 
         {/* Floating Left Sidebar */}
-        {route !== 'welcome' && (
+        {route !== 'welcome' && !miniPlayer && (
           <div className="relative z-40 hidden md:flex h-full p-3.5 pr-0 shrink-0">
             <Sidebar />
           </div>
@@ -322,13 +318,19 @@ function SonoraShell() {
           </div>
 
           <AnimatePresence>
-            {showDock && (
+            {showDock && !miniPlayer && (
               <PlaybackDock
                 onControl={(action, val) => void handlePlaybackControl(action, val)}
               />
             )}
           </AnimatePresence>
         </div>
+
+        <GlobalSearchModal />
+        <QueueDrawer />
+        <MiniPlayerOverlay
+          onControl={(action, val) => void handlePlaybackControl(action, val)}
+        />
 
         <GlassToaster side="bottom" align="end" gather={false} title="Sonora" />
       </main>

@@ -1,14 +1,12 @@
 import { useCallback, useEffect, useRef } from 'react';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { getElectronAPI } from '@/services/electronBridge';
-import { DEMO_RECENTLY_PLAYED } from '@/services/mockSpotify';
 import { useSonoraStore } from '@/store/useSonoraStore';
 import { syncPlaybackClock } from '@/utils/playbackClock';
 
 export function useSpotifySync() {
   const api = getElectronAPI();
   const queryClient = useQueryClient();
-  const isDemoMode = useSonoraStore((s) => s.isDemoMode);
   const activeProvider = useSonoraStore((s) => s.activeProvider);
   const setActiveProvider = useSonoraStore((s) => s.setActiveProvider);
   const connectionStatus = useSonoraStore((s) => s.connectionStatus);
@@ -16,7 +14,8 @@ export function useSpotifySync() {
   const ytMusicStatus = useSonoraStore((s) => s.ytMusicStatus);
   const setYtMusicStatus = useSonoraStore((s) => s.setYtMusicStatus);
   const setPlayback = useSonoraStore((s) => s.setPlayback);
-  const demoControl = useSonoraStore((s) => s.demoControl);
+  const registerTracks = useSonoraStore((s) => s.registerTracks);
+  const setSpotifyPlaylists = useSonoraStore((s) => s.setSpotifyPlaylists);
   const playback = useSonoraStore((s) => s.playback);
   const setRoute = useSonoraStore((s) => s.setRoute);
   const hasAutoRedirectedRef = useRef(false);
@@ -79,13 +78,13 @@ export function useSpotifySync() {
         ? api.ytmusic.getCurrentPlayback()
         : api.spotify.getCurrentPlayback();
     },
-    enabled: Boolean(api && isProviderConnected && !isDemoMode),
+    enabled: Boolean(api && isProviderConnected),
     refetchInterval: activeProvider === 'ytmusic' ? 1000 : 3000,
     retry: 1,
   });
 
   useEffect(() => {
-    if (playbackQuery.data && !isDemoMode) {
+    if (playbackQuery.data) {
       syncPlaybackClock({
         progressMs: playbackQuery.data.progressMs,
         durationMs: playbackQuery.data.track?.durationMs ?? 1,
@@ -95,16 +94,16 @@ export function useSpotifySync() {
       });
       setPlayback(playbackQuery.data);
     }
-  }, [playbackQuery.data, isDemoMode, setPlayback]);
+  }, [playbackQuery.data, setPlayback]);
 
-  // Sync the zero-rerender 60fps playback clock whenever demo or optimistic playback changes
+  // Sync the zero-rerender 60fps playback clock whenever playback updates
   useEffect(() => {
     syncPlaybackClock({
       progressMs: playback.progressMs,
       durationMs: playback.track?.durationMs ?? 1,
       isPlaying: playback.isPlaying,
       trackId: playback.track?.id ?? null,
-      forceSnap: isDemoMode,
+      forceSnap: false,
     });
   }, [
     playback.progressMs,
@@ -112,44 +111,51 @@ export function useSpotifySync() {
     playback.track?.durationMs,
     playback.isPlaying,
     playback.timestamp,
-    isDemoMode,
-  ]);
-
-  // In demo mode, schedule a single timer for track end instead of ticking Zustand 10x/sec
-  useEffect(() => {
-    if (!isDemoMode || !playback.isPlaying || !playback.track) return;
-    const remainingMs = Math.max(250, playback.track.durationMs - playback.progressMs);
-    const timer = window.setTimeout(() => {
-      demoControl('next', undefined, { autoAdvance: true });
-    }, remainingMs);
-    return () => window.clearTimeout(timer);
-  }, [
-    isDemoMode,
-    playback.isPlaying,
-    playback.track,
-    playback.progressMs,
-    playback.timestamp,
-    demoControl,
   ]);
 
   const recentlyPlayedQuery = useQuery({
-    queryKey: ['music-recently-played', activeProvider, isDemoMode, isProviderConnected],
+    queryKey: ['music-recently-played', activeProvider, isProviderConnected],
     queryFn: async () => {
-      if (isDemoMode || !api || !isProviderConnected) {
-        return DEMO_RECENTLY_PLAYED;
+      if (!api || !isProviderConnected) {
+        return [];
       }
       return activeProvider === 'ytmusic'
         ? api.ytmusic.getRecentlyPlayed(24)
         : api.spotify.getRecentlyPlayed(24);
     },
+    enabled: Boolean(api && isProviderConnected),
     staleTime: activeProvider === 'ytmusic' ? 5_000 : 30_000,
   });
+
+  useEffect(() => {
+    if (recentlyPlayedQuery.data && recentlyPlayedQuery.data.length > 0) {
+      registerTracks(recentlyPlayedQuery.data.map((r) => r.track));
+    }
+  }, [recentlyPlayedQuery.data, registerTracks]);
+
+  const spotifyPlaylistsQuery = useQuery({
+    queryKey: ['spotify-playlists', connectionStatus.connected],
+    queryFn: async () => {
+      if (!api || !connectionStatus.connected) return [];
+      return api.spotify.getPlaylists(25);
+    },
+    enabled: Boolean(api && connectionStatus.connected),
+    staleTime: 60_000,
+    retry: 1,
+  });
+
+  useEffect(() => {
+    if (spotifyPlaylistsQuery.data) {
+      setSpotifyPlaylists(spotifyPlaylistsQuery.data);
+    }
+  }, [spotifyPlaylistsQuery.data, setSpotifyPlaylists]);
 
   const refreshAll = useCallback(() => {
     void queryClient.invalidateQueries({ queryKey: ['spotify-status'] });
     void queryClient.invalidateQueries({ queryKey: ['ytmusic-status'] });
     void queryClient.invalidateQueries({ queryKey: ['music-playback'] });
     void queryClient.invalidateQueries({ queryKey: ['music-recently-played'] });
+    void queryClient.invalidateQueries({ queryKey: ['spotify-playlists'] });
   }, [queryClient]);
 
   return {

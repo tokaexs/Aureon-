@@ -83,6 +83,18 @@ function registerIpcHandlers(getMainWindow) {
         const safeLimit = typeof limit === 'number' ? limit : 20;
         return (0, spotify_1.getRecentlyPlayed)(safeLimit);
     });
+    electron_1.ipcMain.handle('spotify:get-playlists', async (event, limit) => {
+        assertTrustedSender(event);
+        const safeLimit = typeof limit === 'number' ? limit : 25;
+        return (0, spotify_1.getUserPlaylists)(safeLimit);
+    });
+    electron_1.ipcMain.handle('spotify:get-playlist-tracks', async (event, playlistId, limit) => {
+        assertTrustedSender(event);
+        if (typeof playlistId !== 'string' || !playlistId.trim())
+            return [];
+        const safeLimit = typeof limit === 'number' ? limit : 50;
+        return (0, spotify_1.getPlaylistTracks)(playlistId.trim(), safeLimit);
+    });
     electron_1.ipcMain.handle('spotify:control-playback', async (event, action, value, uri) => {
         assertTrustedSender(event);
         const validActions = ['play', 'pause', 'next', 'previous', 'seek', 'volume', 'shuffle', 'repeat'];

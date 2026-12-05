@@ -2,6 +2,7 @@ import { useLayoutEffect, useMemo, useRef } from 'react';
 import { useFrame, useThree } from '@react-three/fiber';
 import * as THREE from 'three';
 import { ArtworkPalette } from '@/types/sonora';
+import { audioEngine } from '@/utils/audioAnalyser';
 
 /**
  * SONORA — PARTY MODE · "Chrome Aurora Arena"
@@ -947,7 +948,8 @@ export default function PartyScene({
     const dt = Math.min(delta, 0.05);
     const t = clock.elapsedTime;
     const a = audio.current;
-    const live = !!bands && bands.length > 0 && isPlaying;
+    const liveBands = bands && bands.length > 0 ? bands : audioEngine.isLiveActive() ? audioEngine.sample(dt, intensity, undefined, isPlaying).bands : undefined;
+    const live = !!liveBands && liveBands.length > 0 && isPlaying;
     const amp = (isPlaying ? Math.max(intensity, 0.25) : 0.06) * (reducedMotion ? 0.35 : 1);
     const phase = ((t * BPM) / 60) % 1;
     const kick = isPlaying ? Math.pow(1 - phase, 3) : 0;
@@ -960,7 +962,7 @@ export default function PartyScene({
       const f = i / (BANDS - 1);
       let v: number;
       if (live) {
-        const raw = bands![Math.min(bands!.length - 1, Math.floor(f * (bands!.length - 1)))];
+        const raw = liveBands![Math.min(liveBands!.length - 1, Math.floor(f * (liveBands!.length - 1)))];
         v = (raw > 1 ? raw / 255 : raw) * amp;
       } else {
         const base = 0.35 + 0.65 * Math.pow(1 - f, 1.5);

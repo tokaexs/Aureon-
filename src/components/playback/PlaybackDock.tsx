@@ -64,12 +64,12 @@ export function PlaybackDock({ onControl }: PlaybackDockProps) {
           glowShadow="none"
         />
 
-        <div className="flex items-center justify-between gap-3">
+        <div className="flex items-center justify-between gap-2 sm:gap-3 min-w-0">
           {/* Mini Track Info (clickable to jump back to Now Playing) */}
           <button
             type="button"
             onClick={() => setRoute('now-playing')}
-            className="flex items-center gap-3 min-w-0 flex-1 max-w-[230px] text-left rounded-xl hover:bg-white/[0.05] p-1 -m-1 transition-colors duration-150"
+            className="flex items-center gap-2.5 sm:gap-3 min-w-0 flex-1 max-w-[180px] sm:max-w-[220px] text-left rounded-xl hover:bg-white/[0.05] p-1 -m-1 transition-colors duration-150"
           >
             {track?.albumArtUrl ? (
               <img
@@ -130,7 +130,7 @@ export function PlaybackDock({ onControl }: PlaybackDockProps) {
 
           {/* Visualizer Switcher & Fullscreen Toggle */}
           <div className="flex items-center gap-2 shrink-0">
-            <div className="hidden lg:block">
+            <div className="hidden xl:block">
               <GlassTabs
                 aria-label="Dock visualizer mode"
                 size="sm"

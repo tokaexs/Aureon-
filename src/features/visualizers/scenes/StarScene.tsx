@@ -1,9 +1,9 @@
 import { useEffect, useMemo, useRef } from 'react'
 import { useFrame, useThree } from '@react-three/fiber'
 import * as THREE from 'three'
-import type { ArtworkPalette } from '@/types/sonora'
-import { getLiveProgressMs } from '@/utils/playbackClock'
-import { getBeatState, getStarEnvironment } from '@/utils/starBeat'
+import type { ArtworkPalette, StarFormationOverride } from '@/types/sonora'
+import { audioEngine } from '@/utils/audioAnalyser'
+import { getStarEnvironment } from '@/utils/starBeat'
 
 interface SceneProps {
   palette: ArtworkPalette
@@ -13,6 +13,8 @@ interface SceneProps {
   lowPerformance: boolean
   energy?: number
   trackId?: string
+  particleDensity?: number
+  starFormation?: StarFormationOverride
 }
 
 /* ───────────────────────── Shaders ───────────────────────── */
@@ -276,11 +278,12 @@ const METEOR_FRAG = /* glsl */ `
   uniform vec3 uTint;
   varying vec2 vUv;
   void main(){
-    float along = pow(vUv.x, 2.4);
+    float along = pow(vUv.x, 2.1);
     float across = 1.0 - smoothstep(0.0, 1.0, abs(vUv.y * 2.0 - 1.0));
-    float head = smoothstep(0.91, 1.0, vUv.x) * 2.2;
-    vec3 col = mix(uTint, vec3(1.0, 0.97, 0.96), head * 0.85);
-    gl_FragColor = vec4(col * (1.45 + head * 2.1), (along + head) * across * uAlpha);
+    float head = smoothstep(0.88, 1.0, vUv.x) * 2.6;
+    float flare = exp(-length(vec2((vUv.x - 0.96) * 8.0, (vUv.y - 0.5) * 2.2)) * 2.5) * 1.4;
+    vec3 col = mix(uTint, vec3(1.0, 0.98, 0.96), clamp(head * 0.7 + flare * 0.5, 0.0, 1.0));
+    gl_FragColor = vec4(col * (1.6 + head * 2.2), (along + head + flare) * across * uAlpha);
     #include <colorspace_fragment>
   }
 `
@@ -311,7 +314,17 @@ const smooth = (e0: number, e1: number, x: number) => {
 
 /* ───────────────────────── Scene ───────────────────────── */
 
-export default function StarScene({ palette, intensity, isPlaying, reducedMotion, lowPerformance, energy = 0.85, trackId }: SceneProps) {
+export default function StarScene({
+  palette,
+  intensity,
+  isPlaying,
+  reducedMotion,
+  lowPerformance,
+  energy = 0.85,
+  trackId,
+  particleDensity = 1,
+  starFormation = 'auto',
+}: SceneProps) {
   const { camera, size, viewport } = useThree()
   const galaxyGroupRef = useRef<THREE.Group>(null)
   const galaxyRef = useRef<THREE.Points>(null)
@@ -323,15 +336,18 @@ export default function StarScene({ palette, intensity, isPlaying, reducedMotion
   const motionRef = useRef(0.45)
   const nextMeteor = useRef(2.2)
   const lastBeatRef = useRef(-1)
+  const entryBurstRef = useRef(true)
+  const manualBurstRef = useRef(0)
   const beatSmoothRef = useRef(0)
   const revealRef = useRef(0.78)
   const meteors = useRef<Meteor[]>(Array.from({ length: MAX_METEORS }, () => ({ active: false, t: 0, dur: 1, x: 0, y: 0, dx: 1, dy: -0.4, len: 1.6 })))
 
-  const starEnv = useMemo(() => getStarEnvironment(trackId, energy), [trackId, energy])
+  const starEnv = useMemo(() => getStarEnvironment(trackId, energy, starFormation), [trackId, energy, starFormation])
 
-  const galaxyCount = lowPerformance ? 950 : 2400
+  const density = Math.min(1.5, Math.max(0.5, particleDensity))
+  const galaxyCount = Math.round((lowPerformance ? 950 : 2400) * density)
   const starCount = lowPerformance ? 90 : 165
-  const dustCount = lowPerformance ? 380 : 1050
+  const dustCount = Math.round((lowPerformance ? 380 : 1050) * density)
   const nBokeh = lowPerformance ? 6 : 14
   const maxSegs = lowPerformance ? 220 : 480
   const connect = lowPerformance ? 1.85 : 2.1
@@ -460,12 +476,21 @@ export default function StarScene({ palette, intensity, isPlaying, reducedMotion
 
   useEffect(() => {
     lastBeatRef.current = -1
+    entryBurstRef.current = true
   }, [trackId])
+
+  useEffect(() => {
+    const onBurst = () => {
+      manualBurstRef.current = Math.min(4, manualBurstRef.current + 1)
+    }
+    window.addEventListener('sonora:star-burst', onBurst)
+    return () => window.removeEventListener('sonora:star-burst', onBurst)
+  }, [])
 
   useFrame((state, delta) => {
     const dt = Math.min(delta, 0.05)
-    const beat = getBeatState(getLiveProgressMs(), starEnv.bpm, isPlaying)
-    const targetBeat = reducedMotion ? 0 : beat.beatPulse
+    const audio = audioEngine.sample(dt, energy, trackId, isPlaying)
+    const targetBeat = reducedMotion ? 0 : audio.beatPulse
     beatSmoothRef.current = THREE.MathUtils.lerp(beatSmoothRef.current, targetBeat, 1 - Math.exp(-14 * dt))
     const bp = beatSmoothRef.current
 
@@ -581,11 +606,27 @@ export default function StarScene({ palette, intensity, isPlaying, reducedMotion
     if (!reducedMotion) {
       const cap = lowPerformance ? 4 : MAX_METEORS
       const activeCount = meteors.current.reduce((acc, m) => acc + (m.active ? 1 : 0), 0)
-      if (isPlaying && beat.beatIndex !== lastBeatRef.current) {
-        lastBeatRef.current = beat.beatIndex
-        if (activeCount < cap && beat.beatIndex % starEnv.meteorEveryBeats === 0) {
-          const count = beat.isBarDownbeat ? Math.min(starEnv.barBurstCount, cap - activeCount) : 1
-          for (let b = 0; b < count; b++) spawnMeteor(beat.isBarDownbeat)
+
+      if (entryBurstRef.current && activeCount < cap) {
+        entryBurstRef.current = false
+        spawnMeteor(true)
+        if (cap > 2) spawnMeteor(false)
+      }
+
+      while (manualBurstRef.current > 0) {
+        manualBurstRef.current -= 1
+        spawnMeteor(true)
+      }
+
+      if (audio.isLiveAudio && isPlaying) {
+        if (audio.beatHit && activeCount < cap) {
+          spawnMeteor(audio.bass > 0.55)
+        }
+      } else if (isPlaying && audio.beatIndex !== lastBeatRef.current) {
+        lastBeatRef.current = audio.beatIndex
+        if (activeCount < cap && audio.beatIndex % starEnv.meteorEveryBeats === 0) {
+          const count = audio.isBarDownbeat ? Math.min(starEnv.barBurstCount, cap - activeCount) : 1
+          for (let b = 0; b < count; b++) spawnMeteor(audio.isBarDownbeat)
         }
       } else if (!isPlaying) {
         nextMeteor.current -= dt * 0.35
@@ -601,12 +642,12 @@ export default function StarScene({ palette, intensity, isPlaying, reducedMotion
       if (!m.active) { mesh.visible = false; return }
       m.t += dt / m.dur
       if (m.t >= 1) { m.active = false; mesh.visible = false; return }
-      const travel = m.t * (4.8 + energy * 1.4)
+      const travel = m.t * (5.0 + energy * 1.5)
       mesh.visible = true
       mesh.position.set(m.x + m.dx * travel, m.y + m.dy * travel, -1.5)
       mesh.rotation.z = Math.atan2(m.dy, m.dx)
-      mesh.scale.set(m.len, 0.052, 1)
-      ;(mesh.material as THREE.ShaderMaterial).uniforms.uAlpha.value = Math.pow(Math.sin(m.t * Math.PI), 1.3) * 0.85
+      mesh.scale.set(m.len, 0.068, 1)
+      ;(mesh.material as THREE.ShaderMaterial).uniforms.uAlpha.value = Math.pow(Math.sin(m.t * Math.PI), 1.25) * 0.92
     })
 
     const camDamp = 1 - Math.exp(-1.2 * dt)
@@ -630,8 +671,8 @@ export default function StarScene({ palette, intensity, isPlaying, reducedMotion
         <shaderMaterial key={`sky${octaves}`} vertexShader={SKY_VERT} fragmentShader={SKY_FRAG} uniforms={U.sky} defines={{ OCTAVES: octaves }} depthTest={false} depthWrite={false} />
       </mesh>
 
-      {/* Tilted 3D Spiral Galaxy Disk */}
-      <group ref={galaxyGroupRef} position={[0.25, -0.14, -3.4]} rotation={[0.48, 0.12, -0.34]}>
+      {/* Tilted 3D Spiral Galaxy Disk (offset slightly so center lyrics stay crisp) */}
+      <group ref={galaxyGroupRef} position={[0.92, -0.38, -3.5]} rotation={[0.48, 0.12, -0.34]}>
         <points ref={galaxyRef} frustumCulled={false}>
           <bufferGeometry>
             <bufferAttribute attach="attributes-position" args={[data.gPos, 3]} />

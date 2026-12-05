@@ -5,8 +5,8 @@ import { useSonoraStore } from '@/store/useSonoraStore';
 export function TitleBar() {
   const windowState = useSonoraStore((s) => s.windowState);
   const hudVisible = useSonoraStore((s) => s.hudVisible);
-  const isDemoMode = useSonoraStore((s) => s.isDemoMode);
   const connectionStatus = useSonoraStore((s) => s.connectionStatus);
+  const ytMusicStatus = useSonoraStore((s) => s.ytMusicStatus);
   const api = getElectronAPI();
 
   const isMac = windowState.platform === 'darwin';
@@ -22,15 +22,16 @@ export function TitleBar() {
         <span className="font-display text-xs font-bold tracking-[0.35em] text-white/80">
           SONORA
         </span>
-        {isDemoMode && (
-          <span className="app-no-drag rounded-full border border-violet-electric/40 bg-violet-electric/15 px-2.5 py-0.5 text-[10px] font-medium uppercase tracking-wider text-violet-glow">
-            Demo Preview
-          </span>
-        )}
-        {!isDemoMode && connectionStatus.connected && (
+        {connectionStatus.connected && (
           <span className="flex items-center gap-1.5 rounded-full border border-emerald-400/25 bg-emerald-400/10 px-2.5 py-0.5 text-[10px] font-medium text-emerald-300">
             <span className="h-1.5 w-1.5 rounded-full bg-emerald-400 animate-pulse" />
             Spotify Live
+          </span>
+        )}
+        {!connectionStatus.connected && ytMusicStatus.connected && (
+          <span className="flex items-center gap-1.5 rounded-full border border-rose-400/25 bg-rose-400/10 px-2.5 py-0.5 text-[10px] font-medium text-rose-200">
+            <span className="h-1.5 w-1.5 rounded-full bg-rose-400 animate-pulse" />
+            YouTube Music Live
           </span>
         )}
       </div>

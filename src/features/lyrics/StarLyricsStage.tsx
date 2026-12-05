@@ -10,7 +10,8 @@ import {
   subscribePlaybackClock,
   syncPlaybackClock,
 } from '@/utils/playbackClock';
-import { getBeatState, getStarEnvironment, hexToRgb, type StarFormation } from '@/utils/starBeat';
+import { audioEngine } from '@/utils/audioAnalyser';
+import { getStarEnvironment, hexToRgb, type StarFormation } from '@/utils/starBeat';
 
 type Slot = { x: number; y: number; sway: number; curve: number };
 
@@ -98,12 +99,15 @@ export const StarLyricsStage = memo(function StarLyricsStage({ withBackdrop = fa
   const track = useSonoraStore((s) => s.playback.track);
   const palette = useSonoraStore((s) => s.palette);
   const vibeEnergy = useSonoraStore((s) => s.vibe.energy);
-  const isDemoMode = useSonoraStore((s) => s.isDemoMode);
-  const demoControl = useSonoraStore((s) => s.demoControl);
+  const starFormationOverride = useSonoraStore((s) => s.starFormationOverride);
+  const lyricOffsetMs = useSonoraStore((s) => s.lyricOffsetMs);
   const reducedMotion = useSonoraStore((s) => s.settings.reducedMotion);
   const api = getElectronAPI();
 
-  const starEnv = useMemo(() => getStarEnvironment(track?.id, vibeEnergy), [track?.id, vibeEnergy]);
+  const starEnv = useMemo(
+    () => getStarEnvironment(track?.id, vibeEnergy, starFormationOverride),
+    [track?.id, vibeEnergy, starFormationOverride],
+  );
   const paletteRgb = useMemo(
     () => ({
       primary: hexToRgb(palette.primary, [139, 92, 246]),
@@ -121,11 +125,15 @@ export const StarLyricsStage = memo(function StarLyricsStage({ withBackdrop = fa
   const wrapperRefs = useRef<Map<number, HTMLDivElement>>(new Map());
   const widthMapRef = useRef<Map<number, number>>(new Map());
   const posMapRef = useRef<Map<number, { x: number; y: number }>>(new Map());
+  const prevActiveRef = useRef(0);
+  const lineTransitionBoostRef = useRef(0);
+  const clickBurstsRef = useRef<Array<{ x: number; y: number }>>([]);
   const backdrop = useMemo(() => (withBackdrop ? makeBackdrop(80) : []), [withBackdrop]);
 
   useEffect(() => {
     posMapRef.current.clear();
     widthMapRef.current.clear();
+    prevActiveRef.current = 0;
   }, [lyrics?.trackId]);
 
   useEffect(() => {
@@ -134,13 +142,25 @@ export const StarLyricsStage = memo(function StarLyricsStage({ withBackdrop = fa
       return;
     }
     const computeIndex = () => {
-      const effectiveMs = getLiveProgressMs() + 250;
+      const effectiveMs = getLiveProgressMs() + 250 + lyricOffsetMs;
       let idx = 0;
       for (let i = 0; i < lyrics.lines.length; i++) {
         const t = lyrics.lines[i].timeMs;
         if (t !== null && effectiveMs >= t) idx = i;
       }
-      setActiveIndex((prev) => (prev === idx ? prev : idx));
+      setActiveIndex((prev) => {
+        if (prev === idx) return prev;
+        // Smooth wrap-around when looping from end of track back to line 0
+        if (idx < prev - 2) {
+          posMapRef.current.clear();
+        }
+        if (!reducedMotion) {
+          lineTransitionBoostRef.current = 1;
+          window.dispatchEvent(new CustomEvent('sonora:star-burst'));
+        }
+        prevActiveRef.current = idx;
+        return idx;
+      });
     };
     computeIndex();
 
@@ -164,7 +184,7 @@ export const StarLyricsStage = memo(function StarLyricsStage({ withBackdrop = fa
       unsub();
       if (rafId) cancelAnimationFrame(rafId);
     };
-  }, [lyrics]);
+  }, [lyrics, lyricOffsetMs, reducedMotion]);
 
   const visibleWindow = useMemo(() => {
     if (!lyrics || lyrics.lines.length === 0) return [];
@@ -277,16 +297,39 @@ export const StarLyricsStage = memo(function StarLyricsStage({ withBackdrop = fa
       const dt = Math.min(0.05, (now - lastNow) / 1000);
       lastNow = now;
       const playing = getPlaybackClockSnapshot().isPlaying;
-      const beat = getBeatState(getLiveProgressMs(), starEnv.bpm, playing);
-      const targetBeat = reducedMotion ? 0 : beat.beatPulse;
+      const audio = audioEngine.sample(dt, vibeEnergy, track?.id, playing);
+      const targetBeat = reducedMotion ? 0 : audio.beatPulse;
       beatSmooth += (targetBeat - beatSmooth) * (1 - Math.exp(-14 * dt));
-      const bp = beatSmooth;
+      lineTransitionBoostRef.current = Math.max(0, lineTransitionBoostRef.current - dt * 2.2);
+      const bp = Math.min(1.2, beatSmooth + lineTransitionBoostRef.current * 0.45);
 
-      if (!reducedMotion && playing && beat.beatIndex !== lastBeat) {
-        lastBeat = beat.beatIndex;
-        if (beat.beatIndex % starEnv.meteorEveryBeats === 0) {
-          spawnStageMeteor(beat.isBarDownbeat);
-          if (beat.isBarDownbeat && vibeEnergy >= 0.95) spawnStageMeteor(true);
+      while (clickBurstsRef.current.length > 0) {
+        const pt = clickBurstsRef.current.shift();
+        if (pt && !reducedMotion && stageMeteors.length < 8) {
+          const ang = (0.18 + Math.random() * 0.25) * Math.PI;
+          const speed = 460 + Math.random() * 180;
+          stageMeteors.push({
+            x: pt.x,
+            y: pt.y,
+            vx: Math.cos(ang) * speed,
+            vy: Math.sin(ang) * speed,
+            t: 0,
+            dur: 0.72,
+            len: 115,
+            useAccent: Math.random() > 0.4,
+          });
+        }
+      }
+
+      if (!reducedMotion && playing) {
+        if (audio.isLiveAudio) {
+          if (audio.beatHit) spawnStageMeteor(audio.bass > 0.55);
+        } else if (audio.beatIndex !== lastBeat) {
+          lastBeat = audio.beatIndex;
+          if (audio.beatIndex % starEnv.meteorEveryBeats === 0) {
+            spawnStageMeteor(audio.isBarDownbeat);
+            if (audio.isBarDownbeat && vibeEnergy >= 0.95) spawnStageMeteor(true);
+          }
         }
       }
 
@@ -361,7 +404,7 @@ export const StarLyricsStage = memo(function StarLyricsStage({ withBackdrop = fa
         const b = lyrics.lines[activeIndex + 1]?.timeMs;
         let p = 0;
         if (lyrics.isSynced && a != null && b != null && b > a) {
-          p = Math.min(1, Math.max(0, (getLiveProgressMs() + 250 - a) / (b - a)));
+          p = Math.min(1, Math.max(0, (getLiveProgressMs() + 250 + lyricOffsetMs - a) / (b - a)));
         }
         ringRef.current.style.strokeDashoffset = String(RING_C * (1 - p));
       }
@@ -547,13 +590,11 @@ export const StarLyricsStage = memo(function StarLyricsStage({ withBackdrop = fa
       if (rafId) cancelAnimationFrame(rafId);
       ro.disconnect();
     };
-  }, [visibleWindow, activeIndex, reducedMotion, lyrics, withBackdrop, backdrop, starEnv, paletteRgb, vibeEnergy]);
+  }, [visibleWindow, activeIndex, reducedMotion, lyrics, withBackdrop, backdrop, starEnv, paletteRgb, vibeEnergy, track?.id, lyricOffsetMs]);
 
   const handleLineClick = (timeMs: number | null) => {
     if (timeMs === null) return;
-    if (isDemoMode) {
-      demoControl('seek', timeMs);
-    } else if (api && track) {
+    if (api && track) {
       syncPlaybackClock({
         progressMs: timeMs,
         durationMs: track.durationMs,
@@ -587,8 +628,20 @@ export const StarLyricsStage = memo(function StarLyricsStage({ withBackdrop = fa
     );
   }
 
+  const handleStageClick = (e: React.MouseEvent<HTMLDivElement>) => {
+    if (reducedMotion || !stageRef.current) return;
+    if ((e.target as HTMLElement).closest('button')) return;
+    const rect = stageRef.current.getBoundingClientRect();
+    clickBurstsRef.current.push({ x: e.clientX - rect.left, y: e.clientY - rect.top });
+    window.dispatchEvent(new CustomEvent('sonora:star-burst'));
+  };
+
   return (
-    <div ref={stageRef} className="relative h-full min-h-[260px] w-full select-none overflow-hidden">
+    <div
+      ref={stageRef}
+      onClick={handleStageClick}
+      className="relative h-full min-h-[260px] w-full select-none overflow-hidden"
+    >
       <canvas ref={canvasRef} aria-hidden="true" className="pointer-events-none absolute inset-0 h-full w-full" />
 
       <AnimatePresence mode="popLayout" initial={false}>
@@ -618,7 +671,7 @@ export const StarLyricsStage = memo(function StarLyricsStage({ withBackdrop = fa
                   transition={{ duration: 0.55, ease: EASE }}
                   onClick={() => handleLineClick(item.timeMs)}
                   aria-label={`${item.text}${seekable ? ' (jump to this line)' : ''}`}
-                  className={`group flex appearance-none items-center gap-4 rounded-full border-0 bg-transparent p-0 text-left outline-none focus-visible:ring-1 focus-visible:ring-rose-300/50 ${seekable ? 'cursor-pointer' : 'cursor-default'} ${isActive ? 'max-w-[min(86%,780px)]' : 'max-w-[min(62%,420px)]'}`}
+                  className={`group flex appearance-none items-center gap-4 rounded-full border-0 bg-transparent p-0 text-left outline-none focus-visible:ring-1 focus-visible:ring-rose-300/50 ${seekable ? 'cursor-pointer' : 'cursor-default'} ${isActive ? 'max-w-[min(86%,780px)] rounded-2xl bg-[radial-gradient(ellipse_at_center,rgba(5,4,14,0.48)_0%,rgba(5,4,14,0)_74%)] px-2 py-1' : 'max-w-[min(70%,520px)]'}`}
                 >
                   <span className="relative flex shrink-0 items-center justify-center">
                     {isActive ? (

@@ -64,10 +64,10 @@ export function NowPlayingPage({ onControl }: NowPlayingPageProps) {
   const autoMatchVisualizer = useSonoraStore((s) => s.autoMatchVisualizer);
   const setAutoMatchVisualizer = useSonoraStore((s) => s.setAutoMatchVisualizer);
   const updateSettings = useSonoraStore((s) => s.updateSettings);
-  const enterDemoMode = useSonoraStore((s) => s.enterDemoMode);
   const setRoute = useSonoraStore((s) => s.setRoute);
   const windowState = useSonoraStore((s) => s.windowState);
   const hudVisible = useSonoraStore((s) => s.hudVisible);
+  const miniPlayer = useSonoraStore((s) => s.miniPlayer);
   const themePreset = useSonoraStore((s) => s.settings.themePreset);
   const hideControlsInFullscreen = useSonoraStore((s) => s.settings.hideControlsInFullscreen);
   const likedTrackIds = useSonoraStore((s) => s.likedTrackIds);
@@ -195,14 +195,12 @@ export function NowPlayingPage({ onControl }: NowPlayingPageProps) {
                 size="md"
                 material="tinted"
                 className="bg-violet-600 border-violet-400/40 text-white"
-                icon={<Play />}
-                iconPosition="start"
-                onClick={() => enterDemoMode({ navigate: true })}
+                onClick={() => setRoute('connect')}
               >
-                Launch Demo Preview
+                Connect Spotify or YouTube Music
               </GlassButton>
-              <GlassButton size="md" material="clear" onClick={() => setRoute('connect')}>
-                Spotify Status
+              <GlassButton size="md" material="clear" onClick={() => setRoute('playlists')}>
+                Browse Playlists
               </GlassButton>
             </div>
           </GlassCard>
@@ -436,7 +434,7 @@ export function NowPlayingPage({ onControl }: NowPlayingPageProps) {
       {/* Bottom Floating Player Card + Separate Volume/Stage Pill */}
       <div
         className={`relative z-20 mx-auto w-full max-w-[1160px] flex items-end justify-between gap-4 pt-2 transition-[transform,opacity] duration-300 ease-[cubic-bezier(0.22,1,0.36,1)] ${
-          hideHud ? 'translate-y-8 opacity-0 pointer-events-none' : 'translate-y-0 opacity-100'
+          hideHud || miniPlayer ? 'translate-y-8 opacity-0 pointer-events-none' : 'translate-y-0 opacity-100'
         }`}
       >
         <div className="flex-1 min-w-0 rounded-[24px] sonora-glass-panel px-5 py-3.5">

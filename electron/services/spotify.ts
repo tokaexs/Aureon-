@@ -13,6 +13,8 @@ const SCOPES = [
   'user-modify-playback-state',
   'user-read-recently-played',
   'user-read-private',
+  'playlist-read-private',
+  'playlist-read-collaborative',
 ].join(' ');
 
 let rateLimitUntil = 0;
@@ -477,6 +479,63 @@ export async function getRecentlyPlayed(limit = 20) {
   }));
 }
 
+export async function getUserPlaylists(limit = 25) {
+  const safeLimit = Math.min(50, Math.max(1, limit));
+  const res = await spotifyFetch(`/me/playlists?limit=${safeLimit}`);
+  if (!res.ok) {
+    throw new Error(`Failed to fetch Spotify playlists (${res.status})`);
+  }
+  const data = (await res.json()) as {
+    items: Array<{
+      id: string;
+      name: string;
+      description?: string;
+      uri: string;
+      images?: Array<{ url: string }> | null;
+      tracks?: { total: number };
+      items?: { total: number };
+      owner?: { display_name?: string };
+    } | null>;
+  };
+  return (data.items || [])
+    .filter((pl): pl is NonNullable<typeof pl> => Boolean(pl && pl.id))
+    .map((pl) => ({
+      id: pl.id,
+      name: pl.name,
+      description: pl.description || '',
+      uri: pl.uri,
+      imageUrl: pl.images?.[0]?.url || '',
+      totalTracks: pl.items?.total ?? pl.tracks?.total ?? 0,
+      ownerName: pl.owner?.display_name || 'Spotify',
+    }));
+}
+
+export async function getPlaylistTracks(playlistId: string, limit = 50) {
+  const safeLimit = Math.min(100, Math.max(1, limit));
+  const encodedId = encodeURIComponent(playlistId);
+  let res = await spotifyFetch(`/playlists/${encodedId}/items?limit=${safeLimit}`);
+  if (res.status === 404 || res.status === 400) {
+    res = await spotifyFetch(`/playlists/${encodedId}/tracks?limit=${safeLimit}`);
+  }
+  if (!res.ok) {
+    let detail = '';
+    try {
+      const errJson = (await res.json()) as { error?: { message?: string } };
+      if (errJson?.error?.message) detail = `: ${errJson.error.message}`;
+    } catch {
+      // Ignore parse error
+    }
+    throw new Error(`Failed to fetch playlist tracks (${res.status}${detail})`);
+  }
+  const data = (await res.json()) as {
+    items: Array<{ item?: SpotifyTrackRaw | null; track?: SpotifyTrackRaw | null }>;
+  };
+  return (data.items || [])
+    .map((entry) => entry.item ?? entry.track ?? null)
+    .filter((t): t is SpotifyTrackRaw => Boolean(t && t.id && t.name))
+    .map(mapTrack);
+}
+
 export async function controlPlayback(
   action: 'play' | 'pause' | 'next' | 'previous' | 'seek' | 'volume' | 'shuffle' | 'repeat',
   value?: number,
@@ -491,7 +550,11 @@ export async function controlPlayback(
       case 'play':
         endpoint = '/me/player/play';
         if (uri) {
-          body = JSON.stringify({ uris: [uri] });
+          if (uri.startsWith('spotify:playlist:') || uri.startsWith('spotify:album:') || uri.startsWith('spotify:artist:')) {
+            body = JSON.stringify({ context_uri: uri });
+          } else {
+            body = JSON.stringify({ uris: [uri] });
+          }
         }
         break;
       case 'pause':

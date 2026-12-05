@@ -11,7 +11,6 @@ import {
 } from 'lucide-react';
 import { GlassButton } from '@/components/liquid-glass/glass-button';
 import { getElectronAPI } from '@/services/electronBridge';
-import { DEMO_TRACKS } from '@/services/mockSpotify';
 import { useSonoraStore } from '@/store/useSonoraStore';
 import { ScreenRoute } from '@/types/sonora';
 
@@ -31,13 +30,13 @@ export function Sidebar() {
   const route = useSonoraStore((s) => s.route);
   const setRoute = useSonoraStore((s) => s.setRoute);
   const playlists = useSonoraStore((s) => s.playlists);
+  const knownTracks = useSonoraStore((s) => s.knownTracks);
   const selectedPlaylistId = useSonoraStore((s) => s.selectedPlaylistId);
   const setSelectedPlaylistId = useSonoraStore((s) => s.setSelectedPlaylistId);
   const setOpenCreatePlaylist = useSonoraStore((s) => s.setOpenCreatePlaylist);
   const activeProvider = useSonoraStore((s) => s.activeProvider);
   const connectionStatus = useSonoraStore((s) => s.connectionStatus);
   const ytMusicStatus = useSonoraStore((s) => s.ytMusicStatus);
-  const isDemoMode = useSonoraStore((s) => s.isDemoMode);
   const windowState = useSonoraStore((s) => s.windowState);
   const hudVisible = useSonoraStore((s) => s.hudVisible);
   const hideControlsInFullscreen = useSonoraStore((s) => s.settings.hideControlsInFullscreen);
@@ -67,7 +66,7 @@ export function Sidebar() {
           animate={{ opacity: 1, x: 0 }}
           exit={{ opacity: 0, x: -24 }}
           transition={{ duration: 0.28, ease: [0.22, 1, 0.36, 1] }}
-          className="relative flex h-full w-[228px] shrink-0 flex-col justify-between rounded-[24px] sonora-glass-panel px-4 py-4 overflow-hidden will-change-[transform,opacity]"
+          className="relative flex h-full w-[200px] xl:w-[228px] shrink-0 flex-col justify-between rounded-[24px] sonora-glass-panel px-3.5 xl:px-4 py-4 overflow-hidden will-change-[transform,opacity]"
         >
           <div className="flex flex-col min-h-0 overflow-y-auto no-scrollbar">
             {/* Traffic light spacer + Centered SONORA Wave Logo + Tagline */}
@@ -162,7 +161,9 @@ export function Sidebar() {
               </div>
               <div className="space-y-1">
                 {playlists.slice(0, 4).map((pl) => {
-                  const firstTrack = DEMO_TRACKS.find((t) => t.id === pl.trackIds[0]) ?? DEMO_TRACKS[0];
+                  const firstTrack = knownTracks[pl.trackIds[0]];
+                  const thumbUrl = pl.imageUrl || firstTrack?.albumArtUrl;
+                  const count = pl.totalTracks ?? pl.trackIds.length;
                   const isActivePl = route === 'playlists' && selectedPlaylistId === pl.id;
                   return (
                     <button
@@ -173,15 +174,21 @@ export function Sidebar() {
                         isActivePl ? 'bg-white/[0.08] text-white' : 'hover:bg-white/[0.05]'
                       }`}
                     >
-                      <img
-                        src={firstTrack.albumArtUrl}
-                        alt={pl.name}
-                        className="h-8 w-8 rounded-lg object-cover ring-1 ring-white/12 shrink-0"
-                      />
+                      {thumbUrl ? (
+                        <img
+                          src={thumbUrl}
+                          alt={pl.name}
+                          className="h-8 w-8 rounded-lg object-cover ring-1 ring-white/12 shrink-0"
+                        />
+                      ) : (
+                        <div className="flex h-8 w-8 items-center justify-center rounded-lg bg-white/10 shrink-0">
+                          <ListMusic className="h-4 w-4 text-white/50" />
+                        </div>
+                      )}
                       <div className="min-w-0">
                         <div className="truncate text-xs font-medium text-white/85">{pl.name}</div>
                         <div className="text-[10px] text-white/45">
-                          {pl.trackIds.length} {pl.trackIds.length === 1 ? 'track' : 'tracks'}
+                          {count} {count === 1 ? 'track' : 'tracks'}
                         </div>
                       </div>
                     </button>
@@ -208,9 +215,7 @@ export function Sidebar() {
                     ? 'bg-[#FF0033]/20 text-[#FF0033]'
                     : connectionStatus.connected
                       ? 'bg-[#1DB954]/20 text-[#1DB954]'
-                      : isDemoMode
-                        ? 'bg-violet-500/25 text-violet-300'
-                        : 'bg-white/10 text-white/50'
+                      : 'bg-white/10 text-white/50'
                 }`}
               >
                 <span
@@ -219,9 +224,7 @@ export function Sidebar() {
                       ? 'bg-[#FF0033]'
                       : connectionStatus.connected
                         ? 'bg-[#1DB954]'
-                        : isDemoMode
-                          ? 'bg-violet-400'
-                          : 'bg-white/45'
+                        : 'bg-white/45'
                   }`}
                 />
               </span>
@@ -230,9 +233,7 @@ export function Sidebar() {
                   ? 'YT Music'
                   : connectionStatus.connected
                     ? 'Spotify Live'
-                    : isDemoMode
-                      ? 'Demo Mode'
-                      : 'Connect'}
+                    : 'Connect'}
               </span>
             </button>
 

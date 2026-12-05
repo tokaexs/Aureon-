@@ -2,6 +2,7 @@ import { useMemo, useRef } from 'react';
 import { useFrame, useThree } from '@react-three/fiber';
 import * as THREE from 'three';
 import { ArtworkPalette } from '@/types/sonora';
+import { audioEngine } from '@/utils/audioAnalyser';
 
 interface SceneProps {
   palette: ArtworkPalette;
@@ -181,7 +182,9 @@ export default function UniverseScene({
 
   useFrame((_, delta) => {
     const dt = Math.min(delta, 0.05);
-    const targetMotion = reducedMotion ? 0.15 : (isPlaying ? 1.0 : 0.35) * intensity;
+    const audio = audioEngine.sample(dt, intensity, undefined, isPlaying);
+    const beatBoost = reducedMotion ? 0 : audio.beatPulse * 0.35 + audio.bass * 0.22;
+    const targetMotion = reducedMotion ? 0.15 : (isPlaying ? 1.0 : 0.35) * intensity * (1 + beatBoost * 0.4);
     const lerpFactor = 1 - Math.exp(-3.0 * dt);
     motionRef.current = THREE.MathUtils.lerp(motionRef.current, targetMotion, lerpFactor);
     phaseRef.current += dt * motionRef.current;
@@ -190,7 +193,7 @@ export default function UniverseScene({
     sharedUniforms.uTime.value = p;
     sharedUniforms.uAmp.value = THREE.MathUtils.lerp(
       sharedUniforms.uAmp.value,
-      isPlaying ? 1.0 : 0.55,
+      (isPlaying ? 1.0 : 0.55) + beatBoost * 0.45,
       lerpFactor
     );
     sharedUniforms.uPrimary.value.lerp(primaryCol, lerpFactor);

@@ -21,8 +21,6 @@ export function ConnectSpotifyPage({ onConnected }: ConnectSpotifyPageProps) {
   const setYtMusicStatus = useSonoraStore((s) => s.setYtMusicStatus);
   const settings = useSonoraStore((s) => s.settings);
   const setRoute = useSonoraStore((s) => s.setRoute);
-  const enterDemoMode = useSonoraStore((s) => s.enterDemoMode);
-  const exitDemoMode = useSonoraStore((s) => s.exitDemoMode);
 
   const [selectedTab, setSelectedTab] = useState<'spotify' | 'ytmusic'>(activeProvider);
   const [clientIdInput, setClientIdInput] = useState(settings.spotifyClientId || '');
@@ -46,7 +44,6 @@ export function ConnectSpotifyPage({ onConnected }: ConnectSpotifyPageProps) {
     setConnectionStatus(status);
     if (status.connected) {
       setActiveProvider('spotify');
-      exitDemoMode();
       onConnected();
       toast.success('Spotify connected');
       setRoute('now-playing');
@@ -78,7 +75,6 @@ export function ConnectSpotifyPage({ onConnected }: ConnectSpotifyPageProps) {
     setYtMusicStatus(status);
     if (status.connected) {
       setActiveProvider('ytmusic');
-      exitDemoMode();
       onConnected();
       toast.success('YouTube Music sync enabled', {
         description: 'Play YouTube Music in Chrome, Edge, or Brave and SONORA will sync automatically.',
@@ -277,14 +273,6 @@ export function ConnectSpotifyPage({ onConnected }: ConnectSpotifyPageProps) {
                   >
                     Connect System Media Sync
                   </GlassActionButton>
-                  <GlassButton
-                    size="lg"
-                    material="clear"
-                    tint={0.35}
-                    onClick={() => enterDemoMode({ navigate: true })}
-                  >
-                    Use Demo Mode
-                  </GlassButton>
                 </div>
               </div>
             )}
@@ -425,14 +413,6 @@ export function ConnectSpotifyPage({ onConnected }: ConnectSpotifyPageProps) {
               >
                 Authorize with Spotify
               </GlassActionButton>
-              <GlassButton
-                size="lg"
-                material="clear"
-                tint={0.35}
-                onClick={() => enterDemoMode({ navigate: true })}
-              >
-                Use Demo Mode
-              </GlassButton>
             </div>
           </div>
         )}

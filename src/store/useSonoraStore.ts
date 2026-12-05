@@ -1,6 +1,5 @@
 import { create } from 'zustand';
 import { DEFAULT_CLIENT_SETTINGS, getElectronAPI } from '@/services/electronBridge';
-import { DEMO_PLAYLISTS, DEMO_TRACKS } from '@/services/mockSpotify';
 import {
   ArtworkPalette,
   MusicProvider,
@@ -9,7 +8,11 @@ import {
   SonoraPlaylist,
   SonoraSettings,
   SpotifyConnectionStatus,
+  SpotifyPlaylistSummary,
+  StarFormationOverride,
+  TrackMetadata,
   VisualizerMode,
+  VisualizerPreset,
   WindowStateInfo,
   YtMusicConnectionStatus,
 } from '@/types/sonora';
@@ -27,6 +30,26 @@ function detectInitialPlatform(): 'darwin' | 'win32' | 'linux' {
 
 const STORAGE_LIKES_KEY = 'sonora_liked_tracks_v1';
 const STORAGE_PLAYLISTS_KEY = 'sonora_custom_playlists_v1';
+const STORAGE_PRESETS_KEY = 'sonora_visualizer_presets_v1';
+
+function loadStoredPresets(): VisualizerPreset[] {
+  try {
+    const raw = localStorage.getItem(STORAGE_PRESETS_KEY);
+    if (!raw) return [];
+    const parsed = JSON.parse(raw);
+    return Array.isArray(parsed) ? (parsed as VisualizerPreset[]) : [];
+  } catch {
+    return [];
+  }
+}
+
+function saveStoredPresets(presets: VisualizerPreset[]): void {
+  try {
+    localStorage.setItem(STORAGE_PRESETS_KEY, JSON.stringify(presets));
+  } catch {
+    // Ignore storage restriction
+  }
+}
 
 function loadStoredLikes(): Record<string, boolean> {
   try {
@@ -72,18 +95,22 @@ export type RepeatMode = 'off' | 'context' | 'track';
 interface SonoraStoreState {
   route: ScreenRoute;
   visualizer: VisualizerMode;
-  isDemoMode: boolean;
-  demoTrackIndex: number;
-  demoIsPlaying: boolean;
-  demoProgressMs: number;
-  demoVolume: number;
   shuffleOn: boolean;
   repeatState: RepeatMode;
   activeQueueTrackIds: string[] | null;
+  knownTracks: Record<string, TrackMetadata>;
   playlists: SonoraPlaylist[];
   selectedPlaylistId: string;
   openCreatePlaylist: boolean;
   hudVisible: boolean;
+  queueOpen: boolean;
+  searchOpen: boolean;
+  miniPlayer: boolean;
+  lyricOffsetMs: number;
+  starFormationOverride: StarFormationOverride;
+  particleDensity: number;
+  colorLock: boolean;
+  visualizerPresets: VisualizerPreset[];
   likedTrackIds: Record<string, boolean>;
   palette: ArtworkPalette;
   vibe: SongVibeProfile;
@@ -98,6 +125,18 @@ interface SonoraStoreState {
   setRoute: (route: ScreenRoute) => void;
   setVisualizer: (mode: VisualizerMode) => void;
   setHudVisible: (visible: boolean) => void;
+  setQueueOpen: (open: boolean) => void;
+  setSearchOpen: (open: boolean) => void;
+  setMiniPlayer: (enabled: boolean) => void;
+  setLyricOffsetMs: (offsetMs: number) => void;
+  setStarFormationOverride: (formation: StarFormationOverride) => void;
+  setParticleDensity: (density: number) => void;
+  setColorLock: (locked: boolean) => void;
+  saveVisualizerPreset: (name: string) => VisualizerPreset;
+  applyVisualizerPreset: (id: string) => void;
+  deleteVisualizerPreset: (id: string) => void;
+  enqueueTrack: (trackId: string) => void;
+  moveTrackInPlaylist: (playlistId: string, fromIndex: number, toIndex: number) => void;
   toggleLikeTrack: (trackId: string) => boolean;
   setShuffleOn: (enabled: boolean) => void;
   setRepeatState: (mode: RepeatMode) => void;
@@ -107,14 +146,9 @@ interface SonoraStoreState {
   deletePlaylist: (id: string) => void;
   toggleTrackInPlaylist: (playlistId: string, trackId: string) => void;
   setAutoMatchVisualizer: (enabled: boolean) => void;
-  enterDemoMode: (options?: { navigate?: boolean }) => void;
-  exitDemoMode: () => void;
-  playDemoTrackById: (trackId: string, queueTrackIds?: string[] | null, options?: { navigate?: boolean }) => void;
-  demoControl: (
-    action: 'play' | 'pause' | 'next' | 'previous' | 'seek' | 'volume',
-    value?: number,
-    options?: { autoAdvance?: boolean }
-  ) => void;
+  registerTracks: (tracks: TrackMetadata[]) => void;
+  setSpotifyPlaylists: (items: SpotifyPlaylistSummary[]) => void;
+  setPlaylistTrackIds: (playlistId: string, trackIds: string[]) => void;
   setPlayback: (playback: PlaybackState) => void;
   setActiveProvider: (provider: MusicProvider) => void;
   setConnectionStatus: (status: SpotifyConnectionStatus) => void;
@@ -131,18 +165,22 @@ const INITIAL_VIBE = deriveSongVibe(null, INITIAL_PALETTE);
 export const useSonoraStore = create<SonoraStoreState>((set, get) => ({
   route: 'welcome',
   visualizer: 'universe',
-  isDemoMode: false,
-  demoTrackIndex: 0,
-  demoIsPlaying: true,
-  demoProgressMs: 14_000,
-  demoVolume: 85,
   shuffleOn: false,
   repeatState: 'context',
   activeQueueTrackIds: null,
-  playlists: [...DEMO_PLAYLISTS, ...loadStoredCustomPlaylists()],
-  selectedPlaylistId: DEMO_PLAYLISTS[0].id,
+  knownTracks: {},
+  playlists: loadStoredCustomPlaylists(),
+  selectedPlaylistId: loadStoredCustomPlaylists()[0]?.id ?? '',
   openCreatePlaylist: false,
   hudVisible: true,
+  queueOpen: false,
+  searchOpen: false,
+  miniPlayer: false,
+  lyricOffsetMs: 0,
+  starFormationOverride: 'auto',
+  particleDensity: 1,
+  colorLock: false,
+  visualizerPresets: loadStoredPresets(),
   likedTrackIds: loadStoredLikes(),
   palette: INITIAL_PALETTE,
   vibe: INITIAL_VIBE,
@@ -191,6 +229,88 @@ export const useSonoraStore = create<SonoraStoreState>((set, get) => ({
     set({ hudVisible });
   },
 
+  setQueueOpen: (queueOpen) => set({ queueOpen }),
+
+  setSearchOpen: (searchOpen) => set({ searchOpen }),
+
+  setMiniPlayer: (miniPlayer) => set({ miniPlayer }),
+
+  setLyricOffsetMs: (lyricOffsetMs) =>
+    set({ lyricOffsetMs: Math.max(-5000, Math.min(5000, Math.round(lyricOffsetMs))) }),
+
+  setStarFormationOverride: (starFormationOverride) => set({ starFormationOverride }),
+
+  setParticleDensity: (particleDensity) =>
+    set({ particleDensity: Math.max(0.5, Math.min(1.5, particleDensity)) }),
+
+  setColorLock: (colorLock) => set({ colorLock }),
+
+  saveVisualizerPreset: (name) => {
+    const s = get();
+    const preset: VisualizerPreset = {
+      id: `preset-${Date.now()}`,
+      name: name.trim() || `Preset ${s.visualizerPresets.length + 1}`,
+      mode: s.visualizer,
+      starFormation: s.starFormationOverride,
+      particleDensity: s.particleDensity,
+      colorLock: s.colorLock,
+      themePreset: s.settings.themePreset,
+      animationIntensity: s.settings.animationIntensity,
+    };
+    const next = [...s.visualizerPresets, preset];
+    saveStoredPresets(next);
+    set({ visualizerPresets: next });
+    return preset;
+  },
+
+  applyVisualizerPreset: (id) => {
+    const preset = get().visualizerPresets.find((p) => p.id === id);
+    if (!preset) return;
+    set({
+      visualizer: preset.mode,
+      starFormationOverride: preset.starFormation,
+      particleDensity: preset.particleDensity,
+      colorLock: preset.colorLock,
+    });
+    void get().updateSettings({
+      themePreset: preset.themePreset,
+      animationIntensity: preset.animationIntensity,
+    });
+  },
+
+  deleteVisualizerPreset: (id) => {
+    const next = get().visualizerPresets.filter((p) => p.id !== id);
+    saveStoredPresets(next);
+    set({ visualizerPresets: next });
+  },
+
+  enqueueTrack: (trackId) => {
+    const cur = get().activeQueueTrackIds ?? [];
+    if (cur.includes(trackId)) return;
+    set({ activeQueueTrackIds: [...cur, trackId] });
+  },
+
+  moveTrackInPlaylist: (playlistId, fromIndex, toIndex) => {
+    const next = get().playlists.map((p) => {
+      if (p.id !== playlistId) return p;
+      if (
+        fromIndex < 0 ||
+        toIndex < 0 ||
+        fromIndex >= p.trackIds.length ||
+        toIndex >= p.trackIds.length ||
+        fromIndex === toIndex
+      ) {
+        return p;
+      }
+      const copy = [...p.trackIds];
+      const [moved] = copy.splice(fromIndex, 1);
+      copy.splice(toIndex, 0, moved);
+      return { ...p, trackIds: copy };
+    });
+    saveStoredCustomPlaylists(next);
+    set({ playlists: next });
+  },
+
   toggleLikeTrack: (trackId) => {
     const nextVal = !get().likedTrackIds[trackId];
     const updated = { ...get().likedTrackIds, [trackId]: nextVal };
@@ -213,7 +333,7 @@ export const useSonoraStore = create<SonoraStoreState>((set, get) => ({
       id: `pl-custom-${Date.now()}`,
       name: name.trim() || 'Untitled Mix',
       description: description.trim() || 'Custom SONORA mix',
-      trackIds: trackIds.length > 0 ? trackIds : [DEMO_TRACKS[0].id],
+      trackIds,
       isCustom: true,
     };
     const next = [...get().playlists, created];
@@ -255,160 +375,59 @@ export const useSonoraStore = create<SonoraStoreState>((set, get) => ({
     }
   },
 
-  enterDemoMode: (options) => {
-    const state = get();
-    const track = DEMO_TRACKS[state.demoTrackIndex] ?? DEMO_TRACKS[0];
-    const shouldNavigate = options?.navigate !== false;
-    set({
-      isDemoMode: true,
-      demoIsPlaying: true,
-      route: shouldNavigate ? 'now-playing' : state.route,
-      playback: {
-        isPlaying: true,
-        progressMs: state.demoProgressMs,
-        timestamp: Date.now(),
-        track,
-        device: {
-          id: 'sonora-demo-device',
-          name: 'SONORA Studio Preview',
-          type: 'Computer',
-          isActive: true,
-          volumePercent: state.demoVolume,
-        },
-        hasActiveDevice: true,
-        isDemoMode: true,
-        shuffleState: state.shuffleOn,
-        repeatState: state.repeatState,
-        error: null,
-      },
-    });
-    void get().refreshPaletteForArtwork(track.albumArtUrl);
-  },
-
-  exitDemoMode: () => set({ isDemoMode: false }),
-
-  playDemoTrackById: (trackId, queueTrackIds = null, options) => {
-    const idx = DEMO_TRACKS.findIndex((t) => t.id === trackId);
-    if (idx < 0) return;
-    set({
-      demoTrackIndex: idx,
-      demoProgressMs: 0,
-      demoIsPlaying: true,
-      activeQueueTrackIds: queueTrackIds,
-    });
-    get().enterDemoMode({ navigate: options?.navigate !== false });
-  },
-
-  demoControl: (action, value, options) => {
-    const state = get();
-    const queueIds =
-      state.activeQueueTrackIds && state.activeQueueTrackIds.length > 0
-        ? state.activeQueueTrackIds
-        : DEMO_TRACKS.map((t) => t.id);
-
-    let idx = state.demoTrackIndex;
-    let isPlaying = state.demoIsPlaying;
-    let progress = state.demoIsPlaying ? getLiveProgressMs() : state.demoProgressMs;
-    let volume = state.demoVolume;
-
-    if (action === 'volume' && typeof value === 'number') {
-      volume = Math.min(100, Math.max(0, Math.round(value)));
-      set({
-        demoVolume: volume,
-        playback: {
-          ...state.playback,
-          device: state.playback.device
-            ? { ...state.playback.device, volumePercent: volume }
-            : {
-                id: 'sonora-demo-device',
-                name: 'SONORA Studio Preview',
-                type: 'Computer',
-                isActive: true,
-                volumePercent: volume,
-              },
-        },
-      });
-      return;
-    }
-
-    if (action === 'play') isPlaying = true;
-    if (action === 'pause') isPlaying = false;
-
-    const currentTrack = DEMO_TRACKS[idx] ?? DEMO_TRACKS[0];
-    const qPos = Math.max(0, queueIds.indexOf(currentTrack.id));
-
-    if (action === 'next') {
-      if (options?.autoAdvance && state.repeatState === 'track') {
-        progress = 0;
-        isPlaying = true;
-      } else if (state.shuffleOn && queueIds.length > 1) {
-        const candidates = queueIds.filter((id) => id !== currentTrack.id);
-        const pickedId = candidates[Math.floor(Math.random() * candidates.length)];
-        const pickedIdx = DEMO_TRACKS.findIndex((t) => t.id === pickedId);
-        if (pickedIdx >= 0) idx = pickedIdx;
-        progress = 0;
-        isPlaying = true;
-      } else if (options?.autoAdvance && state.repeatState === 'off' && qPos === queueIds.length - 1) {
-        progress = currentTrack.durationMs;
-        isPlaying = false;
-      } else {
-        const nextId = queueIds[(qPos + 1) % queueIds.length];
-        const nextIdx = DEMO_TRACKS.findIndex((t) => t.id === nextId);
-        idx = nextIdx >= 0 ? nextIdx : (idx + 1) % DEMO_TRACKS.length;
-        progress = 0;
-        isPlaying = true;
+  registerTracks: (tracks) => {
+    if (tracks.length === 0) return;
+    const next = { ...get().knownTracks };
+    let changed = false;
+    for (const t of tracks) {
+      if (t && t.id && !next[t.id]) {
+        next[t.id] = t;
+        changed = true;
+      } else if (t && t.id) {
+        next[t.id] = t;
       }
     }
+    if (changed || tracks.length > 0) set({ knownTracks: next });
+  },
 
-    if (action === 'previous') {
-      if (progress > 3500) {
-        progress = 0;
-        isPlaying = true;
-      } else if (state.shuffleOn && queueIds.length > 1) {
-        const candidates = queueIds.filter((id) => id !== currentTrack.id);
-        const pickedId = candidates[Math.floor(Math.random() * candidates.length)];
-        const pickedIdx = DEMO_TRACKS.findIndex((t) => t.id === pickedId);
-        if (pickedIdx >= 0) idx = pickedIdx;
-        progress = 0;
-        isPlaying = true;
-      } else {
-        const prevId = queueIds[(qPos - 1 + queueIds.length) % queueIds.length];
-        const prevIdx = DEMO_TRACKS.findIndex((t) => t.id === prevId);
-        idx = prevIdx >= 0 ? prevIdx : (idx - 1 + DEMO_TRACKS.length) % DEMO_TRACKS.length;
-        progress = 0;
-        isPlaying = true;
-      }
-    }
-
-    if (action === 'seek' && typeof value === 'number') {
-      progress = Math.max(0, Math.min(DEMO_TRACKS[idx].durationMs, value));
-    }
-
-    const track = DEMO_TRACKS[idx] ?? DEMO_TRACKS[0];
+  setSpotifyPlaylists: (items) => {
+    const existingById = new Map(get().playlists.map((p) => [p.id, p]));
+    const custom = get().playlists.filter((p) => p.isCustom);
+    const mapped: SonoraPlaylist[] = items.map((sp) => ({
+      id: sp.id,
+      name: sp.name,
+      description: sp.description || `By ${sp.ownerName}`,
+      trackIds: existingById.get(sp.id)?.trackIds ?? [],
+      spotifyUri: sp.uri,
+      imageUrl: sp.imageUrl,
+      ownerName: sp.ownerName,
+      totalTracks: sp.totalTracks,
+    }));
+    const merged = [...mapped, ...custom];
+    const currentSelected = get().selectedPlaylistId;
     set({
-      demoTrackIndex: idx,
-      demoIsPlaying: isPlaying,
-      demoProgressMs: progress,
-      playback: {
-        ...state.playback,
-        isPlaying,
-        progressMs: progress,
-        timestamp: Date.now(),
-        track,
-        isDemoMode: true,
-        shuffleState: state.shuffleOn,
-        repeatState: state.repeatState,
-      },
+      playlists: merged,
+      selectedPlaylistId:
+        merged.some((p) => p.id === currentSelected) || currentSelected === '__favorites__'
+          ? currentSelected
+          : (merged[0]?.id ?? ''),
     });
-    if (idx !== state.demoTrackIndex) {
-      void get().refreshPaletteForArtwork(track.albumArtUrl);
-    }
+  },
+
+  setPlaylistTrackIds: (playlistId, trackIds) => {
+    const next = get().playlists.map((p) =>
+      p.id === playlistId ? { ...p, trackIds } : p
+    );
+    set({ playlists: next });
   },
 
   setPlayback: (playback) => {
     const prev = get().playback;
     const prevId = prev.track?.id;
     const nextId = playback.track?.id;
+    if (playback.track) {
+      get().registerTracks([playback.track]);
+    }
 
     const isMateriallyUnchanged =
       prevId === nextId &&
@@ -469,6 +488,7 @@ export const useSonoraStore = create<SonoraStoreState>((set, get) => ({
   },
 
   refreshPaletteForArtwork: async (artUrl) => {
+    if (get().colorLock) return;
     const preset = get().settings.themePreset;
     const palette = await extractPaletteFromArtwork(artUrl, preset);
     const vibe = deriveSongVibe(get().playback.track, palette);

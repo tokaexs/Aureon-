@@ -5,7 +5,9 @@ import {
   disconnectSpotify,
   getConnectionStatus,
   getCurrentPlayback,
+  getPlaylistTracks,
   getRecentlyPlayed,
+  getUserPlaylists,
   startSpotifyOAuth,
 } from '../services/spotify';
 import {
@@ -103,6 +105,19 @@ export function registerIpcHandlers(getMainWindow: () => BrowserWindow | null): 
     assertTrustedSender(event);
     const safeLimit = typeof limit === 'number' ? limit : 20;
     return getRecentlyPlayed(safeLimit);
+  });
+
+  ipcMain.handle('spotify:get-playlists', async (event, limit?: unknown) => {
+    assertTrustedSender(event);
+    const safeLimit = typeof limit === 'number' ? limit : 25;
+    return getUserPlaylists(safeLimit);
+  });
+
+  ipcMain.handle('spotify:get-playlist-tracks', async (event, playlistId: unknown, limit?: unknown) => {
+    assertTrustedSender(event);
+    if (typeof playlistId !== 'string' || !playlistId.trim()) return [];
+    const safeLimit = typeof limit === 'number' ? limit : 50;
+    return getPlaylistTracks(playlistId.trim(), safeLimit);
   });
 
   ipcMain.handle(

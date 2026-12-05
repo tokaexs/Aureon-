@@ -1,16 +1,13 @@
 import { motion } from 'framer-motion';
-import { ArrowRight, Disc3, Play, Sparkles } from 'lucide-react';
+import { ArrowRight, Disc3, Sparkles } from 'lucide-react';
 import { GlassButton } from '@/components/liquid-glass/glass-button';
 import { useSonoraStore } from '@/store/useSonoraStore';
 
 export function WelcomePage() {
   const setRoute = useSonoraStore((s) => s.setRoute);
-  const enterDemoMode = useSonoraStore((s) => s.enterDemoMode);
-  const isDemoMode = useSonoraStore((s) => s.isDemoMode);
   const connected = useSonoraStore(
     (s) => s.connectionStatus.connected || s.ytMusicStatus.connected
   );
-  const hasActiveTrack = useSonoraStore((s) => Boolean(s.playback.track));
 
   return (
     <section className="relative z-10 flex h-full w-full flex-col items-center justify-center px-6 text-center">
@@ -44,7 +41,7 @@ export function WelcomePage() {
         </p>
 
         <div className="flex flex-col sm:flex-row items-center justify-center gap-3">
-          {(connected || (isDemoMode && hasActiveTrack)) && (
+          {connected ? (
             <GlassButton
               size="lg"
               material="tinted"
@@ -53,35 +50,19 @@ export function WelcomePage() {
               iconPosition="start"
               onClick={() => setRoute('now-playing')}
             >
-              Resume Now Playing
+              Open Now Playing
             </GlassButton>
-          )}
-
-          {!connected && (
+          ) : (
             <GlassButton
               size="lg"
               material="tinted"
-              className={
-                isDemoMode && hasActiveTrack
-                  ? 'bg-white/[0.08] border-white/15 text-white'
-                  : 'bg-violet-600 border-violet-400/40 text-white'
-              }
+              className="bg-violet-600 border-violet-400/40 text-white"
               icon={<ArrowRight />}
               onClick={() => setRoute('connect')}
             >
-              Connect Music
+              Connect Spotify or YouTube Music
             </GlassButton>
           )}
-
-          <GlassButton
-            size="lg"
-            material="clear"
-            icon={<Play />}
-            iconPosition="start"
-            onClick={() => enterDemoMode({ navigate: true })}
-          >
-            {isDemoMode ? 'Restart Studio Demo' : 'Explore Studio Demo'}
-          </GlassButton>
         </div>
       </motion.div>
     </section>

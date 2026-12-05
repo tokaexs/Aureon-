@@ -1,3 +1,5 @@
+import type { StarFormationOverride } from '@/types/sonora';
+
 export type StarFormation = 'cascade' | 'orbit' | 'ascent' | 'spiral';
 
 export interface StarEnvironmentProfile {
@@ -69,14 +71,20 @@ const FORMATIONS: readonly StarFormation[] = ['cascade', 'orbit', 'ascent', 'spi
  * Selects a song-specific star formation and 3D galaxy environment based on
  * track identity and song energy.
  */
-export function getStarEnvironment(trackId: string | undefined, energy: number): StarEnvironmentProfile {
+export function getStarEnvironment(
+  trackId: string | undefined,
+  energy: number,
+  override: StarFormationOverride = 'auto',
+): StarEnvironmentProfile {
   const id = trackId || 'sonora-demo';
   const h = hashString(id);
   const bpm = getSongBpm(energy, id);
 
   // Bias formation selection by energy while still varying across tracks
   let formation: StarFormation;
-  if (energy >= 1.1) {
+  if (override !== 'auto') {
+    formation = override;
+  } else if (energy >= 1.1) {
     formation = h % 2 === 0 ? 'ascent' : 'spiral';
   } else if (energy <= 0.72) {
     formation = h % 2 === 0 ? 'orbit' : 'cascade';

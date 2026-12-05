@@ -1,13 +1,15 @@
 import { useState } from 'react';
 import { motion } from 'framer-motion';
-import { ArrowLeft, Headphones, MicVocal, Play, Sparkles, Star } from 'lucide-react';
+import { ArrowLeft, Copy, Headphones, MicVocal, Minus, Plus, Sparkles, Star } from 'lucide-react';
 import { GlassButton } from '@/components/liquid-glass/glass-button';
 import { GlassCard } from '@/components/liquid-glass/glass-card';
 import { GlassTabs } from '@/components/liquid-glass/glass-tabs';
+import { toast } from '@/components/liquid-glass/glass-toast';
 import { LyricsStage } from '@/features/lyrics/LyricsStage';
 import { StarLyricsStage } from '@/features/lyrics/StarLyricsStage';
 import { useLyricsQuery } from '@/hooks/useLyricsQuery';
 import { useSonoraStore } from '@/store/useSonoraStore';
+import { StarFormationOverride } from '@/types/sonora';
 
 const LYRICS_STYLE_OPTIONS = [
   { value: 'editorial', label: 'Editorial', icon: <MicVocal /> },
@@ -18,9 +20,23 @@ export function LyricsPage() {
   const track = useSonoraStore((s) => s.playback.track);
   const visualizer = useSonoraStore((s) => s.visualizer);
   const setVisualizer = useSonoraStore((s) => s.setVisualizer);
-  const enterDemoMode = useSonoraStore((s) => s.enterDemoMode);
   const setRoute = useSonoraStore((s) => s.setRoute);
+  const lyricOffsetMs = useSonoraStore((s) => s.lyricOffsetMs);
+  const setLyricOffsetMs = useSonoraStore((s) => s.setLyricOffsetMs);
+  const starFormationOverride = useSonoraStore((s) => s.starFormationOverride);
+  const setStarFormationOverride = useSonoraStore((s) => s.setStarFormationOverride);
   const { data: lyrics } = useLyricsQuery();
+
+  const handleCopyLyrics = async () => {
+    if (!lyrics || lyrics.lines.length === 0) return;
+    const text = lyrics.lines.map((l) => l.text).filter(Boolean).join('\n');
+    try {
+      await navigator.clipboard.writeText(text);
+      toast.success('Lyrics copied to clipboard');
+    } catch {
+      toast.error('Could not copy lyrics');
+    }
+  };
 
   const [styleMode, setStyleMode] = useState<'editorial' | 'constellation'>(
     visualizer === 'star' ? 'constellation' : 'editorial'
@@ -46,21 +62,16 @@ export function LyricsPage() {
             </div>
             <h1 className="font-display text-2xl font-bold text-white mb-2">Lyrics Stage</h1>
             <p className="text-sm text-white/65 leading-relaxed mb-6">
-              Start playing a song on Spotify or launch Demo Preview to view synced lyrics and constellation typography.
+              Connect Spotify or YouTube Music and start playing a song to view synced lyrics and constellation typography.
             </p>
             <div className="flex flex-wrap items-center justify-center gap-3">
               <GlassButton
                 size="md"
                 material="tinted"
                 className="bg-violet-600 text-white"
-                icon={<Play />}
-                iconPosition="start"
-                onClick={() => enterDemoMode({ navigate: false })}
+                onClick={() => setRoute('connect')}
               >
-                Launch Demo Preview
-              </GlassButton>
-              <GlassButton size="md" material="clear" onClick={() => setRoute('connect')}>
-                Connect Spotify
+                Connect Music
               </GlassButton>
             </div>
           </GlassCard>
@@ -91,7 +102,45 @@ export function LyricsPage() {
           </div>
         </div>
 
-        <div className="flex items-center gap-2.5">
+        <div className="flex flex-wrap items-center gap-2">
+          <div className="inline-flex items-center gap-1 rounded-full border border-white/12 bg-white/[0.04] px-2 py-1 text-[11px] text-white/80">
+            <button
+              type="button"
+              aria-label="Delay lyrics by 100ms"
+              onClick={() => setLyricOffsetMs(lyricOffsetMs - 100)}
+              className="rounded-full p-1 hover:bg-white/10"
+            >
+              <Minus className="h-3 w-3" />
+            </button>
+            <button
+              type="button"
+              onClick={() => setLyricOffsetMs(0)}
+              title="Reset lyric sync offset"
+              className="px-1.5 font-mono tabular-nums hover:text-white"
+            >
+              {lyricOffsetMs >= 0 ? `+${lyricOffsetMs}` : lyricOffsetMs}ms
+            </button>
+            <button
+              type="button"
+              aria-label="Advance lyrics by 100ms"
+              onClick={() => setLyricOffsetMs(lyricOffsetMs + 100)}
+              className="rounded-full p-1 hover:bg-white/10"
+            >
+              <Plus className="h-3 w-3" />
+            </button>
+          </div>
+
+          {lyrics && lyrics.lines.length > 0 && (
+            <GlassButton
+              size="sm"
+              material="clear"
+              aria-label="Copy lyrics"
+              title="Copy all lyrics"
+              icon={<Copy />}
+              onClick={() => void handleCopyLyrics()}
+            />
+          )}
+
           <GlassTabs
             aria-label="Lyrics layout style"
             size="sm"
@@ -114,6 +163,28 @@ export function LyricsPage() {
           </GlassButton>
         </div>
       </div>
+
+      {styleMode === 'constellation' && (
+        <div className="mx-auto mb-3 flex w-full max-w-5xl flex-wrap items-center gap-1.5">
+          <span className="mr-1 text-[10px] font-semibold uppercase tracking-[0.2em] text-white/45">
+            Star Formation:
+          </span>
+          {(['auto', 'cascade', 'orbit', 'ascent', 'spiral'] as StarFormationOverride[]).map((fmt) => (
+            <button
+              key={fmt}
+              type="button"
+              onClick={() => setStarFormationOverride(fmt)}
+              className={`rounded-full border px-2.5 py-0.5 text-[11px] capitalize transition-colors ${
+                starFormationOverride === fmt
+                  ? 'border-violet-400/60 bg-violet-600/30 text-white'
+                  : 'border-white/10 bg-white/[0.04] text-white/65 hover:text-white'
+              }`}
+            >
+              {fmt === 'auto' ? 'Auto' : fmt}
+            </button>
+          ))}
+        </div>
+      )}
 
       {/* Lyrics Body */}
       <div className="mx-auto flex flex-1 min-h-0 w-full max-w-5xl flex-col">

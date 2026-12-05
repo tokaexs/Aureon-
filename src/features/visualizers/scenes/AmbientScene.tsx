@@ -2,6 +2,7 @@ import { useMemo, useRef } from 'react';
 import { useFrame, useThree } from '@react-three/fiber';
 import * as THREE from 'three';
 import { ArtworkPalette } from '@/types/sonora';
+import { audioEngine } from '@/utils/audioAnalyser';
 
 interface SceneProps {
   palette: ArtworkPalette;
@@ -132,7 +133,9 @@ export default function AmbientScene({
 
   useFrame((_, delta) => {
     const dt = Math.min(delta, 0.05);
-    const targetMotion = reducedMotion ? 0.12 : (isPlaying ? 0.85 : 0.35) * intensity;
+    const audio = audioEngine.sample(dt, intensity, undefined, isPlaying);
+    const beatBoost = reducedMotion ? 0 : audio.beatPulse * 0.28 + audio.bass * 0.18;
+    const targetMotion = reducedMotion ? 0.12 : (isPlaying ? 0.85 : 0.35) * intensity * (1 + beatBoost * 0.4);
     const damp = 1 - Math.exp(-3.5 * dt);
     motionRef.current = THREE.MathUtils.lerp(motionRef.current, targetMotion, damp);
     phaseRef.current += dt * motionRef.current;
@@ -150,11 +153,11 @@ export default function AmbientScene({
     }
 
     if (waveRef.current && !reducedMotion) {
-      waveRef.current.position.y = Math.sin(p * 0.35) * 0.08;
+      waveRef.current.position.y = Math.sin(p * 0.35) * 0.08 + audio.mid * 0.04;
     }
 
     if (ringRef.current) {
-      const pulse = 1 + Math.sin(p * 0.8) * 0.015;
+      const pulse = 1 + Math.sin(p * 0.8) * 0.015 + beatBoost * 0.05;
       ringRef.current.scale.setScalar(pulse);
     }
 

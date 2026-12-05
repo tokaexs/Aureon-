@@ -92,20 +92,29 @@ export function useKeyboardShortcuts(
 
   useEffect(() => {
     const handleKeyDown = (e: KeyboardEvent) => {
-      if (e.metaKey || e.ctrlKey || e.altKey) return;
-
       const target = e.target as HTMLElement | null;
-      if (
+      const inInput =
         target &&
         (target.tagName === 'INPUT' ||
           target.tagName === 'TEXTAREA' ||
           target.tagName === 'SELECT' ||
-          target.isContentEditable)
-      ) {
+          target.isContentEditable);
+
+      if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === 'k') {
+        e.preventDefault();
+        useSonoraStore.getState().setSearchOpen(true);
         return;
       }
 
-      if (e.key === 'f' || e.key === 'F') {
+      if (e.metaKey || e.ctrlKey || e.altKey || inInput) return;
+
+      if (e.key === '/') {
+        e.preventDefault();
+        useSonoraStore.getState().setSearchOpen(true);
+      } else if (e.key === 'q' || e.key === 'Q') {
+        const s = useSonoraStore.getState();
+        s.setQueueOpen(!s.queueOpen);
+      } else if (e.key === 'f' || e.key === 'F') {
         void toggleAppFullscreen();
       } else if (e.key === '1') {
         setVisualizer('ambient');

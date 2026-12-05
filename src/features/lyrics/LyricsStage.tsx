@@ -24,8 +24,6 @@ export const LyricsStage = memo(function LyricsStage({
 }: LyricsStageProps) {
   const { data: lyrics, isLoading } = useLyricsQuery();
   const track = useSonoraStore((s) => s.playback.track);
-  const isDemoMode = useSonoraStore((s) => s.isDemoMode);
-  const demoControl = useSonoraStore((s) => s.demoControl);
   const setRoute = useSonoraStore((s) => s.setRoute);
 
   const containerRef = useRef<HTMLDivElement | null>(null);
@@ -136,9 +134,7 @@ export const LyricsStage = memo(function LyricsStage({
 
   const handleLineClick = (timeMs: number | null) => {
     if (timeMs === null) return;
-    if (isDemoMode) {
-      demoControl('seek', timeMs);
-    } else if (api && track) {
+    if (api && track) {
       syncPlaybackClock({
         progressMs: timeMs,
         durationMs: track.durationMs,

@@ -24,6 +24,9 @@ const api = {
     disconnect: () => ipcRenderer.invoke('spotify:disconnect'),
     getCurrentPlayback: () => ipcRenderer.invoke('spotify:get-current-playback'),
     getRecentlyPlayed: (limit = 20) => ipcRenderer.invoke('spotify:get-recently-played', limit),
+    getPlaylists: (limit = 25) => ipcRenderer.invoke('spotify:get-playlists', limit),
+    getPlaylistTracks: (playlistId: string, limit = 50) =>
+      ipcRenderer.invoke('spotify:get-playlist-tracks', playlistId, limit),
     controlPlayback: (
       action: 'play' | 'pause' | 'next' | 'previous' | 'seek' | 'volume' | 'shuffle' | 'repeat',
       value?: number,

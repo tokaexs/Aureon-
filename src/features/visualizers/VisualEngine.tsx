@@ -57,6 +57,8 @@ export const VisualEngine = memo(function VisualEngine({
   const palette = useSonoraStore((s) => s.palette);
   const vibeEnergy = useSonoraStore((s) => s.vibe.energy);
   const trackId = useSonoraStore((s) => s.playback.track?.id);
+  const starFormationOverride = useSonoraStore((s) => s.starFormationOverride);
+  const particleDensity = useSonoraStore((s) => s.particleDensity);
   const performanceMode = useSonoraStore((s) => s.settings.performanceMode);
   const metadataReactivity = useSonoraStore((s) => s.settings.metadataReactivity);
   const animationIntensity = useSonoraStore((s) => s.settings.animationIntensity);
@@ -132,7 +134,15 @@ export const VisualEngine = memo(function VisualEngine({
           {activeMode === 'ambient' && <AmbientScene {...sceneProps} />}
           {activeMode === 'party' && <PartyScene {...sceneProps} />}
           {activeMode === 'lyrics' && <LyricsBackdropScene {...sceneProps} />}
-          {activeMode === 'star' && <StarScene {...sceneProps} energy={vibeEnergy} trackId={trackId} />}
+          {activeMode === 'star' && (
+            <StarScene
+              {...sceneProps}
+              energy={vibeEnergy}
+              trackId={trackId}
+              particleDensity={particleDensity}
+              starFormation={starFormationOverride}
+            />
+          )}
           {activeMode === 'universe' && <UniverseScene {...sceneProps} />}
         </Suspense>
       </Canvas>

@@ -25,6 +25,8 @@ const api = {
         disconnect: () => electron_1.ipcRenderer.invoke('spotify:disconnect'),
         getCurrentPlayback: () => electron_1.ipcRenderer.invoke('spotify:get-current-playback'),
         getRecentlyPlayed: (limit = 20) => electron_1.ipcRenderer.invoke('spotify:get-recently-played', limit),
+        getPlaylists: (limit = 25) => electron_1.ipcRenderer.invoke('spotify:get-playlists', limit),
+        getPlaylistTracks: (playlistId, limit = 50) => electron_1.ipcRenderer.invoke('spotify:get-playlist-tracks', playlistId, limit),
         controlPlayback: (action, value, uri) => electron_1.ipcRenderer.invoke('spotify:control-playback', action, value, uri),
     },
     ytmusic: {
