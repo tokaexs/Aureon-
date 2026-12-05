@@ -2,6 +2,8 @@ import { useEffect, useMemo, useRef } from 'react'
 import { useFrame, useThree } from '@react-three/fiber'
 import * as THREE from 'three'
 import type { ArtworkPalette } from '@/types/sonora'
+import { getLiveProgressMs } from '@/utils/playbackClock'
+import { getBeatState, getStarEnvironment } from '@/utils/starBeat'
 
 interface SceneProps {
   palette: ArtworkPalette
@@ -9,11 +11,13 @@ interface SceneProps {
   isPlaying: boolean
   reducedMotion: boolean
   lowPerformance: boolean
+  energy?: number
+  trackId?: string
 }
 
 /* ───────────────────────── Shaders ───────────────────────── */
 
-// Full-screen nebula. Clip-space quad: always covers the view at any aspect or FOV.
+// Full-screen cosmic nebula sky with a diagonal Milky Way band
 const SKY_VERT = /* glsl */ `
   varying vec2 vUv;
   void main() {
@@ -46,28 +50,35 @@ const SKY_FRAG = /* glsl */ `
   void main(){
     vec2 uv = vUv - 0.5;
     vec2 p = uv * vec2(uAspect, 1.0) * 1.7 + uCam * 0.35;
-    float t = uTime * 0.026;
+    float t = uTime * 0.024;
+
+    // Diagonal Milky Way plane
+    vec2 gUv = vec2(uv.x * uAspect, uv.y);
+    float bandDist = abs(gUv.y * 0.88 - gUv.x * 0.42 + 0.05 * sin(gUv.x * 2.5 + t));
+    float milkyBand = exp(-bandDist * 3.1);
 
     vec2 q = vec2(fbm(p + t), fbm(p + vec2(5.2, 1.3) - t));
-    vec2 r = vec2(fbm(p + 3.2 * q + vec2(1.7, 9.2) + t * 1.4), fbm(p + 3.2 * q + vec2(8.3, 2.8) - t));
-    float f = fbm(p + 3.4 * r);
+    vec2 r = vec2(fbm(p + 3.0 * q + vec2(1.7, 9.2) + t * 1.3), fbm(p + 3.0 * q + vec2(8.3, 2.8) - t));
+    float f = fbm(p + 3.2 * r);
 
-    vec3 night  = vec3(0.012, 0.003, 0.008);
-    vec3 deep   = vec3(0.075, 0.012, 0.035);
-    vec3 cloudA = mix(deep, uPrimary * 0.55, 0.65);
-    vec3 cloudB = mix(deep, uAccent * 0.55, 0.65);
+    vec3 night  = vec3(0.010, 0.008, 0.022);
+    vec3 indigo = vec3(0.045, 0.032, 0.115);
+    vec3 cloudA = mix(indigo, uPrimary * 0.65, 0.62);
+    vec3 cloudB = mix(vec3(0.08, 0.14, 0.34), uAccent * 0.68, 0.58);
+    vec3 coreWarm = vec3(0.42, 0.24, 0.32);
 
-    float body = smoothstep(0.30, 0.95, f);
-    float ridge = smoothstep(0.55, 0.9, f) * smoothstep(0.35, 0.8, length(q));
+    float body = smoothstep(0.24, 0.95, f);
+    float ridge = smoothstep(0.50, 0.9, f) * smoothstep(0.32, 0.8, length(q));
     vec3 col = night;
-    col = mix(col, cloudA, body * 0.55 * uIntensity * uBreath);
-    col = mix(col, cloudB, smoothstep(0.4, 1.0, r.x) * 0.26 * uIntensity);
-    col += mix(uPrimary, uAccent, 0.5) * ridge * 0.10 * uIntensity;
+    col = mix(col, cloudA, body * (0.48 + 0.35 * milkyBand) * uIntensity * uBreath);
+    col = mix(col, cloudB, smoothstep(0.36, 1.0, r.x) * (0.24 + 0.30 * milkyBand) * uIntensity);
+    col += coreWarm * milkyBand * smoothstep(0.35, 0.85, f) * 0.22 * uIntensity;
+    col += mix(uPrimary, uAccent, 0.5) * ridge * 0.14 * uIntensity;
 
-    float vig = smoothstep(1.25, 0.15, length(uv * vec2(0.9, 1.15)));
-    col *= mix(0.22, 1.0, vig);
+    float vig = smoothstep(1.35, 0.18, length(uv * vec2(0.88, 1.1)));
+    col *= mix(0.28, 1.0, vig);
 
-    // Blue-noise-ish dither keeps the dark gradients free of banding.
+    // Subtle dither to keep dark cosmic gradients smooth
     col += (hash(gl_FragCoord.xy + fract(uTime)) - 0.5) / 160.0;
 
     gl_FragColor = vec4(max(col, 0.0) * uReveal, 1.0);
@@ -75,7 +86,44 @@ const SKY_FRAG = /* glsl */ `
   }
 `
 
-// Hero stars: GPU twinkle, temperature tint and diffraction spikes. HDR output so bloom catches the cores.
+// Spiral Galaxy particles: thousands of stars swirling in logarithmic arms
+const GALAXY_VERT = /* glsl */ `
+  attribute float aSize, aPhase, aTemp;
+  attribute vec3 aColor;
+  uniform float uTime, uPixelRatio, uReveal, uIntensity;
+  varying float vTw, vReveal;
+  varying vec3 vColor;
+
+  void main() {
+    float tw = 0.72 + 0.28 * sin(uTime * (0.6 + aTemp * 0.9) + aPhase * 6.2831);
+    vTw = tw;
+    vReveal = uReveal;
+    vColor = aColor;
+    vec4 mv = modelViewMatrix * vec4(position, 1.0);
+    gl_PointSize = clamp(aSize * 10.5 * uPixelRatio * (7.5 / max(1.8, -mv.z)) * (0.85 + 0.2 * tw) * (0.9 + 0.15 * uIntensity), 1.4, 34.0);
+    gl_Position = projectionMatrix * mv;
+  }
+`
+
+const GALAXY_FRAG = /* glsl */ `
+  precision highp float;
+  varying float vTw, vReveal;
+  varying vec3 vColor;
+
+  void main() {
+    vec2 c = gl_PointCoord - 0.5;
+    float r = length(c);
+    if (r > 0.5) discard;
+    float core = exp(-r * 16.0);
+    float halo = exp(-r * 5.8) * 0.42;
+    float alpha = (core + halo) * vTw * vReveal * smoothstep(0.5, 0.35, r);
+    vec3 col = mix(vColor, vec3(1.0, 0.98, 0.95), core * 0.75);
+    gl_FragColor = vec4(col * (0.9 + core * 1.4), alpha);
+    #include <colorspace_fragment>
+  }
+`
+
+// Hero stars: GPU twinkle, temperature tint and diffraction spikes
 const STAR_VERT = /* glsl */ `
   attribute float aSize, aPhase, aFade, aTemp;
   uniform float uTime, uPixelRatio, uBoost, uReveal;
@@ -88,7 +136,7 @@ const STAR_VERT = /* glsl */ `
     vReveal = uReveal;
     vTw = tw; vFade = aFade; vTemp = aTemp; vSize = aSize; vPhase = aPhase;
     vec4 mv = modelViewMatrix * vec4(position, 1.0);
-    gl_PointSize = clamp(aSize * 15.0 * uPixelRatio * (8.0 / max(1.5, -mv.z)) * (0.8 + 0.3 * tw) * uBoost, 2.0, 120.0);
+    gl_PointSize = clamp(aSize * 16.0 * uPixelRatio * (8.0 / max(1.5, -mv.z)) * (0.8 + 0.3 * tw) * uBoost, 2.0, 128.0);
     gl_Position = projectionMatrix * mv;
   }
 `
@@ -104,19 +152,21 @@ const STAR_FRAG = /* glsl */ `
     float r = length(c);
     float box = max(abs(c.x), abs(c.y));
 
-    float core = exp(-r * 26.0);
-    float halo = exp(-r * 7.0) * 0.30;
-    float big = smoothstep(1.6, 4.0, vSize);
+    float core = exp(-r * 24.0);
+    float halo = exp(-r * 6.5) * 0.34;
+    float big = smoothstep(1.4, 3.8, vSize);
 
-    float s1 = exp(-abs(c.x) * 85.0) * exp(-abs(c.y) * 5.5) + exp(-abs(c.y) * 85.0) * exp(-abs(c.x) * 5.5);
+    float s1 = exp(-abs(c.x) * 80.0) * exp(-abs(c.y) * 5.2) + exp(-abs(c.y) * 80.0) * exp(-abs(c.x) * 5.2);
     vec2 d = vec2(c.x + c.y, c.x - c.y) * 0.7071;
-    float s2 = (exp(-abs(d.x) * 110.0) * exp(-abs(d.y) * 9.0) + exp(-abs(d.y) * 110.0) * exp(-abs(d.x) * 9.0)) * 0.45;
-    float spikes = (s1 + s2) * big * 0.9;
+    float s2 = (exp(-abs(d.x) * 105.0) * exp(-abs(d.y) * 8.5) + exp(-abs(d.y) * 105.0) * exp(-abs(d.x) * 8.5)) * 0.5;
+    float spikes = (s1 + s2) * big * 0.95;
 
-    vec3 cool = vec3(1.00, 0.68, 0.76);
-    vec3 warm = vec3(1.00, 0.88, 0.74);
-    vec3 col = mix(cool, warm, smoothstep(0.55, 1.0, vTemp));
-    col = mix(col, mix(uPrimary, uAccent, fract(vPhase * 3.7)) * 1.4, 0.22 * step(vTemp, 0.55));
+    vec3 cool = vec3(0.76, 0.86, 1.00);
+    vec3 warm = vec3(1.00, 0.88, 0.72);
+    vec3 rose = vec3(1.00, 0.68, 0.80);
+    vec3 col = mix(cool, warm, smoothstep(0.45, 0.95, vTemp));
+    col = mix(col, rose, 0.25 * step(vTemp, 0.35));
+    col = mix(col, mix(uPrimary, uAccent, fract(vPhase * 3.7)) * 1.4, 0.24 * step(vTemp, 0.55));
     col = mix(col, vec3(1.0), core);
 
     float a = (core + halo + spikes) * vTw * vFade * smoothstep(0.5, 0.32, box) * vReveal;
@@ -125,7 +175,7 @@ const STAR_FRAG = /* glsl */ `
   }
 `
 
-// Far dust: thousands of motes, drifted entirely on the GPU, with depth parallax.
+// Far cosmic dust: thousands of motes with depth parallax
 const DUST_VERT = /* glsl */ `
   attribute float aSize, aPhase, aDepth;
   uniform float uTime, uPixelRatio, uReveal;
@@ -134,15 +184,16 @@ const DUST_VERT = /* glsl */ `
 
   void main(){
     vec3 p = position;
-    p.x = mod(p.x + uTime * 0.03 * aDepth + 9.0, 18.0) - 9.0;
+    p.x = mod(p.x + uTime * 0.035 * aDepth + 10.0, 20.0) - 10.0;
     p.xy += uCam * (0.4 + aDepth * 0.9);
     vec4 mv = modelViewMatrix * vec4(p, 1.0);
-    float tw = 0.7 + 0.3 * sin(uTime * 0.4 + aPhase * 6.2831);
-    vA = uReveal * tw * (0.25 + aDepth * 0.5) * smoothstep(9.0, 6.0, abs(p.x));
+    float tw = 0.7 + 0.3 * sin(uTime * 0.45 + aPhase * 6.2831);
+    vA = uReveal * tw * (0.28 + aDepth * 0.55) * smoothstep(10.0, 6.5, abs(p.x));
     gl_PointSize = max(1.0, aSize * uPixelRatio * (6.0 / max(1.5, -mv.z)));
     gl_Position = projectionMatrix * mv;
   }
 `
+
 const DUST_FRAG = /* glsl */ `
   precision highp float;
   uniform vec3 uTint;
@@ -155,7 +206,7 @@ const DUST_FRAG = /* glsl */ `
   }
 `
 
-// Constellation threads: per-segment fade plus a light pulse travelling along each line.
+// Constellation threads: per-segment fade plus a light pulse travelling along each line
 const LINE_VERT = /* glsl */ `
   attribute float aAlpha, aU, aPh;
   varying float vAlpha, vU, vPh;
@@ -164,22 +215,23 @@ const LINE_VERT = /* glsl */ `
     gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0);
   }
 `
+
 const LINE_FRAG = /* glsl */ `
   precision highp float;
   uniform float uTime, uReveal;
   uniform vec3 uPrimary, uAccent;
   varying float vAlpha, vU, vPh;
   void main(){
-    float head = fract(uTime * 0.07 + vPh);
+    float head = fract(uTime * 0.08 + vPh);
     float pulse = exp(-abs(vU - head) * 9.0);
-    vec3 base = mix(vec3(1.0, 0.60, 0.70), mix(uPrimary, uAccent, vU), 0.35);
-    vec3 col = base * (0.5 + pulse * 1.6);
-    gl_FragColor = vec4(col, vAlpha * (0.5 + pulse * 0.6) * uReveal);
+    vec3 base = mix(vec3(0.85, 0.72, 1.0), mix(uPrimary, uAccent, vU), 0.45);
+    vec3 col = base * (0.55 + pulse * 1.7);
+    gl_FragColor = vec4(col, vAlpha * (0.55 + pulse * 0.65) * uReveal);
     #include <colorspace_fragment>
   }
 `
 
-// Out-of-focus lights far behind the stars: the quiet depth that makes the scene feel expensive.
+// Out-of-focus bokeh lights far behind the stars
 const BOKEH_VERT = /* glsl */ `
   attribute float aSize, aPhase, aDepth;
   uniform float uTime, uPixelRatio;
@@ -196,6 +248,7 @@ const BOKEH_VERT = /* glsl */ `
     gl_Position = projectionMatrix * mv;
   }
 `
+
 const BOKEH_FRAG = /* glsl */ `
   precision highp float;
   uniform float uTime, uReveal, uBreath;
@@ -205,27 +258,29 @@ const BOKEH_FRAG = /* glsl */ `
     float r = length(gl_PointCoord - 0.5);
     float disc = smoothstep(0.5, 0.44, r) * (0.45 + 0.55 * smoothstep(0.18, 0.47, r));
     float soft = 0.75 + 0.25 * sin(uTime * 0.18 + vPh * 6.2831);
-    vec3 col = mix(uPrimary, uAccent, vMix) * 0.9 + 0.1;
-    gl_FragColor = vec4(col, disc * 0.16 * soft * uBreath * uReveal);
+    vec3 col = mix(uPrimary, uAccent, vMix) * 0.9 + 0.12;
+    gl_FragColor = vec4(col, disc * 0.18 * soft * uBreath * uReveal);
     #include <colorspace_fragment>
   }
 `
 
-// Shooting star: a tapered streak, bright at the head.
+// Shooting star: a tapered streak, bright at the head
 const METEOR_VERT = /* glsl */ `
   varying vec2 vUv;
   void main(){ vUv = uv; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0); }
 `
+
 const METEOR_FRAG = /* glsl */ `
   precision highp float;
   uniform float uAlpha;
+  uniform vec3 uTint;
   varying vec2 vUv;
   void main(){
-    float along = pow(vUv.x, 2.6);
+    float along = pow(vUv.x, 2.4);
     float across = 1.0 - smoothstep(0.0, 1.0, abs(vUv.y * 2.0 - 1.0));
-    float head = smoothstep(0.93, 1.0, vUv.x) * 2.0;
-    vec3 col = mix(vec3(1.0, 0.72, 0.78), vec3(1.0, 0.96, 0.94), head);
-    gl_FragColor = vec4(col * (1.4 + head * 2.0), (along + head) * across * uAlpha);
+    float head = smoothstep(0.91, 1.0, vUv.x) * 2.2;
+    vec3 col = mix(uTint, vec3(1.0, 0.97, 0.96), head * 0.85);
+    gl_FragColor = vec4(col * (1.45 + head * 2.1), (along + head) * across * uAlpha);
     #include <colorspace_fragment>
   }
 `
@@ -246,9 +301,9 @@ function rng(seed: number) {
 interface StarSeed { bx: number; by: number; bz: number; vx: number; vy: number; phase: number; orbitR: number; orbitSpeed: number }
 interface Meteor { active: boolean; t: number; dur: number; x: number; y: number; dx: number; dy: number; len: number }
 
-const HALF_W = 6.5
-const HALF_H = 3.6
-const MAX_METEORS = 2
+const HALF_W = 6.8
+const HALF_H = 3.8
+const MAX_METEORS = 10
 const smooth = (e0: number, e1: number, x: number) => {
   const t = Math.min(1, Math.max(0, (x - e0) / (e1 - e0)))
   return t * t * (3 - 2 * t)
@@ -256,47 +311,95 @@ const smooth = (e0: number, e1: number, x: number) => {
 
 /* ───────────────────────── Scene ───────────────────────── */
 
-export default function StarScene({ palette, intensity, isPlaying, reducedMotion, lowPerformance }: SceneProps) {
+export default function StarScene({ palette, intensity, isPlaying, reducedMotion, lowPerformance, energy = 0.85, trackId }: SceneProps) {
   const { camera, size, viewport } = useThree()
+  const galaxyGroupRef = useRef<THREE.Group>(null)
+  const galaxyRef = useRef<THREE.Points>(null)
   const starGeom = useRef<THREE.BufferGeometry>(null)
   const lineGeom = useRef<THREE.BufferGeometry>(null)
   const meteorRefs = useRef<(THREE.Mesh | null)[]>([])
 
   const phaseRef = useRef(0)
   const motionRef = useRef(0.45)
-  const nextMeteor = useRef(9)
+  const nextMeteor = useRef(2.2)
+  const lastBeatRef = useRef(-1)
+  const beatSmoothRef = useRef(0)
   const revealRef = useRef(0.78)
   const meteors = useRef<Meteor[]>(Array.from({ length: MAX_METEORS }, () => ({ active: false, t: 0, dur: 1, x: 0, y: 0, dx: 1, dy: -0.4, len: 1.6 })))
 
-  const starCount = lowPerformance ? 75 : 130
-  const dustCount = lowPerformance ? 320 : 900
-  const nBokeh = lowPerformance ? 5 : 10
-  const maxSegs = lowPerformance ? 200 : 420
-  const connect = lowPerformance ? 1.8 : 2.0
+  const starEnv = useMemo(() => getStarEnvironment(trackId, energy), [trackId, energy])
+
+  const galaxyCount = lowPerformance ? 950 : 2400
+  const starCount = lowPerformance ? 90 : 165
+  const dustCount = lowPerformance ? 380 : 1050
+  const nBokeh = lowPerformance ? 6 : 14
+  const maxSegs = lowPerformance ? 220 : 480
+  const connect = lowPerformance ? 1.85 : 2.1
   const connectSq = connect * connect
   const octaves = lowPerformance ? 2 : 3
 
-  // Wine is the house colour; the track's artwork only nudges it (18%) so every song still feels like itself.
-  const primary = useMemo(() => new THREE.Color('#8a1538').lerp(new THREE.Color(palette.primary), 0.18), [palette.primary])
-  const accent = useMemo(() => new THREE.Color('#d6385f').lerp(new THREE.Color(palette.accent), 0.18), [palette.accent])
+  const primary = useMemo(() => new THREE.Color('#7c3aed').lerp(new THREE.Color(palette.primary), 0.85), [palette.primary])
+  const accent = useMemo(() => new THREE.Color('#38bdf8').lerp(new THREE.Color(palette.accent), 0.85), [palette.accent])
 
-  // Uniform objects are stable across renders; values are lerped toward the palette every frame.
   const U = useMemo(() => {
-    const reveal = { value: 0 }
+    const reveal = { value: 0.78 }
     const breath = { value: 1 }
-    const shared = { uReveal: reveal, uTime: { value: 0 }, uPrimary: { value: new THREE.Color('#8a1538') }, uAccent: { value: new THREE.Color('#d6385f') } }
+    const shared = { uReveal: reveal, uTime: { value: 0 }, uPrimary: { value: new THREE.Color('#7c3aed') }, uAccent: { value: new THREE.Color('#38bdf8') } }
     return {
       sky: { ...shared, uBreath: breath, uAspect: { value: 1 }, uIntensity: { value: 1 }, uCam: { value: new THREE.Vector2() } },
+      galaxy: { uTime: shared.uTime, uPixelRatio: { value: 1 }, uReveal: reveal, uIntensity: { value: 1 } },
       star: { ...shared, uPixelRatio: { value: 1 }, uBoost: { value: 1 } },
       bokeh: { uTime: shared.uTime, uReveal: reveal, uBreath: breath, uPixelRatio: { value: 1 }, uCam: { value: new THREE.Vector2() }, uPrimary: shared.uPrimary, uAccent: shared.uAccent },
-      dust: { uReveal: reveal, uTime: shared.uTime, uPixelRatio: { value: 1 }, uCam: { value: new THREE.Vector2() }, uTint: { value: new THREE.Color('#ffb0bd') } },
+      dust: { uReveal: reveal, uTime: shared.uTime, uPixelRatio: { value: 1 }, uCam: { value: new THREE.Vector2() }, uTint: { value: new THREE.Color('#d8b4fe') } },
       line: shared,
-      meteors: Array.from({ length: MAX_METEORS }, () => ({ uAlpha: { value: 0 } })),
+      meteors: Array.from({ length: MAX_METEORS }, () => ({ uAlpha: { value: 0 }, uTint: { value: new THREE.Color('#e0e7ff') } })),
     }
   }, [])
 
   const data = useMemo(() => {
     const r = rng(1337)
+
+    // Logarithmic spiral galaxy arms + luminous core
+    const gPos = new Float32Array(galaxyCount * 3)
+    const gCol = new Float32Array(galaxyCount * 3)
+    const gSize = new Float32Array(galaxyCount)
+    const gPhase = new Float32Array(galaxyCount)
+    const gTemp = new Float32Array(galaxyCount)
+
+    const arms = 4
+    const maxRadius = 8.4
+    const coreColor = new THREE.Color('#fff1d6')
+    const midColor = new THREE.Color('#f472b6').lerp(primary, 0.45)
+    const outerColor = new THREE.Color('#60a5fa').lerp(accent, 0.45)
+    const tmpCol = new THREE.Color()
+
+    for (let i = 0; i < galaxyCount; i++) {
+      const radialBias = Math.pow(r(), 1.45)
+      const radius = 0.12 + radialBias * maxRadius
+      const armAngle = ((i % arms) / arms) * Math.PI * 2
+      const spinAngle = radius * 0.72
+      const scatterScale = 0.22 + radialBias * 0.95
+      const sx = (r() - 0.5 + (r() - 0.5)) * scatterScale
+      const sy = (r() - 0.5) * (0.28 + (1 - radialBias) * 0.35)
+      const sz = (r() - 0.5 + (r() - 0.5)) * scatterScale
+
+      const x = Math.cos(armAngle + spinAngle) * radius + sx
+      const z = Math.sin(armAngle + spinAngle) * radius + sz
+      gPos.set([x, sy, z], i * 3)
+
+      const t = Math.min(1, radius / maxRadius)
+      if (t < 0.35) {
+        tmpCol.copy(coreColor).lerp(midColor, t / 0.35)
+      } else {
+        tmpCol.copy(midColor).lerp(outerColor, (t - 0.35) / 0.65)
+      }
+      gCol.set([tmpCol.r, tmpCol.g, tmpCol.b], i * 3)
+      gSize[i] = (0.45 + Math.pow(r(), 2.2) * 1.9) * (1.2 - 0.4 * t)
+      gPhase[i] = r()
+      gTemp[i] = r()
+    }
+
+    // Hero stars
     const seeds: StarSeed[] = []
     const pos = new Float32Array(starCount * 3)
     const sizes = new Float32Array(starCount)
@@ -304,13 +407,13 @@ export default function StarScene({ palette, intensity, isPlaying, reducedMotion
     const fades = new Float32Array(starCount).fill(1)
     const temps = new Float32Array(starCount)
     for (let i = 0; i < starCount; i++) {
-      const bx = (r() - 0.5) * 12.5
-      const by = (r() - 0.5) * 6.8
+      const bx = (r() - 0.5) * 13.0
+      const by = (r() - 0.5) * 7.2
       const bz = (r() - 0.5) * 4.5 - 1.0
       const phase = r()
-      seeds.push({ bx, by, bz, vx: (r() - 0.5) * 0.28, vy: (r() - 0.5) * 0.18, phase: phase * Math.PI * 2, orbitR: 0.25 + r() * 0.65, orbitSpeed: 0.2 + r() * 0.35 })
+      seeds.push({ bx, by, bz, vx: (r() - 0.5) * 0.24, vy: (r() - 0.5) * 0.16, phase: phase * Math.PI * 2, orbitR: 0.22 + r() * 0.6, orbitSpeed: 0.2 + r() * 0.32 })
       pos.set([bx, by, bz], i * 3)
-      sizes[i] = 0.9 + Math.pow(r(), 2.4) * 3.4 // few bright giants, many small stars
+      sizes[i] = 0.9 + Math.pow(r(), 2.3) * 3.6
       phases[i] = phase
       temps[i] = r()
     }
@@ -320,9 +423,9 @@ export default function StarScene({ palette, intensity, isPlaying, reducedMotion
     const dPhase = new Float32Array(dustCount)
     const dDepth = new Float32Array(dustCount)
     for (let i = 0; i < dustCount; i++) {
-      dPos.set([(r() - 0.5) * 18, (r() - 0.5) * 11, -2 - r() * 7], i * 3)
+      dPos.set([(r() - 0.5) * 20, (r() - 0.5) * 12, -2 - r() * 8], i * 3)
       dDepth[i] = r()
-      dSize[i] = 0.6 + r() * 1.3
+      dSize[i] = 0.6 + r() * 1.4
       dPhase[i] = r()
     }
 
@@ -332,55 +435,78 @@ export default function StarScene({ palette, intensity, isPlaying, reducedMotion
     const bDepth = new Float32Array(nBokeh)
     for (let i = 0; i < nBokeh; i++) {
       bPos.set([(r() - 0.5) * 16, (r() - 0.5) * 8.5, -3.5 - r() * 3.5], i * 3)
-      bSize[i] = 22 + r() * 34
+      bSize[i] = 24 + r() * 36
       bPhase[i] = r()
       bDepth[i] = r()
     }
+
     const lineU = new Float32Array(maxSegs * 2)
     for (let i = 0; i < maxSegs; i++) lineU[i * 2 + 1] = 1
     return {
+      gPos, gCol, gSize, gPhase, gTemp,
       seeds, bPos, bSize, bPhase, bDepth, pos, sizes, phases, fades, temps, dPos, dSize, dPhase, dDepth,
       linePos: new Float32Array(maxSegs * 6),
       lineAlpha: new Float32Array(maxSegs * 2),
       linePh: new Float32Array(maxSegs * 2),
       lineU,
     }
-  }, [starCount, dustCount, maxSegs, nBokeh])
+  }, [galaxyCount, starCount, dustCount, maxSegs, nBokeh, primary, accent])
 
-  const dustPink = useMemo(() => new THREE.Color('#ffc9d1'), [])
+  const dustTint = useMemo(() => new THREE.Color('#e0e7ff'), [])
 
   useEffect(() => {
-    // Hand the dust a tint that matches the artwork without re-creating the material.
-    U.dust.uTint.value.copy(primary).lerp(dustPink, 0.7)
-  }, [primary, U, dustPink])
+    U.dust.uTint.value.copy(primary).lerp(dustTint, 0.72)
+  }, [primary, U, dustTint])
+
+  useEffect(() => {
+    lastBeatRef.current = -1
+  }, [trackId])
 
   useFrame((state, delta) => {
     const dt = Math.min(delta, 0.05)
-    const targetMotion = reducedMotion ? 0.1 : (isPlaying ? 0.5 : 0.22) * intensity
+    const beat = getBeatState(getLiveProgressMs(), starEnv.bpm, isPlaying)
+    const targetBeat = reducedMotion ? 0 : beat.beatPulse
+    beatSmoothRef.current = THREE.MathUtils.lerp(beatSmoothRef.current, targetBeat, 1 - Math.exp(-14 * dt))
+    const bp = beatSmoothRef.current
+
+    const targetMotion = reducedMotion
+      ? 0.1
+      : (isPlaying ? 0.55 * starEnv.spinMultiplier : 0.24) * intensity * (1 + bp * 0.45)
     const damp = 1 - Math.exp(-1.6 * dt)
     motionRef.current = THREE.MathUtils.lerp(motionRef.current, targetMotion, damp)
     phaseRef.current += dt * motionRef.current
     const p = phaseRef.current
 
-    // Quick soft fade-in without dark screen flash
     revealRef.current = Math.min(1, revealRef.current + dt / 0.45)
     const rv = revealRef.current
     U.sky.uReveal.value = 1 - Math.pow(1 - rv, 3)
-    U.sky.uBreath.value = reducedMotion ? 1 : 0.92 + 0.08 * Math.sin(state.clock.elapsedTime * 0.7)
+    U.sky.uBreath.value = reducedMotion ? 1 : 0.9 + 0.08 * Math.sin(state.clock.elapsedTime * 0.7) + bp * 0.14
 
-    // Uniforms
     const pr = Math.min(state.gl.getPixelRatio(), 2)
     U.sky.uTime.value = p
     U.sky.uAspect.value = size.width / size.height
-    U.sky.uIntensity.value = 0.95 + 0.4 * intensity
-    U.sky.uPrimary.value.lerp(primary, damp * 0.35)
-    U.sky.uAccent.value.lerp(accent, damp * 0.35)
+    U.sky.uIntensity.value = 0.92 + 0.36 * intensity + bp * 0.24
+    U.sky.uPrimary.value.lerp(primary, damp * 0.45)
+    U.sky.uAccent.value.lerp(accent, damp * 0.45)
+    U.galaxy.uPixelRatio.value = pr
+    U.galaxy.uIntensity.value = intensity * (0.95 + bp * 0.35)
     U.star.uPixelRatio.value = pr
     U.dust.uPixelRatio.value = pr
-    U.star.uBoost.value = 0.9 + 0.2 * intensity + (reducedMotion ? 0 : Math.sin(state.clock.elapsedTime * 0.7) * 0.04)
+    U.star.uBoost.value = 0.92 + 0.2 * intensity + bp * 0.3 + (reducedMotion ? 0 : Math.sin(state.clock.elapsedTime * 0.7) * 0.04)
     U.bokeh.uPixelRatio.value = pr
 
-    // Stars: drift, soft wrap with edge fade (no popping when a star re-enters)
+    if (galaxyGroupRef.current) {
+      const [tx, ty, tz] = starEnv.galaxyTilt
+      const gDamp = 1 - Math.exp(-1.4 * dt)
+      galaxyGroupRef.current.rotation.x = THREE.MathUtils.lerp(galaxyGroupRef.current.rotation.x, tx + bp * 0.03, gDamp)
+      galaxyGroupRef.current.rotation.y = THREE.MathUtils.lerp(galaxyGroupRef.current.rotation.y, ty, gDamp)
+      galaxyGroupRef.current.rotation.z = THREE.MathUtils.lerp(galaxyGroupRef.current.rotation.z, tz, gDamp)
+    }
+
+    if (galaxyRef.current) {
+      galaxyRef.current.rotation.y = p * 0.04 * starEnv.spinMultiplier
+    }
+
     const { seeds, pos, fades } = data
     for (let i = 0; i < starCount; i++) {
       const s = seeds[i]
@@ -395,11 +521,10 @@ export default function StarScene({ palette, intensity, isPlaying, reducedMotion
       fades[i] = smooth(0, 1.1, HALF_W - Math.abs(x)) * smooth(0, 0.8, HALF_H - Math.abs(y))
     }
     if (starGeom.current) {
-      ; (starGeom.current.getAttribute('position') as THREE.BufferAttribute).needsUpdate = true
-        ; (starGeom.current.getAttribute('aFade') as THREE.BufferAttribute).needsUpdate = true
+      ;(starGeom.current.getAttribute('position') as THREE.BufferAttribute).needsUpdate = true
+      ;(starGeom.current.getAttribute('aFade') as THREE.BufferAttribute).needsUpdate = true
     }
 
-    // Constellation threads (with fast axis-aligned rejection before squared distance)
     const { linePos, lineAlpha, linePh } = data
     let seg = 0
     for (let i = 0; i < starCount && seg < maxSegs; i++) {
@@ -415,7 +540,7 @@ export default function StarScene({ palette, intensity, isPlaying, reducedMotion
         const dSq = dx * dx + dy * dy + dz * dz
         if (dSq >= connectSq) continue
         const fade = 1 - Math.sqrt(dSq) / connect
-        const alpha = fade * fade * 0.42 * (fi < fades[j] ? fi : fades[j])
+        const alpha = fade * fade * 0.44 * (fi < fades[j] ? fi : fades[j])
         if (alpha < 0.01) continue
         const b = seg * 6
         linePos[b] = ax; linePos[b + 1] = ay; linePos[b + 2] = az
@@ -427,22 +552,47 @@ export default function StarScene({ palette, intensity, isPlaying, reducedMotion
     }
     if (lineGeom.current) {
       const g = lineGeom.current
-        ; (g.getAttribute('position') as THREE.BufferAttribute).needsUpdate = true
-        ; (g.getAttribute('aAlpha') as THREE.BufferAttribute).needsUpdate = true
-        ; (g.getAttribute('aPh') as THREE.BufferAttribute).needsUpdate = true
+      ;(g.getAttribute('position') as THREE.BufferAttribute).needsUpdate = true
+      ;(g.getAttribute('aAlpha') as THREE.BufferAttribute).needsUpdate = true
+      ;(g.getAttribute('aPh') as THREE.BufferAttribute).needsUpdate = true
       g.setDrawRange(0, seg * 2)
     }
 
-    // Shooting stars (only while music is playing)
-    if (!reducedMotion && !lowPerformance) {
-      nextMeteor.current -= dt * (isPlaying ? 1 : 0)
-      if (nextMeteor.current <= 0) {
-        const m = meteors.current.find((x) => !x.active)
-        if (m) {
-          const ang = (-0.25 - Math.random() * 0.35) * Math.PI
-          Object.assign(m, { active: true, t: 0, dur: 2.4 + Math.random() * 1.2, x: -3 + Math.random() * 7, y: 1.2 + Math.random() * 2.2, dx: Math.cos(ang), dy: Math.sin(ang), len: 1.2 + Math.random() * 1.2 })
+    const spawnMeteor = (isBurst: boolean) => {
+      const idx = meteors.current.findIndex((x) => !x.active)
+      if (idx === -1) return
+      const m = meteors.current[idx]
+      const ang = (-0.22 - Math.random() * 0.36) * Math.PI
+      const speedDur = (isBurst ? 1.15 : 1.5) + Math.random() * 0.75
+      Object.assign(m, {
+        active: true,
+        t: 0,
+        dur: speedDur / Math.max(0.75, energy),
+        x: -4.2 + Math.random() * 8.4,
+        y: 1.1 + Math.random() * 2.5,
+        dx: Math.cos(ang),
+        dy: Math.sin(ang),
+        len: (isBurst ? 1.65 : 1.25) + Math.random() * 1.35,
+      })
+      const tint = U.meteors[idx].uTint.value
+      tint.copy(Math.random() > 0.45 ? accent : primary).lerp(new THREE.Color('#f8fafc'), 0.45)
+    }
+
+    if (!reducedMotion) {
+      const cap = lowPerformance ? 4 : MAX_METEORS
+      const activeCount = meteors.current.reduce((acc, m) => acc + (m.active ? 1 : 0), 0)
+      if (isPlaying && beat.beatIndex !== lastBeatRef.current) {
+        lastBeatRef.current = beat.beatIndex
+        if (activeCount < cap && beat.beatIndex % starEnv.meteorEveryBeats === 0) {
+          const count = beat.isBarDownbeat ? Math.min(starEnv.barBurstCount, cap - activeCount) : 1
+          for (let b = 0; b < count; b++) spawnMeteor(beat.isBarDownbeat)
         }
-        nextMeteor.current = (16 + Math.random() * 16) / Math.max(0.5, intensity)
+      } else if (!isPlaying) {
+        nextMeteor.current -= dt * 0.35
+        if (nextMeteor.current <= 0 && activeCount < cap) {
+          spawnMeteor(false)
+          nextMeteor.current = 7 + Math.random() * 6
+        }
       }
     }
     meteors.current.forEach((m, i) => {
@@ -451,20 +601,19 @@ export default function StarScene({ palette, intensity, isPlaying, reducedMotion
       if (!m.active) { mesh.visible = false; return }
       m.t += dt / m.dur
       if (m.t >= 1) { m.active = false; mesh.visible = false; return }
-      const travel = m.t * 4.2
+      const travel = m.t * (4.8 + energy * 1.4)
       mesh.visible = true
       mesh.position.set(m.x + m.dx * travel, m.y + m.dy * travel, -1.5)
       mesh.rotation.z = Math.atan2(m.dy, m.dx)
-      mesh.scale.set(m.len, 0.045, 1)
-        ; (mesh.material as THREE.ShaderMaterial).uniforms.uAlpha.value = Math.pow(Math.sin(m.t * Math.PI), 1.5) * 0.6
+      mesh.scale.set(m.len, 0.052, 1)
+      ;(mesh.material as THREE.ShaderMaterial).uniforms.uAlpha.value = Math.pow(Math.sin(m.t * Math.PI), 1.3) * 0.85
     })
 
-    // Camera: pointer parallax + slow breathing sway
     const camDamp = 1 - Math.exp(-1.2 * dt)
     const px = reducedMotion ? 0 : state.pointer.x * 0.28 * intensity
     const py = reducedMotion ? 0 : state.pointer.y * 0.18 * intensity
-    camera.position.x = THREE.MathUtils.lerp(camera.position.x, px + (reducedMotion ? 0 : Math.sin(p * 0.08) * 0.12), camDamp)
-    camera.position.y = THREE.MathUtils.lerp(camera.position.y, py + (reducedMotion ? 0 : Math.cos(p * 0.06) * 0.07), camDamp)
+    camera.position.x = THREE.MathUtils.lerp(camera.position.x, px + (reducedMotion ? 0 : Math.sin(p * 0.08) * 0.14), camDamp)
+    camera.position.y = THREE.MathUtils.lerp(camera.position.y, py + (reducedMotion ? 0 : Math.cos(p * 0.06) * 0.08), camDamp)
     camera.lookAt(0, 0, 0)
     U.sky.uCam.value.set(camera.position.x, camera.position.y)
     U.dust.uCam.value.set(-camera.position.x * 0.5, -camera.position.y * 0.5)
@@ -480,6 +629,20 @@ export default function StarScene({ palette, intensity, isPlaying, reducedMotion
         <planeGeometry args={[2, 2]} />
         <shaderMaterial key={`sky${octaves}`} vertexShader={SKY_VERT} fragmentShader={SKY_FRAG} uniforms={U.sky} defines={{ OCTAVES: octaves }} depthTest={false} depthWrite={false} />
       </mesh>
+
+      {/* Tilted 3D Spiral Galaxy Disk */}
+      <group ref={galaxyGroupRef} position={[0.25, -0.14, -3.4]} rotation={[0.48, 0.12, -0.34]}>
+        <points ref={galaxyRef} frustumCulled={false}>
+          <bufferGeometry>
+            <bufferAttribute attach="attributes-position" args={[data.gPos, 3]} />
+            <bufferAttribute attach="attributes-aColor" args={[data.gCol, 3]} />
+            <bufferAttribute attach="attributes-aSize" args={[data.gSize, 1]} />
+            <bufferAttribute attach="attributes-aPhase" args={[data.gPhase, 1]} />
+            <bufferAttribute attach="attributes-aTemp" args={[data.gTemp, 1]} />
+          </bufferGeometry>
+          <shaderMaterial vertexShader={GALAXY_VERT} fragmentShader={GALAXY_FRAG} uniforms={U.galaxy} transparent depthWrite={false} blending={THREE.AdditiveBlending} />
+        </points>
+      </group>
 
       <points frustumCulled={false} renderOrder={-900}>
         <bufferGeometry>

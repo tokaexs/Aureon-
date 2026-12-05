@@ -57,6 +57,7 @@ function SonoraShell() {
   const setRoute = useSonoraStore((s) => s.setRoute);
   const visualizer = useSonoraStore((s) => s.visualizer);
   const isDemoMode = useSonoraStore((s) => s.isDemoMode);
+  const activeProvider = useSonoraStore((s) => s.activeProvider);
   const demoControl = useSonoraStore((s) => s.demoControl);
   const playDemoTrackById = useSonoraStore((s) => s.playDemoTrackById);
   const setShuffleOn = useSonoraStore((s) => s.setShuffleOn);
@@ -101,7 +102,8 @@ function SonoraShell() {
         const nextShuffle = typeof value === 'number' ? value > 0 : !useSonoraStore.getState().shuffleOn;
         setShuffleOn(nextShuffle);
         if (isDemoMode || !api) return;
-        const res = await api.spotify.controlPlayback('shuffle', nextShuffle ? 1 : 0);
+        const providerApi = activeProvider === 'ytmusic' ? api.ytmusic : api.spotify;
+        const res = await providerApi.controlPlayback('shuffle', nextShuffle ? 1 : 0);
         if (!res.ok && res.error) {
           toast.error('Shuffle error', { description: res.error });
           scheduleRefresh(150);
@@ -128,7 +130,8 @@ function SonoraShell() {
         setRepeatState(nextMode);
         if (isDemoMode || !api) return;
         const enumVal = nextMode === 'track' ? 2 : nextMode === 'context' ? 1 : 0;
-        const res = await api.spotify.controlPlayback('repeat', enumVal);
+        const providerApi = activeProvider === 'ytmusic' ? api.ytmusic : api.spotify;
+        const res = await providerApi.controlPlayback('repeat', enumVal);
         if (!res.ok && res.error) {
           toast.error('Repeat error', { description: res.error });
           scheduleRefresh(150);
@@ -149,7 +152,8 @@ function SonoraShell() {
         if (volumeTimerRef.current) window.clearTimeout(volumeTimerRef.current);
         volumeTimerRef.current = window.setTimeout(async () => {
           volumeTimerRef.current = null;
-          const res = await api.spotify.controlPlayback('volume', clamped);
+          const providerApi = activeProvider === 'ytmusic' ? api.ytmusic : api.spotify;
+          const res = await providerApi.controlPlayback('volume', clamped);
           if (!res.ok && res.error) {
             toast.error('Volume error', { description: res.error });
           }
@@ -182,7 +186,8 @@ function SonoraShell() {
         });
       }
 
-      const res = await api.spotify.controlPlayback(action, value);
+      const providerApi = activeProvider === 'ytmusic' ? api.ytmusic : api.spotify;
+      const res = await providerApi.controlPlayback(action, value);
       if (!res.ok && res.error) {
         toast.error('Playback error', { description: res.error });
         scheduleRefresh(100);
@@ -190,7 +195,7 @@ function SonoraShell() {
         scheduleRefresh(action === 'next' || action === 'previous' ? 450 : 600);
       }
     },
-    [api, demoControl, isDemoMode, scheduleRefresh, setRepeatState, setShuffleOn]
+    [activeProvider, api, demoControl, isDemoMode, scheduleRefresh, setRepeatState, setShuffleOn]
   );
 
   useKeyboardShortcuts(handlePlaybackControl);
@@ -226,7 +231,8 @@ function SonoraShell() {
         toast.info(item.track.title, { description: item.track.artist });
         return;
       }
-      const res = await api.spotify.controlPlayback('play', undefined, item.track.uri);
+      const providerApi = activeProvider === 'ytmusic' ? api.ytmusic : api.spotify;
+      const res = await providerApi.controlPlayback('play', undefined, item.track.uri);
       if (!res.ok && res.error) {
         toast.error('Playback error', { description: res.error });
       } else {
@@ -234,7 +240,7 @@ function SonoraShell() {
         scheduleRefresh(400);
       }
     },
-    [api, isDemoMode, playDemoTrackById, scheduleRefresh, setRoute]
+    [activeProvider, api, isDemoMode, playDemoTrackById, scheduleRefresh, setRoute]
   );
 
   const showDock =

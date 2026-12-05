@@ -27,6 +27,16 @@ const api = {
         getRecentlyPlayed: (limit = 20) => electron_1.ipcRenderer.invoke('spotify:get-recently-played', limit),
         controlPlayback: (action, value, uri) => electron_1.ipcRenderer.invoke('spotify:control-playback', action, value, uri),
     },
+    ytmusic: {
+        getStatus: () => electron_1.ipcRenderer.invoke('ytmusic:get-status'),
+        connect: () => electron_1.ipcRenderer.invoke('ytmusic:connect'),
+        openPlayer: () => electron_1.ipcRenderer.invoke('ytmusic:open-player'),
+        hidePlayer: () => electron_1.ipcRenderer.invoke('ytmusic:hide-player'),
+        disconnect: () => electron_1.ipcRenderer.invoke('ytmusic:disconnect'),
+        getCurrentPlayback: () => electron_1.ipcRenderer.invoke('ytmusic:get-current-playback'),
+        getRecentlyPlayed: (limit = 20) => electron_1.ipcRenderer.invoke('ytmusic:get-recently-played', limit),
+        controlPlayback: (action, value, uri) => electron_1.ipcRenderer.invoke('ytmusic:control-playback', action, value, uri),
+    },
     lyrics: {
         fetchForTrack: (params) => electron_1.ipcRenderer.invoke('lyrics:fetch', params),
     },

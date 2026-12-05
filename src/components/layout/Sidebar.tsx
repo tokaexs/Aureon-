@@ -2,6 +2,7 @@ import { AnimatePresence, motion } from 'framer-motion';
 import {
   Clock,
   Disc3,
+  ExternalLink,
   Home,
   Layers,
   ListMusic,
@@ -9,6 +10,7 @@ import {
   Settings,
 } from 'lucide-react';
 import { GlassButton } from '@/components/liquid-glass/glass-button';
+import { getElectronAPI } from '@/services/electronBridge';
 import { DEMO_TRACKS } from '@/services/mockSpotify';
 import { useSonoraStore } from '@/store/useSonoraStore';
 import { ScreenRoute } from '@/types/sonora';
@@ -32,7 +34,9 @@ export function Sidebar() {
   const selectedPlaylistId = useSonoraStore((s) => s.selectedPlaylistId);
   const setSelectedPlaylistId = useSonoraStore((s) => s.setSelectedPlaylistId);
   const setOpenCreatePlaylist = useSonoraStore((s) => s.setOpenCreatePlaylist);
+  const activeProvider = useSonoraStore((s) => s.activeProvider);
   const connectionStatus = useSonoraStore((s) => s.connectionStatus);
+  const ytMusicStatus = useSonoraStore((s) => s.ytMusicStatus);
   const isDemoMode = useSonoraStore((s) => s.isDemoMode);
   const windowState = useSonoraStore((s) => s.windowState);
   const hudVisible = useSonoraStore((s) => s.hudVisible);
@@ -187,7 +191,7 @@ export function Sidebar() {
             </div>
           </div>
 
-          {/* Bottom Spotify Status + Settings Button */}
+          {/* Bottom Provider Status + Settings Button */}
           <div className="relative z-10 flex items-center gap-2 pt-3 border-t border-white/[0.06]">
             <button
               type="button"
@@ -200,31 +204,53 @@ export function Sidebar() {
             >
               <span
                 className={`flex h-5 w-5 items-center justify-center rounded-full shrink-0 ${
-                  connectionStatus.connected
-                    ? 'bg-[#1DB954]/20 text-[#1DB954]'
-                    : isDemoMode
-                      ? 'bg-violet-500/25 text-violet-300'
-                      : 'bg-white/10 text-white/50'
+                  activeProvider === 'ytmusic' && ytMusicStatus.connected
+                    ? 'bg-[#FF0033]/20 text-[#FF0033]'
+                    : connectionStatus.connected
+                      ? 'bg-[#1DB954]/20 text-[#1DB954]'
+                      : isDemoMode
+                        ? 'bg-violet-500/25 text-violet-300'
+                        : 'bg-white/10 text-white/50'
                 }`}
               >
                 <span
                   className={`h-2 w-2 rounded-full ${
-                    connectionStatus.connected
-                      ? 'bg-[#1DB954]'
-                      : isDemoMode
-                        ? 'bg-violet-400'
-                        : 'bg-white/45'
+                    activeProvider === 'ytmusic' && ytMusicStatus.connected
+                      ? 'bg-[#FF0033]'
+                      : connectionStatus.connected
+                        ? 'bg-[#1DB954]'
+                        : isDemoMode
+                          ? 'bg-violet-400'
+                          : 'bg-white/45'
                   }`}
                 />
               </span>
               <span className="truncate text-[11px] font-medium text-white/90">
-                {connectionStatus.connected
-                  ? 'Spotify Live'
-                  : isDemoMode
-                    ? 'Demo Mode'
-                    : 'Connect'}
+                {activeProvider === 'ytmusic' && ytMusicStatus.connected
+                  ? 'YT Music'
+                  : connectionStatus.connected
+                    ? 'Spotify Live'
+                    : isDemoMode
+                      ? 'Demo Mode'
+                      : 'Connect'}
               </span>
             </button>
+
+            {activeProvider === 'ytmusic' && ytMusicStatus.connected && (
+              <GlassButton
+                size="md"
+                material="tinted"
+                aria-label="Open YouTube Music Window"
+                title="Open YouTube Music Window"
+                onClick={() => {
+                  const api = getElectronAPI();
+                  if (api) void api.ytmusic.openPlayer();
+                }}
+                className="w-10 !px-0 bg-rose-500/15 border-rose-400/30 text-rose-300 hover:text-white"
+              >
+                <ExternalLink className="h-4 w-4" />
+              </GlassButton>
+            )}
 
             <GlassButton
               size="md"

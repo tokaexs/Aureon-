@@ -7,6 +7,7 @@ const electron_1 = require("electron");
 const node_fs_1 = __importDefault(require("node:fs"));
 const node_path_1 = __importDefault(require("node:path"));
 const handlers_1 = require("./ipc/handlers");
+const ytmusic_1 = require("./services/ytmusic");
 function loadEnvFile() {
     const candidates = [
         node_path_1.default.join(process.cwd(), '.env'),
@@ -331,6 +332,7 @@ else {
     });
     electron_1.app.on('before-quit', () => {
         isQuitting = true;
+        (0, ytmusic_1.setYtMusicAppQuitting)(true);
     });
     electron_1.app.on('window-all-closed', () => {
         if (process.platform !== 'darwin') {

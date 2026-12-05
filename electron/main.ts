@@ -10,6 +10,7 @@ import {
 import fs from 'node:fs';
 import path from 'node:path';
 import { getWindowStatePayload, registerIpcHandlers } from './ipc/handlers';
+import { setYtMusicAppQuitting } from './services/ytmusic';
 
 function loadEnvFile(): void {
   const candidates = [
@@ -353,6 +354,7 @@ if (!gotLock) {
 
   app.on('before-quit', () => {
     isQuitting = true;
+    setYtMusicAppQuitting(true);
   });
 
   app.on('window-all-closed', () => {

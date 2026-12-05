@@ -1,5 +1,7 @@
 export type VisualizerMode = 'ambient' | 'party' | 'lyrics' | 'universe' | 'star';
 
+export type MusicProvider = 'spotify' | 'ytmusic';
+
 export type ScreenRoute =
   | 'welcome'
   | 'connect'
@@ -91,6 +93,15 @@ export interface SpotifyConnectionStatus {
   error: string | null;
 }
 
+export interface YtMusicConnectionStatus {
+  connected: boolean;
+  isOpen: boolean;
+  signedIn: boolean;
+  accountName: string | null;
+  avatarUrl: string | null;
+  error: string | null;
+}
+
 export interface LyricLine {
   timeMs: number | null;
   text: string;
@@ -142,6 +153,20 @@ export interface SonoraElectronAPI {
     getStatus: () => Promise<SpotifyConnectionStatus>;
     connect: (customClientId?: string) => Promise<SpotifyConnectionStatus>;
     disconnect: () => Promise<SpotifyConnectionStatus>;
+    getCurrentPlayback: () => Promise<PlaybackState>;
+    getRecentlyPlayed: (limit?: number) => Promise<RecentlyPlayedItem[]>;
+    controlPlayback: (
+      action: 'play' | 'pause' | 'next' | 'previous' | 'seek' | 'volume' | 'shuffle' | 'repeat',
+      value?: number,
+      uri?: string
+    ) => Promise<{ ok: boolean; error?: string }>;
+  };
+  ytmusic: {
+    getStatus: () => Promise<YtMusicConnectionStatus>;
+    connect: () => Promise<YtMusicConnectionStatus>;
+    openPlayer: () => Promise<YtMusicConnectionStatus>;
+    hidePlayer: () => Promise<YtMusicConnectionStatus>;
+    disconnect: () => Promise<YtMusicConnectionStatus>;
     getCurrentPlayback: () => Promise<PlaybackState>;
     getRecentlyPlayed: (limit?: number) => Promise<RecentlyPlayedItem[]>;
     controlPlayback: (

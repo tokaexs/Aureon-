@@ -5,6 +5,7 @@ exports.registerIpcHandlers = registerIpcHandlers;
 const electron_1 = require("electron");
 const lyrics_1 = require("../services/lyrics");
 const spotify_1 = require("../services/spotify");
+const ytmusic_1 = require("../services/ytmusic");
 const store_1 = require("../services/store");
 function assertTrustedSender(event) {
     const url = event.senderFrame?.url || '';
@@ -91,6 +92,46 @@ function registerIpcHandlers(getMainWindow) {
         const numVal = typeof value === 'number' ? value : undefined;
         const strUri = typeof uri === 'string' ? uri : undefined;
         return (0, spotify_1.controlPlayback)(action, numVal, strUri);
+    });
+    // YouTube Music Embedded Player
+    electron_1.ipcMain.handle('ytmusic:get-status', async (event) => {
+        assertTrustedSender(event);
+        return (0, ytmusic_1.getYtMusicStatus)();
+    });
+    electron_1.ipcMain.handle('ytmusic:connect', async (event) => {
+        assertTrustedSender(event);
+        return (0, ytmusic_1.connectYtMusic)();
+    });
+    electron_1.ipcMain.handle('ytmusic:open-player', async (event) => {
+        assertTrustedSender(event);
+        return (0, ytmusic_1.openYtMusicPlayer)();
+    });
+    electron_1.ipcMain.handle('ytmusic:hide-player', async (event) => {
+        assertTrustedSender(event);
+        return (0, ytmusic_1.hideYtMusicPlayer)();
+    });
+    electron_1.ipcMain.handle('ytmusic:disconnect', async (event) => {
+        assertTrustedSender(event);
+        return (0, ytmusic_1.disconnectYtMusic)();
+    });
+    electron_1.ipcMain.handle('ytmusic:get-current-playback', async (event) => {
+        assertTrustedSender(event);
+        return (0, ytmusic_1.getYtMusicPlayback)();
+    });
+    electron_1.ipcMain.handle('ytmusic:get-recently-played', async (event, limit) => {
+        assertTrustedSender(event);
+        const safeLimit = typeof limit === 'number' ? limit : 20;
+        return (0, ytmusic_1.getYtMusicRecentlyPlayed)(safeLimit);
+    });
+    electron_1.ipcMain.handle('ytmusic:control-playback', async (event, action, value, uri) => {
+        assertTrustedSender(event);
+        const validActions = ['play', 'pause', 'next', 'previous', 'seek', 'volume', 'shuffle', 'repeat'];
+        if (typeof action !== 'string' || !validActions.includes(action)) {
+            return { ok: false, error: 'Invalid playback action.' };
+        }
+        const numVal = typeof value === 'number' ? value : undefined;
+        const strUri = typeof uri === 'string' ? uri : undefined;
+        return (0, ytmusic_1.controlYtMusicPlayback)(action, numVal, strUri);
     });
     // Lyrics
     electron_1.ipcMain.handle('lyrics:fetch', async (event, params) => {

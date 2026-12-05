@@ -1,0 +1,444 @@
+"use strict";
+Object.defineProperty(exports, "__esModule", { value: true });
+exports.setYtMusicAppQuitting = setYtMusicAppQuitting;
+exports.getYtMusicStatus = getYtMusicStatus;
+exports.connectYtMusic = connectYtMusic;
+exports.openYtMusicPlayer = openYtMusicPlayer;
+exports.hideYtMusicPlayer = hideYtMusicPlayer;
+exports.disconnectYtMusic = disconnectYtMusic;
+exports.getYtMusicPlayback = getYtMusicPlayback;
+exports.getYtMusicRecentlyPlayed = getYtMusicRecentlyPlayed;
+exports.controlYtMusicPlayback = controlYtMusicPlayback;
+const node_child_process_1 = require("node:child_process");
+const electron_1 = require("electron");
+const YT_MUSIC_URL = 'https://music.youtube.com';
+let isConnected = false;
+let lastError = null;
+let recentTracks = [];
+let lastRecordedTrackId = null;
+let lastSourceApp = null;
+let psProcess = null;
+let psStdoutBuffer = '';
+let pendingQueue = [];
+const SMTC_WORKER_SCRIPT = `
+$ProgressPreference = 'SilentlyContinue'
+Add-Type -AssemblyName System.Runtime.WindowsRuntime
+$asTaskGeneric = ([System.WindowsRuntimeSystemExtensions].GetMethods() | Where-Object { $_.Name -eq 'AsTask' -and $_.GetParameters().Count -eq 1 -and $_.GetParameters()[0].ParameterType.Name -eq 'IAsyncOperation\`1' })[0]
+Function Await($WinRtTask, $ResultType) {
+  $asTask = $asTaskGeneric.MakeGenericMethod($ResultType)
+  $netTask = $asTask.Invoke($null, @($WinRtTask))
+  $netTask.Wait(-1) | Out-Null
+  $netTask.Result
+}
+$asTaskNoResult = ([System.WindowsRuntimeSystemExtensions].GetMethods() | Where-Object { $_.Name -eq 'AsTask' -and $_.GetParameters().Count -eq 1 -and $_.GetParameters()[0].ParameterType.Name -eq 'IAsyncAction' })[0]
+[Windows.Media.Control.GlobalSystemMediaTransportControlsSessionManager,Windows.Media.Control,ContentType=WindowsRuntime] | Out-Null
+$mgr = Await ([Windows.Media.Control.GlobalSystemMediaTransportControlsSessionManager]::RequestAsync()) ([Windows.Media.Control.GlobalSystemMediaTransportControlsSessionManager])
+
+$lastThumbKey = ''
+$lastThumbDataUrl = ''
+
+function Pick-Session {
+  $sessions = $mgr.GetSessions()
+  if (-not $sessions -or $sessions.Count -eq 0) { return $null }
+
+  $preferred = $null
+  foreach ($s in $sessions) {
+    $id = ($s.SourceAppUserModelId + '').ToLowerInvariant()
+    $isBrowserOrYt = $id -match 'chrome|msedge|brave|firefox|opera|vivaldi|arc|youtube|music\.youtube'
+    $isSpotify = $id -match 'spotify'
+    $info = $s.GetPlaybackInfo()
+    $playing = ($info -and $info.PlaybackStatus.ToString() -eq 'Playing')
+    if ($isBrowserOrYt -and $playing) { return $s }
+    if ($isBrowserOrYt -and -not $preferred) { $preferred = $s }
+    elseif (-not $isSpotify -and $playing -and -not $preferred) { $preferred = $s }
+  }
+  if ($preferred) { return $preferred }
+  return $mgr.GetCurrentSession()
+}
+
+function Read-ThumbDataUrl($thumbRef) {
+  if (-not $thumbRef) { return '' }
+  try {
+    $stream = Await ($thumbRef.OpenReadAsync()) ([Windows.Storage.Streams.IRandomAccessStreamWithContentType])
+    $size = [uint32]$stream.Size
+    if ($size -le 0 -or $size -gt 4194304) { return '' }
+    $reader = New-Object Windows.Storage.Streams.DataReader($stream)
+    $loaded = Await ($reader.LoadAsync($size)) ([uint32])
+    $bytes = New-Object byte[] $loaded
+    $reader.ReadBytes($bytes)
+    $ct = $stream.ContentType
+    if (-not $ct) { $ct = 'image/jpeg' }
+    $reader.Dispose()
+    $stream.Dispose()
+    return ('data:' + $ct + ';base64,' + [Convert]::ToBase64String($bytes))
+  } catch {
+    return ''
+  }
+}
+
+while ($true) {
+  $line = [Console]::In.ReadLine()
+  if ($null -eq $line -or $line -eq 'EXIT') { break }
+  $trimmed = $line.Trim()
+  if (-not $trimmed) { continue }
+
+  try {
+    $session = Pick-Session
+    if ($trimmed -eq 'POLL') {
+      if (-not $session) {
+        [Console]::Out.WriteLine('{"hasSession":false}')
+        [Console]::Out.Flush()
+        continue
+      }
+      $props = Await ($session.TryGetMediaPropertiesAsync()) ([Windows.Media.Control.GlobalSystemMediaTransportControlsSessionMediaProperties])
+      $info = $session.GetPlaybackInfo()
+      $tl = $session.GetTimelineProperties()
+      $title = if ($props.Title) { $props.Title } else { '' }
+      $artist = if ($props.Artist) { $props.Artist } else { '' }
+      $album = if ($props.AlbumTitle) { $props.AlbumTitle } else { '' }
+      $status = if ($info) { $info.PlaybackStatus.ToString() } else { 'Closed' }
+      $isPlaying = ($status -eq 'Playing')
+      $endMs = if ($tl) { [math]::Max(0, [math]::Round($tl.EndTime.TotalMilliseconds)) } else { 0 }
+      $posMs = if ($tl) { [math]::Max(0, [math]::Round($tl.Position.TotalMilliseconds)) } else { 0 }
+      if ($isPlaying -and $tl -and $tl.LastUpdatedTime.Year -gt 2000) {
+        $elapsed = ([DateTimeOffset]::UtcNow - $tl.LastUpdatedTime).TotalMilliseconds
+        if ($elapsed -gt 0 -and $elapsed -lt 3600000) {
+          $posMs = [math]::Round($posMs + $elapsed)
+        }
+      }
+      if ($endMs -gt 0 -and $posMs -gt $endMs) { $posMs = $endMs }
+
+      $thumbKey = $title + '|' + $artist
+      if ($title -and $thumbKey -ne $lastThumbKey) {
+        $lastThumbKey = $thumbKey
+        $lastThumbDataUrl = Read-ThumbDataUrl $props.Thumbnail
+      } elseif (-not $title) {
+        $lastThumbKey = ''
+        $lastThumbDataUrl = ''
+      }
+
+      $shuffle = $false
+      if ($info -and $null -ne $info.IsShuffleActive) { $shuffle = [bool]$info.IsShuffleActive }
+      $repeat = 'off'
+      if ($info -and $null -ne $info.AutoRepeatMode) {
+        $rm = $info.AutoRepeatMode.ToString()
+        if ($rm -eq 'Track') { $repeat = 'track' }
+        elseif ($rm -eq 'List') { $repeat = 'context' }
+      }
+
+      $payload = @{
+        hasSession = $true
+        app = $session.SourceAppUserModelId
+        title = $title
+        artist = $artist
+        album = $album
+        art = $lastThumbDataUrl
+        isPlaying = $isPlaying
+        posMs = $posMs
+        endMs = $endMs
+        shuffle = $shuffle
+        repeat = $repeat
+      } | ConvertTo-Json -Compress
+      [Console]::Out.WriteLine($payload)
+      [Console]::Out.Flush()
+      continue
+    }
+
+    if ($trimmed.StartsWith('CMD:')) {
+      if (-not $session) {
+        [Console]::Out.WriteLine('{"ok":false,"error":"No active browser media session found. Play a track in YouTube Music first."}')
+        [Console]::Out.Flush()
+        continue
+      }
+      $parts = $trimmed.Substring(4).Split(':')
+      $act = $parts[0]
+      $arg = if ($parts.Count -gt 1) { $parts[1] } else { '0' }
+      $ok = $false
+      if ($act -eq 'play') { $ok = Await ($session.TryPlayAsync()) ([bool]) }
+      elseif ($act -eq 'pause') { $ok = Await ($session.TryPauseAsync()) ([bool]) }
+      elseif ($act -eq 'next') { $ok = Await ($session.TrySkipNextAsync()) ([bool]) }
+      elseif ($act -eq 'previous') { $ok = Await ($session.TrySkipPreviousAsync()) ([bool]) }
+      elseif ($act -eq 'seek') {
+        $ticks = [int64]([double]$arg * 10000)
+        $ok = Await ($session.TryChangePlaybackPositionAsync($ticks)) ([bool])
+      }
+      elseif ($act -eq 'shuffle') {
+        $flag = ($arg -eq '1')
+        $ok = Await ($session.TryChangeShuffleActiveAsync($flag)) ([bool])
+      }
+      elseif ($act -eq 'repeat') {
+        $mode = [Windows.Media.MediaPlaybackAutoRepeatMode]::None
+        if ($arg -eq '1') { $mode = [Windows.Media.MediaPlaybackAutoRepeatMode]::List }
+        elseif ($arg -eq '2') { $mode = [Windows.Media.MediaPlaybackAutoRepeatMode]::Track }
+        $ok = Await ($session.TryChangeAutoRepeatModeAsync($mode)) ([bool])
+      }
+      $resJson = (@{ ok = [bool]$ok } | ConvertTo-Json -Compress)
+      [Console]::Out.WriteLine($resJson)
+      [Console]::Out.Flush()
+      continue
+    }
+  } catch {
+    $errMsg = $_.Exception.Message
+    $errJson = (@{ ok = $false; hasSession = $false; error = $errMsg } | ConvertTo-Json -Compress)
+    [Console]::Out.WriteLine($errJson)
+    [Console]::Out.Flush()
+  }
+}
+`;
+function ensureWorker() {
+    if (psProcess && !psProcess.killed) {
+        return psProcess;
+    }
+    const encoded = Buffer.from(SMTC_WORKER_SCRIPT, 'utf16le').toString('base64');
+    const child = (0, node_child_process_1.spawn)('powershell.exe', ['-NoProfile', '-NonInteractive', '-ExecutionPolicy', 'Bypass', '-EncodedCommand', encoded], {
+        stdio: ['pipe', 'pipe', 'pipe'],
+        windowsHide: true,
+    });
+    psStdoutBuffer = '';
+    child.stdout.on('data', (chunk) => {
+        psStdoutBuffer += chunk.toString('utf8');
+        let idx = psStdoutBuffer.indexOf('\n');
+        while (idx !== -1) {
+            const line = psStdoutBuffer.slice(0, idx).trim();
+            psStdoutBuffer = psStdoutBuffer.slice(idx + 1);
+            if (line) {
+                const waiter = pendingQueue.shift();
+                if (waiter)
+                    waiter.resolve(line);
+            }
+            idx = psStdoutBuffer.indexOf('\n');
+        }
+    });
+    child.on('exit', () => {
+        psProcess = null;
+        const err = new Error('Windows Media Session worker exited.');
+        while (pendingQueue.length > 0) {
+            pendingQueue.shift()?.reject(err);
+        }
+    });
+    psProcess = child;
+    return child;
+}
+function sendWorkerCommand(cmd, timeoutMs = 4000) {
+    if (process.platform !== 'win32') {
+        return Promise.reject(new Error('System Media Sync is currently supported on Windows.'));
+    }
+    const child = ensureWorker();
+    return new Promise((resolve, reject) => {
+        const timer = setTimeout(() => {
+            const idx = pendingQueue.findIndex((p) => p.resolve === onResolve);
+            if (idx !== -1)
+                pendingQueue.splice(idx, 1);
+            reject(new Error('Windows Media Session timed out.'));
+        }, timeoutMs);
+        const onResolve = (line) => {
+            clearTimeout(timer);
+            resolve(line);
+        };
+        const onReject = (err) => {
+            clearTimeout(timer);
+            reject(err);
+        };
+        pendingQueue.push({ resolve: onResolve, reject: onReject });
+        child.stdin.write(`${cmd}\n`);
+    });
+}
+function setYtMusicAppQuitting(quitting) {
+    if (quitting && psProcess && !psProcess.killed) {
+        try {
+            psProcess.stdin.write('EXIT\n');
+            psProcess.kill();
+        }
+        catch {
+            // Ignore cleanup errors
+        }
+        psProcess = null;
+    }
+}
+async function getYtMusicStatus() {
+    return {
+        connected: isConnected,
+        isOpen: false,
+        signedIn: isConnected,
+        accountName: lastSourceApp,
+        avatarUrl: null,
+        error: lastError,
+    };
+}
+async function connectYtMusic() {
+    if (process.platform !== 'win32') {
+        lastError = 'System Media Sync is currently supported on Windows.';
+        isConnected = false;
+        return getYtMusicStatus();
+    }
+    lastError = null;
+    isConnected = true;
+    ensureWorker();
+    return getYtMusicStatus();
+}
+async function openYtMusicPlayer() {
+    await electron_1.shell.openExternal(YT_MUSIC_URL);
+    return getYtMusicStatus();
+}
+async function hideYtMusicPlayer() {
+    return getYtMusicStatus();
+}
+async function disconnectYtMusic() {
+    isConnected = false;
+    lastError = null;
+    lastSourceApp = null;
+    recentTracks = [];
+    lastRecordedTrackId = null;
+    if (psProcess && !psProcess.killed) {
+        try {
+            psProcess.stdin.write('EXIT\n');
+            psProcess.kill();
+        }
+        catch {
+            // Ignore cleanup errors
+        }
+        psProcess = null;
+    }
+    return getYtMusicStatus();
+}
+function formatAppLabel(rawApp) {
+    if (!rawApp)
+        return 'Browser Media Session';
+    const lower = rawApp.toLowerCase();
+    if (lower.includes('chrome'))
+        return 'Chrome (System Media)';
+    if (lower.includes('msedge'))
+        return 'Edge (System Media)';
+    if (lower.includes('brave'))
+        return 'Brave (System Media)';
+    if (lower.includes('firefox'))
+        return 'Firefox (System Media)';
+    if (lower.includes('opera'))
+        return 'Opera (System Media)';
+    if (lower.includes('youtube'))
+        return 'YouTube Music PWA';
+    return 'Windows Media Session';
+}
+async function getYtMusicPlayback() {
+    if (!isConnected) {
+        return {
+            isPlaying: false,
+            progressMs: 0,
+            timestamp: Date.now(),
+            track: null,
+            device: null,
+            hasActiveDevice: false,
+            isDemoMode: false,
+            error: null,
+        };
+    }
+    try {
+        const raw = await sendWorkerCommand('POLL');
+        const data = JSON.parse(raw);
+        if (!data.hasSession || !data.title) {
+            return {
+                isPlaying: false,
+                progressMs: 0,
+                timestamp: Date.now(),
+                track: null,
+                device: {
+                    id: 'windows-smtc',
+                    name: 'Windows Media Session',
+                    type: 'Computer',
+                    isActive: true,
+                    volumePercent: 100,
+                },
+                hasActiveDevice: false,
+                isDemoMode: false,
+                error: null,
+            };
+        }
+        lastSourceApp = formatAppLabel(data.app);
+        const title = data.title.trim();
+        const artist = (data.artist || 'YouTube Music').trim();
+        const idSeed = `${title}::${artist}`.toLowerCase().replace(/[^a-z0-9]+/g, '-');
+        const track = {
+            id: `ytm:${idSeed}`,
+            uri: YT_MUSIC_URL,
+            title,
+            artist,
+            artists: artist.split(/,|&/).map((s) => s.trim()).filter(Boolean),
+            album: (data.album || 'YouTube Music').trim(),
+            albumArtUrl: data.art || '',
+            durationMs: Math.max(1000, data.endMs ?? 180_000),
+            explicit: false,
+            externalUrl: YT_MUSIC_URL,
+        };
+        if (track.id !== lastRecordedTrackId) {
+            lastRecordedTrackId = track.id;
+            recentTracks = [
+                {
+                    id: `${track.id}-${Date.now()}`,
+                    playedAt: new Date().toISOString(),
+                    track,
+                },
+                ...recentTracks.filter((item) => item.track.id !== track.id),
+            ].slice(0, 30);
+        }
+        return {
+            isPlaying: Boolean(data.isPlaying),
+            progressMs: Math.max(0, data.posMs ?? 0),
+            timestamp: Date.now(),
+            track,
+            device: {
+                id: 'windows-smtc',
+                name: lastSourceApp,
+                type: 'Computer',
+                isActive: true,
+                volumePercent: 100,
+            },
+            hasActiveDevice: true,
+            isDemoMode: false,
+            shuffleState: Boolean(data.shuffle),
+            repeatState: data.repeat ?? 'off',
+            error: null,
+        };
+    }
+    catch (err) {
+        lastError = err instanceof Error ? err.message : 'Failed to read Windows Media Session.';
+        return {
+            isPlaying: false,
+            progressMs: 0,
+            timestamp: Date.now(),
+            track: null,
+            device: null,
+            hasActiveDevice: false,
+            isDemoMode: false,
+            error: lastError,
+        };
+    }
+}
+async function getYtMusicRecentlyPlayed(limit = 20) {
+    return recentTracks.slice(0, limit);
+}
+async function controlYtMusicPlayback(action, value, _uri) {
+    if (!isConnected) {
+        return { ok: false, error: 'YouTube Music sync is not connected.' };
+    }
+    if (action === 'volume') {
+        return {
+            ok: false,
+            error: 'Volume is controlled in your browser or Windows mixer during System Media Sync.',
+        };
+    }
+    try {
+        const safeVal = typeof value === 'number' && Number.isFinite(value) ? Math.round(value) : 0;
+        const raw = await sendWorkerCommand(`CMD:${action}:${safeVal}`);
+        const parsed = JSON.parse(raw);
+        return {
+            ok: Boolean(parsed.ok),
+            error: parsed.error || (parsed.ok ? undefined : `Action "${action}" is not supported by this browser session.`),
+        };
+    }
+    catch (err) {
+        return {
+            ok: false,
+            error: err instanceof Error ? err.message : 'Media control failed.',
+        };
+    }
+}

@@ -8,6 +8,16 @@ import {
   getRecentlyPlayed,
   startSpotifyOAuth,
 } from '../services/spotify';
+import {
+  connectYtMusic,
+  controlYtMusicPlayback,
+  disconnectYtMusic,
+  getYtMusicPlayback,
+  getYtMusicRecentlyPlayed,
+  getYtMusicStatus,
+  hideYtMusicPlayer,
+  openYtMusicPlayer,
+} from '../services/ytmusic';
 import { loadSettings, saveSettings, StoredSettings } from '../services/store';
 
 function assertTrustedSender(event: IpcMainInvokeEvent): void {
@@ -106,6 +116,57 @@ export function registerIpcHandlers(getMainWindow: () => BrowserWindow | null): 
       const numVal = typeof value === 'number' ? value : undefined;
       const strUri = typeof uri === 'string' ? uri : undefined;
       return controlPlayback(action as (typeof validActions)[number], numVal, strUri);
+    }
+  );
+
+  // YouTube Music Embedded Player
+  ipcMain.handle('ytmusic:get-status', async (event) => {
+    assertTrustedSender(event);
+    return getYtMusicStatus();
+  });
+
+  ipcMain.handle('ytmusic:connect', async (event) => {
+    assertTrustedSender(event);
+    return connectYtMusic();
+  });
+
+  ipcMain.handle('ytmusic:open-player', async (event) => {
+    assertTrustedSender(event);
+    return openYtMusicPlayer();
+  });
+
+  ipcMain.handle('ytmusic:hide-player', async (event) => {
+    assertTrustedSender(event);
+    return hideYtMusicPlayer();
+  });
+
+  ipcMain.handle('ytmusic:disconnect', async (event) => {
+    assertTrustedSender(event);
+    return disconnectYtMusic();
+  });
+
+  ipcMain.handle('ytmusic:get-current-playback', async (event) => {
+    assertTrustedSender(event);
+    return getYtMusicPlayback();
+  });
+
+  ipcMain.handle('ytmusic:get-recently-played', async (event, limit?: unknown) => {
+    assertTrustedSender(event);
+    const safeLimit = typeof limit === 'number' ? limit : 20;
+    return getYtMusicRecentlyPlayed(safeLimit);
+  });
+
+  ipcMain.handle(
+    'ytmusic:control-playback',
+    async (event, action: unknown, value?: unknown, uri?: unknown) => {
+      assertTrustedSender(event);
+      const validActions = ['play', 'pause', 'next', 'previous', 'seek', 'volume', 'shuffle', 'repeat'] as const;
+      if (typeof action !== 'string' || !validActions.includes(action as (typeof validActions)[number])) {
+        return { ok: false, error: 'Invalid playback action.' };
+      }
+      const numVal = typeof value === 'number' ? value : undefined;
+      const strUri = typeof uri === 'string' ? uri : undefined;
+      return controlYtMusicPlayback(action as (typeof validActions)[number], numVal, strUri);
     }
   );
 

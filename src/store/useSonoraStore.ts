@@ -3,6 +3,7 @@ import { DEFAULT_CLIENT_SETTINGS, getElectronAPI } from '@/services/electronBrid
 import { DEMO_PLAYLISTS, DEMO_TRACKS } from '@/services/mockSpotify';
 import {
   ArtworkPalette,
+  MusicProvider,
   PlaybackState,
   ScreenRoute,
   SonoraPlaylist,
@@ -10,6 +11,7 @@ import {
   SpotifyConnectionStatus,
   VisualizerMode,
   WindowStateInfo,
+  YtMusicConnectionStatus,
 } from '@/types/sonora';
 import { applyPaletteCssVars, extractPaletteFromArtwork, PRESET_PALETTES } from '@/utils/artworkPalette';
 import { getLiveProgressMs } from '@/utils/playbackClock';
@@ -87,7 +89,9 @@ interface SonoraStoreState {
   vibe: SongVibeProfile;
   autoMatchVisualizer: boolean;
   settings: SonoraSettings;
+  activeProvider: MusicProvider;
   connectionStatus: SpotifyConnectionStatus;
+  ytMusicStatus: YtMusicConnectionStatus;
   playback: PlaybackState;
   windowState: WindowStateInfo;
 
@@ -112,7 +116,9 @@ interface SonoraStoreState {
     options?: { autoAdvance?: boolean }
   ) => void;
   setPlayback: (playback: PlaybackState) => void;
+  setActiveProvider: (provider: MusicProvider) => void;
   setConnectionStatus: (status: SpotifyConnectionStatus) => void;
+  setYtMusicStatus: (status: YtMusicConnectionStatus) => void;
   setWindowState: (state: WindowStateInfo) => void;
   loadSettings: () => Promise<void>;
   updateSettings: (partial: Partial<SonoraSettings>, options?: { persist?: boolean }) => Promise<void>;
@@ -142,12 +148,21 @@ export const useSonoraStore = create<SonoraStoreState>((set, get) => ({
   vibe: INITIAL_VIBE,
   autoMatchVisualizer: false,
   settings: DEFAULT_CLIENT_SETTINGS,
+  activeProvider: 'spotify',
   connectionStatus: {
     connected: false,
     hasClientId: false,
     clientIdSource: 'none',
     user: null,
     expiresAt: null,
+    error: null,
+  },
+  ytMusicStatus: {
+    connected: false,
+    isOpen: false,
+    signedIn: false,
+    accountName: null,
+    avatarUrl: null,
     error: null,
   },
   playback: {
@@ -421,7 +436,11 @@ export const useSonoraStore = create<SonoraStoreState>((set, get) => ({
     }
   },
 
+  setActiveProvider: (activeProvider) => set({ activeProvider }),
+
   setConnectionStatus: (connectionStatus) => set({ connectionStatus }),
+
+  setYtMusicStatus: (ytMusicStatus) => set({ ytMusicStatus }),
 
   setWindowState: (windowState) => set({ windowState }),
 

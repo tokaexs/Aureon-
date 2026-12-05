@@ -30,6 +30,20 @@ const api = {
       uri?: string
     ) => ipcRenderer.invoke('spotify:control-playback', action, value, uri),
   },
+  ytmusic: {
+    getStatus: () => ipcRenderer.invoke('ytmusic:get-status'),
+    connect: () => ipcRenderer.invoke('ytmusic:connect'),
+    openPlayer: () => ipcRenderer.invoke('ytmusic:open-player'),
+    hidePlayer: () => ipcRenderer.invoke('ytmusic:hide-player'),
+    disconnect: () => ipcRenderer.invoke('ytmusic:disconnect'),
+    getCurrentPlayback: () => ipcRenderer.invoke('ytmusic:get-current-playback'),
+    getRecentlyPlayed: (limit = 20) => ipcRenderer.invoke('ytmusic:get-recently-played', limit),
+    controlPlayback: (
+      action: 'play' | 'pause' | 'next' | 'previous' | 'seek' | 'volume' | 'shuffle' | 'repeat',
+      value?: number,
+      uri?: string
+    ) => ipcRenderer.invoke('ytmusic:control-playback', action, value, uri),
+  },
   lyrics: {
     fetchForTrack: (params: {
       trackId: string;

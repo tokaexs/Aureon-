@@ -56,6 +56,7 @@ export const VisualEngine = memo(function VisualEngine({
   const visualizer = useSonoraStore((s) => s.visualizer);
   const palette = useSonoraStore((s) => s.palette);
   const vibeEnergy = useSonoraStore((s) => s.vibe.energy);
+  const trackId = useSonoraStore((s) => s.playback.track?.id);
   const performanceMode = useSonoraStore((s) => s.settings.performanceMode);
   const metadataReactivity = useSonoraStore((s) => s.settings.metadataReactivity);
   const animationIntensity = useSonoraStore((s) => s.settings.animationIntensity);
@@ -106,7 +107,7 @@ export const VisualEngine = memo(function VisualEngine({
       return 'radial-gradient(circle at 22% 18%, rgba(253, 186, 116, 0.18) 0%, transparent 52%), radial-gradient(circle at 80% 78%, rgba(167, 139, 250, 0.18) 0%, transparent 54%), radial-gradient(circle at 50% 50%, rgba(244, 114, 182, 0.1) 0%, #030306 78%)';
     }
     if (activeMode === 'star') {
-      return 'radial-gradient(circle at 24% 22%, rgba(190, 18, 60, 0.24) 0%, transparent 56%), radial-gradient(circle at 78% 76%, rgba(136, 19, 55, 0.22) 0%, transparent 58%), radial-gradient(circle at 50% 50%, rgba(56, 7, 24, 0.45) 0%, #090205 84%)';
+      return `radial-gradient(circle at 24% 22%, ${palette.primary}38 0%, transparent 56%), radial-gradient(circle at 78% 76%, ${palette.accent}30 0%, transparent 58%), radial-gradient(circle at 50% 50%, ${palette.secondary}26 0%, #05020a 84%)`;
     }
     return `radial-gradient(circle at 22% 18%, ${palette.primary}2c 0%, transparent 52%), radial-gradient(circle at 80% 78%, ${palette.accent}24 0%, transparent 54%), radial-gradient(circle at 50% 50%, ${palette.secondary}16 0%, #030306 78%)`;
   }, [activeMode, palette.accent, palette.primary, palette.secondary]);
@@ -131,7 +132,7 @@ export const VisualEngine = memo(function VisualEngine({
           {activeMode === 'ambient' && <AmbientScene {...sceneProps} />}
           {activeMode === 'party' && <PartyScene {...sceneProps} />}
           {activeMode === 'lyrics' && <LyricsBackdropScene {...sceneProps} />}
-          {activeMode === 'star' && <StarScene {...sceneProps} />}
+          {activeMode === 'star' && <StarScene {...sceneProps} energy={vibeEnergy} trackId={trackId} />}
           {activeMode === 'universe' && <UniverseScene {...sceneProps} />}
         </Suspense>
       </Canvas>

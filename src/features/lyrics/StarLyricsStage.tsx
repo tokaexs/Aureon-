@@ -10,19 +10,64 @@ import {
   subscribePlaybackClock,
   syncPlaybackClock,
 } from '@/utils/playbackClock';
+import { getBeatState, getStarEnvironment, hexToRgb, type StarFormation } from '@/utils/starBeat';
 
-// Lines flow diagonally from lower-right -> centre -> upper-left inside the safe stage bounds.
-const PAST_SLOTS: ReadonlyArray<{ x: number; y: number; sway: number; curve: number }> = [
-  { x: 30, y: 18, sway: 5, curve: -22 },
-  { x: 26, y: 31, sway: 4, curve: 18 },
-];
-const ACTIVE_SLOT = { x: 50, y: 47, sway: 3, curve: -16 } as const;
-const UPCOMING_SLOTS: ReadonlyArray<{ x: number; y: number; sway: number; curve: number }> = [
-  { x: 68, y: 63, sway: 5, curve: 24 },
-  { x: 44, y: 74, sway: 4, curve: -20 },
-  { x: 70, y: 84, sway: 5, curve: 20 },
-  { x: 36, y: 90, sway: 4, curve: -18 },
-];
+type Slot = { x: number; y: number; sway: number; curve: number };
+
+const FORMATION_SLOTS: Record<StarFormation, { past: Slot[]; active: Slot; upcoming: Slot[] }> = {
+  cascade: {
+    past: [
+      { x: 30, y: 18, sway: 5, curve: -22 },
+      { x: 26, y: 31, sway: 4, curve: 18 },
+    ],
+    active: { x: 50, y: 47, sway: 3, curve: 28 },
+    upcoming: [
+      { x: 68, y: 63, sway: 5, curve: 24 },
+      { x: 44, y: 74, sway: 4, curve: -20 },
+      { x: 70, y: 84, sway: 5, curve: 20 },
+      { x: 36, y: 90, sway: 4, curve: -18 },
+    ],
+  },
+  orbit: {
+    past: [
+      { x: 24, y: 26, sway: 4, curve: -24 },
+      { x: 68, y: 22, sway: 5, curve: 22 },
+    ],
+    active: { x: 48, y: 48, sway: 3, curve: 30 },
+    upcoming: [
+      { x: 74, y: 60, sway: 4, curve: 26 },
+      { x: 56, y: 78, sway: 5, curve: -22 },
+      { x: 26, y: 72, sway: 4, curve: 24 },
+      { x: 20, y: 54, sway: 4, curve: -18 },
+    ],
+  },
+  ascent: {
+    past: [
+      { x: 44, y: 16, sway: 4, curve: -18 },
+      { x: 60, y: 29, sway: 4, curve: 20 },
+    ],
+    active: { x: 48, y: 47, sway: 3, curve: 28 },
+    upcoming: [
+      { x: 56, y: 64, sway: 4, curve: 20 },
+      { x: 38, y: 75, sway: 5, curve: -20 },
+      { x: 58, y: 85, sway: 4, curve: 18 },
+      { x: 42, y: 92, sway: 4, curve: -16 },
+    ],
+  },
+  spiral: {
+    past: [
+      { x: 66, y: 18, sway: 5, curve: 24 },
+      { x: 28, y: 28, sway: 4, curve: -22 },
+    ],
+    active: { x: 50, y: 47, sway: 3, curve: 30 },
+    upcoming: [
+      { x: 26, y: 65, sway: 5, curve: 26 },
+      { x: 72, y: 72, sway: 5, curve: -24 },
+      { x: 34, y: 84, sway: 4, curve: 20 },
+      { x: 64, y: 91, sway: 4, curve: -18 },
+    ],
+  },
+};
 
 const RING_R = 11;
 const RING_C = 2 * Math.PI * RING_R;
@@ -51,15 +96,28 @@ interface Props {
 export const StarLyricsStage = memo(function StarLyricsStage({ withBackdrop = false }: Props) {
   const { data: lyrics, isLoading } = useLyricsQuery();
   const track = useSonoraStore((s) => s.playback.track);
+  const palette = useSonoraStore((s) => s.palette);
+  const vibeEnergy = useSonoraStore((s) => s.vibe.energy);
   const isDemoMode = useSonoraStore((s) => s.isDemoMode);
   const demoControl = useSonoraStore((s) => s.demoControl);
   const reducedMotion = useSonoraStore((s) => s.settings.reducedMotion);
   const api = getElectronAPI();
 
+  const starEnv = useMemo(() => getStarEnvironment(track?.id, vibeEnergy), [track?.id, vibeEnergy]);
+  const paletteRgb = useMemo(
+    () => ({
+      primary: hexToRgb(palette.primary, [139, 92, 246]),
+      secondary: hexToRgb(palette.secondary, [244, 114, 182]),
+      accent: hexToRgb(palette.accent, [56, 189, 248]),
+    }),
+    [palette.primary, palette.secondary, palette.accent],
+  );
+
   const [activeIndex, setActiveIndex] = useState(0);
   const stageRef = useRef<HTMLDivElement | null>(null);
   const canvasRef = useRef<HTMLCanvasElement | null>(null);
   const ringRef = useRef<SVGCircleElement | null>(null);
+  const starCoreRef = useRef<HTMLSpanElement | null>(null);
   const wrapperRefs = useRef<Map<number, HTMLDivElement>>(new Map());
   const widthMapRef = useRef<Map<number, number>>(new Map());
   const posMapRef = useRef<Map<number, { x: number; y: number }>>(new Map());
@@ -113,20 +171,21 @@ export const StarLyricsStage = memo(function StarLyricsStage({ withBackdrop = fa
     const total = lyrics.lines.length;
     const start = Math.max(0, activeIndex - 2);
     const end = Math.min(total - 1, activeIndex + 4);
+    const slots = FORMATION_SLOTS[starEnv.formation];
     const slice: Array<{
       index: number; text: string; timeMs: number | null;
-      slot: { x: number; y: number; sway: number; curve: number };
+      slot: Slot;
     }> = [];
     for (let i = start; i <= end; i++) {
       const diff = i - activeIndex;
       const slot =
-        diff === 0 ? ACTIVE_SLOT
-          : diff < 0 ? PAST_SLOTS[(Math.abs(diff) - 1) % PAST_SLOTS.length]
-            : UPCOMING_SLOTS[(diff - 1) % UPCOMING_SLOTS.length];
+        diff === 0 ? slots.active
+          : diff < 0 ? slots.past[(Math.abs(diff) - 1) % slots.past.length]
+            : slots.upcoming[(diff - 1) % slots.upcoming.length];
       slice.push({ index: i, text: lyrics.lines[i].text, timeMs: lyrics.lines[i].timeMs, slot });
     }
     return slice;
-  }, [lyrics, activeIndex]);
+  }, [lyrics, activeIndex, starEnv.formation]);
 
   // One canvas, one loop: cached layout measurements (zero layout thrashing) + clamped node-to-node threads.
   useEffect(() => {
@@ -173,6 +232,32 @@ export const StarLyricsStage = memo(function StarLyricsStage({ withBackdrop = fa
     let clock = 0;
     let lastNow = performance.now();
     let hidden = document.visibilityState === 'hidden';
+    let lastBeat = -1;
+    let beatSmooth = 0;
+
+    interface StageMeteor {
+      x: number; y: number; vx: number; vy: number; t: number; dur: number; len: number; useAccent: boolean;
+    }
+    const stageMeteors: StageMeteor[] = [];
+    const [prR, prG, prB] = paletteRgb.primary;
+    const [scR, scG, scB] = paletteRgb.secondary;
+    const [acR, acG, acB] = paletteRgb.accent;
+
+    const spawnStageMeteor = (isDownbeat: boolean) => {
+      if (stageMeteors.length >= 6) return;
+      const ang = (0.2 + Math.random() * 0.28) * Math.PI;
+      const speed = (isDownbeat ? 520 : 380) + Math.random() * 220;
+      stageMeteors.push({
+        x: Math.random() * stageW * 0.85,
+        y: Math.random() * stageH * 0.35,
+        vx: Math.cos(ang) * speed,
+        vy: Math.sin(ang) * speed,
+        t: 0,
+        dur: 0.65 + Math.random() * 0.4,
+        len: (isDownbeat ? 110 : 75) + Math.random() * 60,
+        useAccent: Math.random() > 0.45,
+      });
+    };
 
     const onVisibilityChange = () => {
       hidden = document.visibilityState === 'hidden';
@@ -192,10 +277,28 @@ export const StarLyricsStage = memo(function StarLyricsStage({ withBackdrop = fa
       const dt = Math.min(0.05, (now - lastNow) / 1000);
       lastNow = now;
       const playing = getPlaybackClockSnapshot().isPlaying;
-      const speedScale = reducedMotion ? 0.12 : playing ? 0.8 : 0.3;
+      const beat = getBeatState(getLiveProgressMs(), starEnv.bpm, playing);
+      const targetBeat = reducedMotion ? 0 : beat.beatPulse;
+      beatSmooth += (targetBeat - beatSmooth) * (1 - Math.exp(-14 * dt));
+      const bp = beatSmooth;
+
+      if (!reducedMotion && playing && beat.beatIndex !== lastBeat) {
+        lastBeat = beat.beatIndex;
+        if (beat.beatIndex % starEnv.meteorEveryBeats === 0) {
+          spawnStageMeteor(beat.isBarDownbeat);
+          if (beat.isBarDownbeat && vibeEnergy >= 0.95) spawnStageMeteor(true);
+        }
+      }
+
+      const speedScale = reducedMotion ? 0.12 : (playing ? 0.8 * starEnv.spinMultiplier : 0.3) * (1 + bp * 0.3);
       phase += dt * speedScale;
       clock += dt * (reducedMotion ? 0.2 : 1);
       const glideDamp = reducedMotion ? 1 : 1 - Math.exp(-2.8 * dt);
+
+      if (starCoreRef.current) {
+        const s = 1 + bp * 0.28;
+        starCoreRef.current.style.transform = `scale(${s.toFixed(3)})`;
+      }
 
       // Measure any newly mounted wrapper BEFORE writing transforms (avoids layout thrashing)
       for (const item of visibleWindow) {
@@ -269,13 +372,117 @@ export const StarLyricsStage = memo(function StarLyricsStage({ withBackdrop = fa
 
       if (withBackdrop && backdrop.length > 0) {
         for (const st of backdrop) {
-          const tw = 0.6 + 0.4 * Math.sin(st.phase + clock * st.speed);
+          const tw = reducedMotion ? 0.75 : 0.6 + 0.4 * Math.sin(st.phase + clock * st.speed);
           const x = st.x * stageW;
           const y = st.y * stageH;
           const rr = st.r * (0.9 + 0.2 * tw);
-          const col = st.warm ? '255,236,214' : '255,196,208';
-          ctx.fillStyle = `rgba(${col},${(0.35 + 0.5 * tw).toFixed(3)})`;
+          const col = st.warm ? '255,236,214' : '196,214,255';
+          ctx.fillStyle = `rgba(${col},${(0.32 + 0.48 * tw).toFixed(3)})`;
           ctx.beginPath(); ctx.arc(x, y, rr, 0, Math.PI * 2); ctx.fill();
+        }
+      }
+
+      // Cosmic nebula aura + 4-point diffraction starlight flare on the active lyric node
+      const activeNode = nodes.find((n) => n.index === activeIndex);
+      if (activeNode) {
+        const pulse = reducedMotion ? 1 : 0.92 + 0.08 * Math.sin(clock * 1.8) + bp * 0.26;
+        const auraR = 92 * pulse;
+        const aura = ctx.createRadialGradient(activeNode.x, activeNode.y, 0, activeNode.x, activeNode.y, auraR);
+        aura.addColorStop(0, `rgba(255,240,248,${(0.2 + bp * 0.14).toFixed(3)})`);
+        aura.addColorStop(0.28, `rgba(${scR},${scG},${scB},${(0.12 + bp * 0.08).toFixed(3)})`);
+        aura.addColorStop(0.62, `rgba(${prR},${prG},${prB},0.07)`);
+        aura.addColorStop(1, `rgba(${acR},${acG},${acB},0)`);
+        ctx.fillStyle = aura;
+        ctx.beginPath();
+        ctx.arc(activeNode.x, activeNode.y, auraR, 0, Math.PI * 2);
+        ctx.fill();
+
+        // Crisp 4-point diffraction spikes
+        const spikeLong = 24 * (1 + bp * 0.42);
+        const spikeShort = 16 * (1 + bp * 0.38);
+        const drawSpike = (dx: number, dy: number) => {
+          const sg = ctx.createLinearGradient(
+            activeNode.x - dx,
+            activeNode.y - dy,
+            activeNode.x + dx,
+            activeNode.y + dy,
+          );
+          sg.addColorStop(0, `rgba(${acR},${acG},${acB},0)`);
+          sg.addColorStop(0.5, `rgba(255,244,250,${(0.65 + bp * 0.3).toFixed(3)})`);
+          sg.addColorStop(1, `rgba(${acR},${acG},${acB},0)`);
+          ctx.strokeStyle = sg;
+          ctx.lineWidth = 1.1 + bp * 0.5;
+          ctx.beginPath();
+          ctx.moveTo(activeNode.x - dx, activeNode.y - dy);
+          ctx.lineTo(activeNode.x + dx, activeNode.y + dy);
+          ctx.stroke();
+        };
+        drawSpike(spikeLong, 0);
+        drawSpike(0, spikeShort);
+      }
+
+      // Beat-triggered shooting stars across the stage
+      for (let m = stageMeteors.length - 1; m >= 0; m--) {
+        const sm = stageMeteors[m];
+        sm.t += dt / sm.dur;
+        if (sm.t >= 1) {
+          stageMeteors.splice(m, 1);
+          continue;
+        }
+        const hx = sm.x + sm.vx * (sm.t * sm.dur);
+        const hy = sm.y + sm.vy * (sm.t * sm.dur);
+        const norm = Math.hypot(sm.vx, sm.vy) || 1;
+        const tx = hx - (sm.vx / norm) * sm.len;
+        const ty = hy - (sm.vy / norm) * sm.len;
+        const alpha = Math.sin(sm.t * Math.PI) * 0.85;
+        const [cr, cg, cb] = sm.useAccent ? [acR, acG, acB] : [scR, scG, scB];
+        const mg = ctx.createLinearGradient(tx, ty, hx, hy);
+        mg.addColorStop(0, `rgba(${cr},${cg},${cb},0)`);
+        mg.addColorStop(0.65, `rgba(${cr},${cg},${cb},${(alpha * 0.55).toFixed(3)})`);
+        mg.addColorStop(1, `rgba(255,250,255,${alpha.toFixed(3)})`);
+        ctx.strokeStyle = mg;
+        ctx.lineWidth = 1.6;
+        ctx.beginPath();
+        ctx.moveTo(tx, ty);
+        ctx.lineTo(hx, hy);
+        ctx.stroke();
+
+        ctx.fillStyle = `rgba(255,252,255,${alpha.toFixed(3)})`;
+        ctx.beginPath();
+        ctx.arc(hx, hy, 1.8, 0, Math.PI * 2);
+        ctx.fill();
+      }
+
+      // Subtle orbiting companion micro-stars and constellation spurs around each lyric node
+      for (const n of nodes) {
+        const isAct = n.index === activeIndex;
+        const count = isAct ? 4 : 2;
+        for (let k = 0; k < count; k++) {
+          const seed = n.index * 1.73 + k * 2.19;
+          const orbitSpeed = reducedMotion ? 0 : (isAct ? 0.28 : 0.12) * starEnv.spinMultiplier * (k % 2 === 0 ? 1 : -1);
+          const ang = seed + clock * orbitSpeed;
+          const dist = (isAct ? 22 + bp * 5 : 13) + (k % 2) * (isAct ? 14 : 9);
+          const sx = n.x + Math.cos(ang) * dist;
+          const sy = n.y + Math.sin(ang) * dist * 0.72;
+          const tw = reducedMotion ? 0.7 : 0.5 + 0.5 * Math.sin(clock * 2.2 + seed * 3);
+
+          // Faint constellation spur from node to companion micro-star
+          ctx.strokeStyle = isAct
+            ? `rgba(${prR},${prG},${prB},${(0.14 + 0.1 * tw + bp * 0.12).toFixed(3)})`
+            : `rgba(${acR},${acG},${acB},${(0.06 + 0.05 * tw).toFixed(3)})`;
+          ctx.lineWidth = 0.6;
+          ctx.beginPath();
+          ctx.moveTo(n.x, n.y);
+          ctx.lineTo(sx, sy);
+          ctx.stroke();
+
+          const mr = isAct ? 1.45 + 0.5 * tw + bp * 0.45 : 0.95 + 0.3 * tw;
+          ctx.fillStyle = k % 2 === 0
+            ? `rgba(${scR},${scG},${scB},${(0.45 + 0.45 * tw).toFixed(3)})`
+            : `rgba(${acR},${acG},${acB},${(0.4 + 0.45 * tw).toFixed(3)})`;
+          ctx.beginPath();
+          ctx.arc(sx, sy, mr, 0, Math.PI * 2);
+          ctx.fill();
         }
       }
 
@@ -286,31 +493,48 @@ export const StarLyricsStage = memo(function StarLyricsStage({ withBackdrop = fa
         const cx = (a.x + b.x) * 0.5;
         const cy = (a.y + b.y) * 0.5 + a.curve;
 
+        // Outer cosmic glow thread
+        const glowGrad = ctx.createLinearGradient(a.x, a.y, b.x, b.y);
+        const glowAlpha = (touches ? 0.22 : 0.08) + (touches ? bp * 0.12 : 0);
+        glowGrad.addColorStop(0, `rgba(${prR},${prG},${prB},${(glowAlpha * 0.4).toFixed(3)})`);
+        glowGrad.addColorStop(0.5, `rgba(${scR},${scG},${scB},${glowAlpha.toFixed(3)})`);
+        glowGrad.addColorStop(1, `rgba(${acR},${acG},${acB},${(glowAlpha * 0.4).toFixed(3)})`);
+        ctx.save();
+        ctx.beginPath();
+        ctx.moveTo(a.x, a.y);
+        ctx.quadraticCurveTo(cx, cy, b.x, b.y);
+        ctx.strokeStyle = glowGrad;
+        ctx.lineWidth = touches ? 4.2 + bp * 1.4 : 2.2;
+        ctx.stroke();
+        ctx.restore();
+
+        // Crisp inner constellation filament
         const grad = ctx.createLinearGradient(a.x, a.y, b.x, b.y);
-        const base = touches ? 0.42 : 0.16;
-        grad.addColorStop(0, `rgba(255,170,185,${(base * 0.25).toFixed(3)})`);
-        grad.addColorStop(0.5, `rgba(255,190,200,${base.toFixed(3)})`);
-        grad.addColorStop(1, `rgba(228,140,185,${(base * 0.25).toFixed(3)})`);
+        const base = (touches ? 0.52 : 0.2) + (touches ? bp * 0.18 : 0);
+        grad.addColorStop(0, `rgba(${prR},${prG},${prB},${(base * 0.35).toFixed(3)})`);
+        grad.addColorStop(0.5, `rgba(255,228,242,${Math.min(0.95, base).toFixed(3)})`);
+        grad.addColorStop(1, `rgba(${acR},${acG},${acB},${(base * 0.35).toFixed(3)})`);
         ctx.save();
         ctx.beginPath();
         ctx.moveTo(a.x, a.y);
         ctx.quadraticCurveTo(cx, cy, b.x, b.y);
         if (!touches) ctx.setLineDash([2, 7]);
         ctx.strokeStyle = grad;
-        ctx.lineWidth = touches ? 1.2 : 0.8;
+        ctx.lineWidth = touches ? 1.25 : 0.85;
         ctx.stroke();
         ctx.restore();
 
         // Slow light travelling along the thread
-        const u = (phase * 0.16 + i * 0.27) % 1;
+        const u = reducedMotion ? 0.5 : (phase * 0.16 + i * 0.27) % 1;
         const inv = 1 - u;
         const sx = inv * inv * a.x + 2 * inv * u * cx + u * u * b.x;
         const sy = inv * inv * a.y + 2 * inv * u * cy + u * u * b.y;
-        const al = Math.sin(u * Math.PI) * (touches ? 0.9 : 0.4);
-        const rad = touches ? 8 : 4.5;
+        const al = Math.sin(u * Math.PI) * (touches ? 0.95 : 0.45);
+        const rad = touches ? 9.5 + bp * 2.5 : 5;
         const g = ctx.createRadialGradient(sx, sy, 0, sx, sy, rad);
-        g.addColorStop(0, `rgba(255,240,242,${al.toFixed(3)})`);
-        g.addColorStop(1, 'rgba(255,160,180,0)');
+        g.addColorStop(0, `rgba(255,244,250,${al.toFixed(3)})`);
+        g.addColorStop(0.45, `rgba(${prR},${prG},${prB},${(al * 0.45).toFixed(3)})`);
+        g.addColorStop(1, `rgba(${prR},${prG},${prB},0)`);
         ctx.fillStyle = g;
         ctx.beginPath(); ctx.arc(sx, sy, rad, 0, Math.PI * 2); ctx.fill();
       }
@@ -323,7 +547,7 @@ export const StarLyricsStage = memo(function StarLyricsStage({ withBackdrop = fa
       if (rafId) cancelAnimationFrame(rafId);
       ro.disconnect();
     };
-  }, [visibleWindow, activeIndex, reducedMotion, lyrics, withBackdrop, backdrop]);
+  }, [visibleWindow, activeIndex, reducedMotion, lyrics, withBackdrop, backdrop, starEnv, paletteRgb, vibeEnergy]);
 
   const handleLineClick = (timeMs: number | null) => {
     if (timeMs === null) return;
@@ -400,14 +624,20 @@ export const StarLyricsStage = memo(function StarLyricsStage({ withBackdrop = fa
                     {isActive ? (
                       <>
                         <svg className="absolute -rotate-90" width="28" height="28" viewBox="0 0 28 28" aria-hidden="true">
-                          <circle cx="14" cy="14" r={RING_R} fill="none" stroke="rgba(244,114,150,0.18)" strokeWidth="1.2" />
-                          <circle ref={ringRef} cx="14" cy="14" r={RING_R} fill="none" stroke="rgba(255,226,232,0.9)" strokeWidth="1.4" strokeLinecap="round" strokeDasharray={RING_C} strokeDashoffset={RING_C} />
+                          <circle cx="14" cy="14" r={RING_R} fill="none" stroke="rgba(196,181,253,0.22)" strokeWidth="1.2" />
+                          <circle ref={ringRef} cx="14" cy="14" r={RING_R} fill="none" stroke="rgba(255,232,244,0.94)" strokeWidth="1.5" strokeLinecap="round" strokeDasharray={RING_C} strokeDashoffset={RING_C} />
                         </svg>
-                        <span className="relative h-3 w-3 rounded-full bg-white shadow-[0_0_22px_rgba(244,114,150,1),0_0_46px_rgba(251,113,133,0.7)]" />
-                        <span className="absolute h-8 w-8 animate-pulse rounded-full bg-rose-300/10" style={{ animationDuration: '4.5s' }} />
+                        <span
+                          ref={starCoreRef}
+                          className="relative h-3 w-3 rounded-full bg-white transition-transform duration-150"
+                          style={{
+                            boxShadow: `0 0 18px rgba(255,255,255,0.95), 0 0 32px ${palette.secondary}, 0 0 56px ${palette.primary}`,
+                          }}
+                        />
+                        <span className="absolute h-9 w-9 animate-pulse rounded-full bg-fuchsia-300/15" style={{ animationDuration: '4.5s' }} />
                       </>
                     ) : (
-                      <span className="h-2 w-2 rounded-full bg-rose-200/60 shadow-[0_0_10px_rgba(244,114,150,0.5)] transition-colors duration-500 group-hover:bg-white" />
+                      <span className="h-2 w-2 rounded-full bg-indigo-100/70 shadow-[0_0_12px_rgba(196,181,253,0.6)] transition-colors duration-500 group-hover:bg-white" />
                     )}
                   </span>
 
@@ -419,9 +649,13 @@ export const StarLyricsStage = memo(function StarLyricsStage({ withBackdrop = fa
                       {words.map((w, wi) => (
                         <motion.span
                           key={wi}
-                          initial={{ opacity: 0, y: 8 }}
+                          initial={{ opacity: 0, y: starEnv.formation === 'ascent' ? 12 : 8 }}
                           animate={{ opacity: 1, y: 0 }}
-                          transition={{ duration: 0.45, delay: Math.min(0.35, 0.045 * wi), ease: EASE }}
+                          transition={{
+                            duration: Math.max(0.28, Math.min(0.55, 42 / starEnv.bpm)),
+                            delay: Math.min(0.3, (60 / starEnv.bpm) * 0.08 * wi),
+                            ease: EASE,
+                          }}
                           className="mr-[0.28em] inline-block py-[0.06em] bg-gradient-to-b from-white via-white to-rose-200 bg-clip-text text-transparent"
                         >
                           {w}

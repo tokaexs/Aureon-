@@ -7,7 +7,9 @@ export function WelcomePage() {
   const setRoute = useSonoraStore((s) => s.setRoute);
   const enterDemoMode = useSonoraStore((s) => s.enterDemoMode);
   const isDemoMode = useSonoraStore((s) => s.isDemoMode);
-  const connected = useSonoraStore((s) => s.connectionStatus.connected);
+  const connected = useSonoraStore(
+    (s) => s.connectionStatus.connected || s.ytMusicStatus.connected
+  );
   const hasActiveTrack = useSonoraStore((s) => Boolean(s.playback.track));
 
   return (
@@ -67,7 +69,7 @@ export function WelcomePage() {
               icon={<ArrowRight />}
               onClick={() => setRoute('connect')}
             >
-              Connect Spotify
+              Connect Music
             </GlassButton>
           )}
 
