@@ -478,7 +478,7 @@ export async function getRecentlyPlayed(limit = 20) {
 }
 
 export async function controlPlayback(
-  action: 'play' | 'pause' | 'next' | 'previous' | 'seek' | 'volume',
+  action: 'play' | 'pause' | 'next' | 'previous' | 'seek' | 'volume' | 'shuffle' | 'repeat',
   value?: number,
   uri?: string
 ): Promise<{ ok: boolean; error?: string }> {
@@ -511,6 +511,14 @@ export async function controlPlayback(
       case 'volume':
         endpoint = `/me/player/volume?volume_percent=${Math.min(100, Math.max(0, Math.round(value ?? 50)))}`;
         break;
+      case 'shuffle':
+        endpoint = `/me/player/shuffle?state=${value ? 'true' : 'false'}`;
+        break;
+      case 'repeat': {
+        const state = value === 2 ? 'track' : value === 1 ? 'context' : 'off';
+        endpoint = `/me/player/repeat?state=${state}`;
+        break;
+      }
     }
 
     const res = await spotifyFetch(endpoint, { method, body });

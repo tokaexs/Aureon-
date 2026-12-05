@@ -812,8 +812,8 @@ export function GlassLayer({
           outline: clear && outline ? { ...outline, width: Math.max(0, o?.outlineWidth ?? 1) } : undefined,
           surface,
           edgeClear: 0.2,
-          cursorLight: o?.cursorLight ?? true,
-          pointerLight: true,
+          cursorLight: o?.cursorLight ?? false,
+          pointerLight: false,
           // What the rim of clear glass mirrors: the page around it. Tinted glass mirrors nothing.
           reflection: !clear ? undefined : {
             height: sh,

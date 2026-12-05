@@ -223,23 +223,17 @@ export default function AmbientScene({
         ))}
       </group>
 
-      {/* Right-Side Rocky Outcrop & Luminous Blossom Tree */}
-      <group position={[3.25, -1.55, -1.9]}>
-        <mesh scale={[1.65, 0.6, 1.1]} rotation={[0.05, -0.4, 0.08]}>
-          <dodecahedronGeometry args={[1.0, 1]} />
-          <meshStandardMaterial color="#120e1c" roughness={0.88} metalness={0.2} />
-        </mesh>
-        <mesh position={[-0.2, 0.85, 0.1]} rotation={[0, 0, -0.15]}>
-          <cylinderGeometry args={[0.06, 0.12, 1.1, 8]} />
-          <meshStandardMaterial color="#1f1628" roughness={0.9} />
-        </mesh>
-        <mesh position={[-0.3, 1.55, 0.1]} scale={[1.15, 0.62, 0.9]}>
-          <icosahedronGeometry args={[0.85, 1]} />
-          <meshStandardMaterial
-            color={blossomCol}
-            emissive={warmCol}
-            emissiveIntensity={0.65}
-            roughness={0.55}
+      {/* Soft Twilight Horizon Orb */}
+      <group position={[3.35, -1.15, -2.2]}>
+        <mesh scale={[1.1, 1.1, 1.1]}>
+          <sphereGeometry args={[0.72, lowPerformance ? 20 : 36, lowPerformance ? 20 : 36]} />
+          <shaderMaterial
+            vertexShader={FRESNEL_VERT}
+            fragmentShader={FRESNEL_FRAG}
+            uniforms={uniforms}
+            transparent
+            depthWrite={false}
+            blending={THREE.AdditiveBlending}
           />
         </mesh>
       </group>

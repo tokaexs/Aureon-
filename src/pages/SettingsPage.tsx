@@ -94,13 +94,13 @@ export function SettingsPage() {
   };
 
   return (
-    <section className="relative z-10 h-full w-full overflow-y-auto px-6 md:px-14 lg:px-20 pt-6 pb-36">
+    <section className="relative z-10 h-full w-full overflow-y-auto px-6 md:px-14 lg:px-20 pt-6 pb-44">
       <div className="mx-auto max-w-3xl space-y-6">
         <div>
           <p className="text-xs font-medium uppercase tracking-[0.3em] text-violet-glow mb-2">
             Preferences
           </p>
-          <h2 className="font-display text-3xl sm:text-4xl font-bold text-white">Settings</h2>
+          <h1 className="font-display text-3xl sm:text-4xl font-bold text-white">Settings</h1>
         </div>
 
         {/* Spotify Account Card */}
@@ -191,33 +191,34 @@ export function SettingsPage() {
 
           <div className="space-y-5">
             <div className="space-y-2">
-              <div className="text-xs font-medium text-white/65">Default Visualizer</div>
-              <div className="max-w-full overflow-x-auto no-scrollbar">
+              <div className="text-xs font-medium text-white/70">Default Visualizer</div>
+              <div>
                 <GlassTabs
                   aria-label="Default visualizer"
-                  size="md"
+                  size="sm"
+                  wrap
                   value={settings.defaultVisualizer}
                   onValueChange={(val) =>
                     void updateSettings({ defaultVisualizer: val as VisualizerMode })
                   }
-                  highlightClassName="bg-violet-500/85"
+                  highlightClassName="bg-violet-600"
                   options={VISUALIZER_OPTIONS}
                 />
               </div>
             </div>
 
             <div className="space-y-2">
-              <div className="text-xs font-medium text-white/65">Metadata Motion Reactivity</div>
+              <div className="text-xs font-medium text-white/70">Metadata Motion Reactivity</div>
               <GlassTabs
                 aria-label="Metadata motion reactivity"
-                size="md"
+                size="sm"
                 value={settings.metadataReactivity}
                 onValueChange={(val) =>
                   void updateSettings({
                     metadataReactivity: val as 'dynamic' | 'calm',
                   })
                 }
-                highlightClassName="bg-violet-500/85"
+                highlightClassName="bg-violet-600"
                 options={REACTIVITY_OPTIONS}
               />
             </div>

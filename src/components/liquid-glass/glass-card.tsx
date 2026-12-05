@@ -65,8 +65,8 @@ const CARD_OPTICS: GlassOptics = {
 }
 const SHADOW = '0 16.5px 36px rgba(0, 0, 0, 0.08), 0 26.4px 55.9px rgba(0, 0, 0, 0.08)'
 const TINT = 0.85
-/** Dark glass: its own tint colour and cover, a white line just inside the rim and a faint black outline on the very edge. */
-const DARK = { tintColor: '#282828', tint: 0.62, borderColor: '#ffffff', borderAlpha: 0.45, outlineColor: '#000000', outlineAlpha: 0.17 }
+/** Dark glass: deep matte tint and a subtle 10% hairline without harsh white glare. */
+const DARK = { tintColor: '#12111c', tint: 0.78, borderColor: '#ffffff', borderAlpha: 0.1, outlineColor: '#000000', outlineAlpha: 0.2 }
 const BLUR = 3
 
 // The look before the glass draws (first paint, and the permanent look without WebGL2):

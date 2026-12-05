@@ -84,7 +84,7 @@ function registerIpcHandlers(getMainWindow) {
     });
     electron_1.ipcMain.handle('spotify:control-playback', async (event, action, value, uri) => {
         assertTrustedSender(event);
-        const validActions = ['play', 'pause', 'next', 'previous', 'seek', 'volume'];
+        const validActions = ['play', 'pause', 'next', 'previous', 'seek', 'volume', 'shuffle', 'repeat'];
         if (typeof action !== 'string' || !validActions.includes(action)) {
             return { ok: false, error: 'Invalid playback action.' };
         }

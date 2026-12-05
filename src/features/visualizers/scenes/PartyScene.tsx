@@ -547,13 +547,7 @@ function RadialBars({
     <>
       <instancedMesh key={`m${count}`} ref={main} args={[undefined, undefined, count]} frustumCulled={false}>
         <boxGeometry args={[1, 1, 1]} />
-        <meshStandardMaterial
-          color="#ffffff"
-          metalness={0.65}
-          roughness={0.22}
-          emissive="#ffffff"
-          emissiveIntensity={0.32}
-        />
+        <meshBasicMaterial color="#ffffff" toneMapped={false} />
       </instancedMesh>
       <instancedMesh
         key={`r${count}`}
@@ -792,8 +786,8 @@ function Shards({
   useLayoutEffect(() => {
     const m = ref.current;
     if (!m) return;
-    const list = [cols.c1, cols.c2, cols.c3, new THREE.Color('#ffffff')];
-    for (let i = 0; i < count; i++) m.setColorAt(i, list[i % 4]);
+    const list = [cols.c1, cols.c2, cols.c3];
+    for (let i = 0; i < count; i++) m.setColorAt(i, list[i % 3]);
     if (m.instanceColor) m.instanceColor.needsUpdate = true;
   }, [cols, count]);
 
@@ -820,13 +814,13 @@ function Shards({
   return (
     <instancedMesh key={count} ref={ref} args={[undefined, undefined, count]} frustumCulled={false}>
       <octahedronGeometry args={[1, 0]} />
-      <meshStandardMaterial
+      <meshBasicMaterial
         color="#ffffff"
-        metalness={0.75}
-        roughness={0.2}
-        flatShading
-        emissive="#ffffff"
-        emissiveIntensity={0.12}
+        transparent
+        opacity={0.72}
+        blending={THREE.AdditiveBlending}
+        depthWrite={false}
+        toneMapped={false}
       />
     </instancedMesh>
   );
@@ -912,10 +906,10 @@ function CameraRig({ audio, move }: { audio: AudioRef; move: number }) {
     const t = clock.elapsedTime;
     camera.position.set(
       Math.sin(t * 0.15) * 1.4 * move,
-      2.4 + Math.sin(t * 0.11) * 0.25 * move,
-      10.5 - audio.current.beat * 0.1 * move,
+      2.6 + Math.sin(t * 0.11) * 0.25 * move,
+      11.8 - audio.current.beat * 0.1 * move,
     );
-    camera.lookAt(0, 0.55, 0);
+    camera.lookAt(0, 0.35, 0);
   });
 
   return null;

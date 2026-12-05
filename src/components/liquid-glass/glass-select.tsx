@@ -38,10 +38,10 @@ export function GlassSelect({ label, options, value, defaultValue, onValueChange
         <SelectLabel className="text-sm font-medium text-neutral-900 dark:text-white">{label}</SelectLabel>
         <SelectTrigger
           data-glass-host=""
-          className="flex h-12 w-full cursor-pointer items-center justify-between rounded-full border border-black/10 bg-white/60 pr-4 pl-5 text-[15px] font-medium text-neutral-900 outline-none select-none focus-visible:ring-2 focus-visible:ring-[#3291FF] focus-visible:ring-offset-2 disabled:cursor-not-allowed disabled:opacity-40 dark:border-white/15 dark:bg-white/10 dark:text-white data-[glass-tone=dark]:text-white data-[glass-tone=light]:text-neutral-900"
+          className="flex h-11 w-full cursor-pointer items-center justify-between gap-2 rounded-full border border-white/10 bg-[#12121d]/80 pr-4 pl-5 text-sm font-medium text-white outline-none select-none focus-visible:ring-2 focus-visible:ring-[#3291FF] focus-visible:ring-offset-2 disabled:cursor-not-allowed disabled:opacity-40 data-[glass-tone=dark]:text-white data-[glass-tone=light]:text-neutral-900"
         >
           <GlassPopupAnchor popup={popup} />
-          <SelectValue />
+          <SelectValue className="truncate text-left" />
           <svg aria-hidden viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" className="size-4 shrink-0 opacity-60">
             <path d="m6 9 6 6 6-6" />
           </svg>
@@ -50,18 +50,18 @@ export function GlassSelect({ label, options, value, defaultValue, onValueChange
       <SelectContent
         data-glass-popup=""
         data-glass-skip=""
-        sideOffset={12}
-        className="rounded-3xl p-1.5 text-[15px] text-neutral-900 outline-none data-[glass-tone=dark]:text-white data-[glass-tone=light]:text-neutral-900"
+        sideOffset={10}
+        className="min-w-[240px] rounded-3xl p-1.5 text-sm text-white outline-none data-[glass-tone=dark]:text-white data-[glass-tone=light]:text-neutral-900"
       >
         <GlassPopupSurface popup={popup} />
-        <SelectList className="max-h-72 overflow-y-auto rounded-[18px] outline-none">
+        <SelectList className="max-h-72 overflow-y-auto rounded-[18px] outline-none space-y-0.5">
           {options.map((o, i) => (
             <SelectItem
               key={o.value}
               value={o.value}
               disabled={o.disabled}
               style={{ '--glass-i': i } as CSSProperties}
-              className="relative flex h-10 cursor-pointer items-center rounded-2xl px-3.5 font-medium outline-none select-none data-[disabled]:cursor-not-allowed data-[disabled]:opacity-40 data-[highlighted]:bg-black/8 data-[selected]:font-semibold dark:data-[highlighted]:bg-white/12"
+              className="relative flex min-h-10 cursor-pointer items-center rounded-2xl px-3.5 py-2 leading-snug font-medium outline-none select-none data-[disabled]:cursor-not-allowed data-[disabled]:opacity-40 data-[highlighted]:bg-white/10 data-[selected]:font-semibold"
             >
               {o.label}
             </SelectItem>

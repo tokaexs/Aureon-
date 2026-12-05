@@ -2,7 +2,6 @@ import { motion } from 'framer-motion';
 import {
   Maximize2,
   Minimize2,
-  MicVocal,
   Pause,
   Play,
   SkipBack,
@@ -11,11 +10,10 @@ import {
 import {
   GlassButtonGroup,
   GlassButtonGroupItem,
-  GlassButtonGroupSeparator,
 } from '@/components/liquid-glass/glass-button-group';
 import { GlassTabs } from '@/components/liquid-glass/glass-tabs';
 import { SmoothProgressBar } from '@/components/playback/SmoothProgressBar';
-import { getElectronAPI } from '@/services/electronBridge';
+import { toggleAppFullscreen } from '@/hooks/useKeyboardShortcuts';
 import { useSonoraStore } from '@/store/useSonoraStore';
 import { VisualizerMode } from '@/types/sonora';
 
@@ -39,7 +37,6 @@ export function PlaybackDock({ onControl }: PlaybackDockProps) {
   const windowState = useSonoraStore((s) => s.windowState);
   const hudVisible = useSonoraStore((s) => s.hudVisible);
   const hideControlsInFullscreen = useSonoraStore((s) => s.settings.hideControlsInFullscreen);
-  const api = getElectronAPI();
 
   const track = playback.track;
   const hideInFullscreen =
@@ -50,12 +47,12 @@ export function PlaybackDock({ onControl }: PlaybackDockProps) {
       initial={{ opacity: 0, y: 18 }}
       animate={{ opacity: hideInFullscreen ? 0 : 1, y: hideInFullscreen ? 24 : 0 }}
       exit={{ opacity: 0, y: 18 }}
-      transition={{ duration: 0.24, ease: [0.22, 1, 0.36, 1] }}
+      transition={{ duration: 0.22, ease: [0.22, 1, 0.36, 1] }}
       className={`absolute bottom-4 left-1/2 -translate-x-1/2 z-30 w-[min(calc(100%-32px),860px)] will-change-[transform,opacity] ${
         hideInFullscreen ? 'pointer-events-none' : ''
       }`}
     >
-      <div className="glass-surface rounded-[26px] px-4 sm:px-5 py-3">
+      <div className="glass-surface rounded-[24px] px-4 sm:px-5 py-3">
         {/* 60fps Smooth Progress Scrubber */}
         <SmoothProgressBar
           durationMs={track?.durationMs ?? 0}
@@ -64,7 +61,7 @@ export function PlaybackDock({ onControl }: PlaybackDockProps) {
           showThumb={false}
           onSeek={(targetMs) => onControl('seek', targetMs)}
           fillGradient="linear-gradient(90deg, var(--sonora-primary), var(--sonora-accent))"
-          glowShadow="0 0 14px var(--sonora-glow)"
+          glowShadow="none"
         />
 
         <div className="flex items-center justify-between gap-3">
@@ -72,13 +69,13 @@ export function PlaybackDock({ onControl }: PlaybackDockProps) {
           <button
             type="button"
             onClick={() => setRoute('now-playing')}
-            className="flex items-center gap-3 min-w-0 flex-1 max-w-[230px] text-left rounded-xl hover:bg-white/[0.04] p-1 -m-1 transition-colors duration-150"
+            className="flex items-center gap-3 min-w-0 flex-1 max-w-[230px] text-left rounded-xl hover:bg-white/[0.05] p-1 -m-1 transition-colors duration-150"
           >
             {track?.albumArtUrl ? (
               <img
                 src={track.albumArtUrl}
                 alt={track.album}
-                className="h-10 w-10 rounded-xl object-cover ring-1 ring-white/20 shadow-lg shrink-0"
+                className="h-10 w-10 rounded-xl object-cover ring-1 ring-white/15 shrink-0"
               />
             ) : (
               <div className="h-10 w-10 rounded-xl bg-white/5 ring-1 ring-white/10 shrink-0" />
@@ -93,9 +90,9 @@ export function PlaybackDock({ onControl }: PlaybackDockProps) {
             </div>
           </button>
 
-          {/* Liquid Glass Transport Controls (40px row) */}
+          {/* Transport Controls */}
           <GlassButtonGroup aria-label="Dock playback transport" size="md" disabled={!track}>
-            <GlassButtonGroup size="md" material="tinted" className="bg-neutral-900 text-white">
+            <GlassButtonGroup size="md" material="tinted" className="bg-neutral-900/90 text-white">
               <GlassButtonGroupItem
                 aria-label="Previous track"
                 title="Previous track"
@@ -105,7 +102,7 @@ export function PlaybackDock({ onControl }: PlaybackDockProps) {
                 <SkipBack className="fill-current" />
               </GlassButtonGroupItem>
             </GlassButtonGroup>
-            <GlassButtonGroup size="md" material="tinted" className="bg-violet-600 text-white">
+            <GlassButtonGroup size="md" material="tinted" className="bg-violet-600 text-white border-violet-400/40">
               <GlassButtonGroupItem
                 aria-label={playback.isPlaying ? 'Pause' : 'Play'}
                 title={playback.isPlaying ? 'Pause (Space)' : 'Play (Space)'}
@@ -119,7 +116,7 @@ export function PlaybackDock({ onControl }: PlaybackDockProps) {
                 )}
               </GlassButtonGroupItem>
             </GlassButtonGroup>
-            <GlassButtonGroup size="md" material="tinted" className="bg-neutral-900 text-white">
+            <GlassButtonGroup size="md" material="tinted" className="bg-neutral-900/90 text-white">
               <GlassButtonGroupItem
                 aria-label="Next track"
                 title="Next track"
@@ -131,7 +128,7 @@ export function PlaybackDock({ onControl }: PlaybackDockProps) {
             </GlassButtonGroup>
           </GlassButtonGroup>
 
-          {/* Liquid Glass Visualizer Switcher & Quick Toggles */}
+          {/* Visualizer Switcher & Fullscreen Toggle */}
           <div className="flex items-center gap-2 shrink-0">
             <div className="hidden lg:block">
               <GlassTabs
@@ -143,33 +140,21 @@ export function PlaybackDock({ onControl }: PlaybackDockProps) {
                   setVisualizer(mode);
                   setRoute(mode === 'lyrics' ? 'lyrics' : 'now-playing');
                 }}
-                highlightClassName="bg-violet-500/85"
+                highlightClassName="bg-violet-600"
                 options={VISUALIZER_OPTIONS}
               />
             </div>
 
             <GlassButtonGroup
-              aria-label="Dock view toggles"
+              aria-label="Dock fullscreen control"
               size="sm"
               material="tinted"
-              className="bg-neutral-900 text-white"
+              className="bg-neutral-900/90 text-white"
             >
               <GlassButtonGroupItem
-                aria-label="Open Lyrics View"
-                title="Open Lyrics View"
-                onClick={() => {
-                  setVisualizer('lyrics');
-                  setRoute('lyrics');
-                }}
-                className={`px-0 ${visualizer === 'lyrics' ? 'text-violet-glow' : ''}`}
-              >
-                <MicVocal />
-              </GlassButtonGroupItem>
-              <GlassButtonGroupSeparator />
-              <GlassButtonGroupItem
-                aria-label={windowState.isFullScreen ? 'Exit Fullscreen' : 'Toggle Fullscreen'}
+                aria-label={windowState.isFullScreen ? 'Exit Fullscreen' : 'Enter Fullscreen'}
                 title={windowState.isFullScreen ? 'Exit Fullscreen (F)' : 'Enter Fullscreen (F)'}
-                onClick={() => api?.window.setFullScreen(!windowState.isFullScreen)}
+                onClick={() => void toggleAppFullscreen()}
                 className="px-0"
               >
                 {windowState.isFullScreen ? <Minimize2 /> : <Maximize2 />}

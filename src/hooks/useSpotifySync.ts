@@ -88,7 +88,7 @@ export function useSpotifySync() {
     if (!isDemoMode || !playback.isPlaying || !playback.track) return;
     const remainingMs = Math.max(250, playback.track.durationMs - playback.progressMs);
     const timer = window.setTimeout(() => {
-      demoControl('next');
+      demoControl('next', undefined, { autoAdvance: true });
     }, remainingMs);
     return () => window.clearTimeout(timer);
   }, [

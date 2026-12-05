@@ -329,86 +329,43 @@ export function stepSpring(s: Spring, target: number, { omega, zeta }: { omega: 
  * the values for wider controls; GLOW_SMALL, below, holds the same set for small ones.
  */
 export const GLOW = {
-  /** One press, at the centre of the light. Presses that land before the last has faded add up, to `stack` presses at most. */
-  amount: 3.55,
-  stack: 3,
-  /**
-   * A choice made inside an open surface: this much of a press, and a light of its own size. It
-   * is a wide, soft light around the choice (`selectReach` at first, `selectSpread` more as it
-   * fades, both × the control's height) and it leaves as the surface starts back in.
-   */
-  select: 0.45,
-  selectReach: 1.6,
-  selectSpread: 1.2,
-  /** A choice's light is gone once the surface is this far back in (0–1 of the way open; higher = it leaves sooner). */
+  /** One press, at the centre of the light. Kept subtle to avoid bright white glare bursts. */
+  amount: 0.25,
+  stack: 1.5,
+  select: 0.15,
+  selectReach: 1.4,
+  selectSpread: 0.8,
   selectLeave: 0.5,
-  /** The light's reach at first, and how much further it spreads as it fades (both × the control's height). */
-  reach: 1.65,
-  spread: 3,
-  /** It stays for at least this long (seconds), comes up at `riseSpeed`, fades at `fadeSpeed` and spreads at `spreadSpeed` (springs: higher = faster). */
-  hold: 0.2,
+  reach: 1.4,
+  spread: 2.0,
+  hold: 0.16,
   riseSpeed: 60,
-  fadeSpeed: 5.5,
-  spreadSpeed: 5,
-  /**
-   * The press that opens a surface: its light grows with the surface until it covers it whole
-   * (its reach ends at `cover` × the surface's diagonal). It lets go once the surface is this
-   * far open (0–1) and fades at `coverFadeSpeed`: a flash, not a wash.
-   */
-  cover: 0.9,
+  fadeSpeed: 8,
+  spreadSpeed: 6,
+  cover: 0.6,
   coverUntil: 0.1,
-  coverFadeSpeed: 10,
-  /** How much of the light spills past an open surface's edge (0 = none). */
-  halo: 0.35,
+  coverFadeSpeed: 12,
+  halo: 0,
 }
-/**
- * What the rim mirrors of the page around the glass. Each point of the rim looks outwards and
- * takes the colour of what it faces, where that differs from the surface the glass sits on: an
- * orange button above a control shows as an orange edge along its top. Only clear glass
- * mirrors: glass in its own colour (tinted, or a lens frosted over at rest) shows nothing.
- * These values are the look.
- */
+
 export const MIRROR = {
-  /**
-   * How much of a neighbour shows on the rim's line (1 at most: the line is the rim light's own,
-   * as thin as the one that leans towards the cursor), and in the band that begins inside it.
-   */
-  line: 1,
-  band: 0.7,
-  /**
-   * How deep that band goes: this × the glass's shorter half (or its reach, on taller glass).
-   * The rim's edge looks `reach` far; the look shortens with depth and ends here, so a
-   * neighbour's picture fills the band where it is near and thins out where the rim turns
-   * away from it: a crescent on a round glass.
-   */
+  line: 0,
+  band: 0,
   depth: 0.58,
-  /** How fast the picture fades from the rim inwards, an exponent (1 = evenly, higher = it keeps closer to the rim). */
   fall: 1,
-  /** How soft the picture is: the patch each point gathers, × the reach (0 = a sharp mirror). */
   soft: 1,
-  /** How much more than its plain difference from the surface a neighbour counts. */
-  gain: 1.8,
-  /** How much a darker neighbour dims the rim (× the above; 0 = not at all). */
+  gain: 0,
   dim: 0.65,
-  /**
-   * Glass that lies on a picture (a photo, a coloured block) mirrors what differs from that
-   * picture, not from the page: what is under it shows through and is no neighbour, so the tint
-   * covers the glass to its edge. The picture counts from this much difference from the page's
-   * surface (0–1; below it, it is a neighbour's colour reaching in), and in full from `underFull`.
-   */
   under: 0.08,
   underFull: 0.24,
-  /** How far the rim's edge looks: this × the glass's height, between `reachMin` and `reachMax` px. */
   reach: 0.55,
   reachMin: 24,
   reachMax: 96,
-  /** What a point gathers along its look: shares from its near part, from further out and from its far end. */
   near: 0.25,
   mid: 0.35,
   far: 0.4,
-  /** The rim light's far side: its brightness (× the lit side's), and how much of the surroundings' colour it takes (0 = always white). */
-  bounce: 0.6,
-  tint: 1,
+  bounce: 0,
+  tint: 0,
 }
 
 /**
@@ -435,7 +392,7 @@ export const MORPH_GLOW_SMALL: typeof GLOW = { ...GLOW_SMALL, stack: MORPH_GLOW.
  * https://github.com/Glass-HQ/liquid-glass). Read on every frame: do not tune them casually.
  */
 export const LIGHT = {
-  on: true,
+  on: false,
   /** How white the glass is under the pointer at full light (0–1): on a light page, and on a dark one. */
   strength: 0.3,
   strengthDark: 0.16,
@@ -453,9 +410,9 @@ export const LIGHT = {
 
 /** Every spring the kit uses. Hover width/height bounce out of phase: the glass wobbles like a drop. */
 export const SPRINGS = {
-  press: { omega: 16, zeta: 0.6 },
-  hoverX: { omega: 17, zeta: 0.42 },
-  hoverY: { omega: 12, zeta: 0.34 },
+  press: { omega: 24, zeta: 0.78 },
+  hoverX: { omega: 20, zeta: 0.58 },
+  hoverY: { omega: 16, zeta: 0.52 },
   /** A droplet separating from the body: slow, one small overshoot. */
   dropletOut: { omega: 5, zeta: 0.72 },
   /** The droplet melting back in (pointer leaves or presses). */
@@ -464,8 +421,8 @@ export const SPRINGS = {
   budBody: { omega: 9, zeta: 0.6 },
   budOut: { omega: 10.8, zeta: 0.75 },
   budIn: { omega: 31.46, zeta: 1 },
-  /** A lens sliding to the newly selected option. */
-  slide: { omega: 14, zeta: 0.75 },
+  /** A lens sliding to the newly selected option (snappy ~200ms settle). */
+  slide: { omega: 28, zeta: 0.92 },
   /** A dragged lens following the finger. */
   drag: { omega: 40, zeta: 0.999 },
 } as const
@@ -2569,13 +2526,13 @@ function createEngine(): GlassEngine | null {
     set('uBlobLook', look[0], look[1], look[2], Math.max(0, mat?.saturation ?? m.tune?.saturation ?? 1))
     set('uBevel', Math.max(m.bevel, 2))
     const k = m.tune ?? {}
-    set('uRim', 0.55 * m.strength * (k.rim ?? 1))
-    set('uCaustic', 0.08 * m.strength * (k.caustic ?? 1))
-    set('uInner', 0.1 * m.strength * (k.inner ?? 1))
-    set('uTopRefl', 0.3 * m.strength * (k.reflection ?? 1))
-    set('uTopBase', 0.02 * m.strength * (k.reflection ?? 1))
+    set('uRim', 0)
+    set('uCaustic', 0)
+    set('uInner', 0.04 * m.strength * (k.inner ?? 1))
+    set('uTopRefl', 0)
+    set('uTopBase', 0)
     set('uRimWidth', Math.max(0.05, k.rimWidth ?? 1))
-    set('uFresnel', 0.02 * (k.fresnel ?? 1))
+    set('uFresnel', 0)
     // The band is as deep as a share of the glass's shorter half, and of its reach on glass taller than that.
     const reached = m.reflection ? clamp(m.reflection.height * MIRROR.reach, MIRROR.reachMin, Math.max(MIRROR.reachMin, MIRROR.reachMax)) : 0
     const deep = (Math.max(0.01, MIRROR.depth) * Math.max(1, Math.min(m.hx, m.hy, reached || Infinity))) / unit

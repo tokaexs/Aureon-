@@ -74,8 +74,8 @@ export function ConnectSpotifyPage({ onConnected }: ConnectSpotifyPageProps) {
               <Wifi className="h-5 w-5" />
             </div>
             <div>
-              <h2 className="font-display text-2xl font-bold text-white">Spotify Connection</h2>
-              <p className="text-xs text-white/55">Official OAuth 2.0 PKCE • Zero Client Secrets</p>
+              <h1 className="font-display text-2xl font-bold text-white">Spotify Connection</h1>
+              <p className="text-xs text-white/55">Official OAuth 2.0 PKCE &bull; Zero Client Secrets</p>
             </div>
           </div>
 
@@ -157,11 +157,15 @@ export function ConnectSpotifyPage({ onConnected }: ConnectSpotifyPageProps) {
                   placeholder="Enter your Spotify Developer Client ID"
                   className="w-full rounded-xl border border-white/12 bg-black/40 px-4 py-3 text-sm text-white placeholder-white/30 focus:border-violet-electric focus:outline-none transition-colors duration-200"
                 />
-                <p className="mt-2 text-[11px] text-white/45 flex flex-wrap items-center justify-between gap-2">
+                <p className="mt-2 text-[11px] text-white/50 flex flex-wrap items-center justify-between gap-2">
                   <span>Redirect URI: http://127.0.0.1:43821/callback</span>
                   <button
                     type="button"
-                    onClick={() => api?.system.openExternal('https://developer.spotify.com/dashboard')}
+                    onClick={() => {
+                      const url = 'https://developer.spotify.com/dashboard';
+                      if (api) void api.system.openExternal(url);
+                      else window.open(url, '_blank', 'noopener,noreferrer');
+                    }}
                     className="inline-flex items-center gap-1 text-violet-glow hover:underline"
                   >
                     Spotify Dashboard <ExternalLink className="h-3 w-3" />
@@ -202,7 +206,7 @@ export function ConnectSpotifyPage({ onConnected }: ConnectSpotifyPageProps) {
                 size="lg"
                 material="clear"
                 tint={0.35}
-                onClick={enterDemoMode}
+                onClick={() => enterDemoMode({ navigate: true })}
               >
                 Use Demo Mode
               </GlassButton>

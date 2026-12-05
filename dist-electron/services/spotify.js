@@ -412,6 +412,14 @@ async function controlPlayback(action, value, uri) {
             case 'volume':
                 endpoint = `/me/player/volume?volume_percent=${Math.min(100, Math.max(0, Math.round(value ?? 50)))}`;
                 break;
+            case 'shuffle':
+                endpoint = `/me/player/shuffle?state=${value ? 'true' : 'false'}`;
+                break;
+            case 'repeat': {
+                const state = value === 2 ? 'track' : value === 1 ? 'context' : 'off';
+                endpoint = `/me/player/repeat?state=${state}`;
+                break;
+            }
         }
         const res = await spotifyFetch(endpoint, { method, body });
         if (res.status === 204 || res.status === 200 || res.status === 202) {

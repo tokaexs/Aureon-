@@ -54,61 +54,42 @@
 }
 
 .glass-surface {
-  background: linear-gradient(
-    145deg,
-    rgba(28, 20, 32, 0.84) 0%,
-    rgba(12, 10, 18, 0.9) 100%
-  );
-  border: 1px solid rgba(255, 255, 255, 0.14);
-  box-shadow:
-    inset 0 1px 0 0 rgba(255, 255, 255, 0.2),
-    0 24px 64px -16px rgba(0, 0, 0, 0.78);
+  background: rgba(14, 13, 22, 0.84);
+  backdrop-filter: blur(20px);
+  -webkit-backdrop-filter: blur(20px);
+  border: 1px solid rgba(255, 255, 255, 0.09);
+  box-shadow: 0 20px 50px -16px rgba(0, 0, 0, 0.72);
 }
 
 .sonora-glass-panel {
-  background: linear-gradient(
-    155deg,
-    rgba(28, 18, 40, 0.72) 0%,
-    rgba(10, 7, 16, 0.86) 55%,
-    rgba(16, 10, 26, 0.8) 100%
-  );
-  border: 1px solid rgba(255, 255, 255, 0.2);
-  box-shadow:
-    inset 0 1px 0 0 rgba(255, 255, 255, 0.4),
-    inset 1px 0 0 0 rgba(255, 255, 255, 0.1),
-    inset 0 -1px 0 0 rgba(255, 255, 255, 0.08),
-    0 24px 64px rgba(0, 0, 0, 0.68),
-    0 0 42px -12px var(--sonora-glow);
+  background: rgba(13, 12, 21, 0.84);
+  backdrop-filter: blur(22px);
+  -webkit-backdrop-filter: blur(22px);
+  border: 1px solid rgba(255, 255, 255, 0.09);
+  box-shadow: 0 22px 54px -14px rgba(0, 0, 0, 0.75);
   transform: translateZ(0);
 }
 
 .liquid-glass-card {
-  background: linear-gradient(
-    145deg,
-    var(--sonora-glass-tint, rgba(32, 16, 28, 0.68)) 0%,
-    rgba(10, 7, 14, 0.78) 100%
-  );
-  border: 1px solid var(--sonora-glass-border, rgba(255, 255, 255, 0.24));
-  box-shadow:
-    inset 0 1px 0 0 rgba(255, 255, 255, 0.36),
-    inset 0 -1px 0 0 rgba(255, 255, 255, 0.07),
-    0 24px 60px rgba(0, 0, 0, 0.5);
-  transition: border-color 1.1s ease, background 1.1s ease;
+  background: rgba(14, 13, 22, 0.82);
+  backdrop-filter: blur(20px);
+  -webkit-backdrop-filter: blur(20px);
+  border: 1px solid rgba(255, 255, 255, 0.09);
+  box-shadow: 0 20px 48px -12px rgba(0, 0, 0, 0.65);
+  transition: border-color 0.25s ease, background-color 0.25s ease;
   transform: translateZ(0);
 }
 
 .glass-pill {
-  background: rgba(14, 12, 22, 0.78);
-  border: 1px solid rgba(255, 255, 255, 0.14);
-  box-shadow:
-    inset 0 1px 0 0 rgba(255, 255, 255, 0.14),
-    0 12px 32px -8px rgba(0, 0, 0, 0.6);
+  background: rgba(14, 12, 22, 0.82);
+  backdrop-filter: blur(16px);
+  -webkit-backdrop-filter: blur(16px);
+  border: 1px solid rgba(255, 255, 255, 0.1);
+  box-shadow: 0 10px 28px -8px rgba(0, 0, 0, 0.55);
 }
 
 .text-glow {
-  text-shadow:
-    0 0 36px var(--sonora-glow),
-    0 2px 16px rgba(0, 0, 0, 0.5);
+  text-shadow: 0 4px 24px rgba(0, 0, 0, 0.75);
 }
 
 .lyrics-mask {
@@ -137,9 +118,9 @@
   );
 }
 
-/* Lightweight static radial sheen instead of expensive SVG feTurbulence */
+/* Subtle matte backdrop stabilizer */
 .film-grain {
-  background: radial-gradient(circle at 50% 0%, rgba(255, 255, 255, 0.025), transparent 60%);
+  background: transparent;
 }
 
 /* Hide scrollbars cleanly in lyrics stage while preserving scroll */

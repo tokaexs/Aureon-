@@ -6,8 +6,17 @@ export type ScreenRoute =
   | 'now-playing'
   | 'visualizers'
   | 'lyrics'
+  | 'playlists'
   | 'recently-played'
   | 'settings';
+
+export interface SonoraPlaylist {
+  id: string;
+  name: string;
+  description: string;
+  trackIds: string[];
+  isCustom?: boolean;
+}
 
 export type ThemePreset = 'dynamic' | 'crimson-noir' | 'midnight-violet' | 'deep-obsidian' | 'aurora-blue';
 
@@ -136,7 +145,7 @@ export interface SonoraElectronAPI {
     getCurrentPlayback: () => Promise<PlaybackState>;
     getRecentlyPlayed: (limit?: number) => Promise<RecentlyPlayedItem[]>;
     controlPlayback: (
-      action: 'play' | 'pause' | 'next' | 'previous' | 'seek' | 'volume',
+      action: 'play' | 'pause' | 'next' | 'previous' | 'seek' | 'volume' | 'shuffle' | 'repeat',
       value?: number,
       uri?: string
     ) => Promise<{ ok: boolean; error?: string }>;

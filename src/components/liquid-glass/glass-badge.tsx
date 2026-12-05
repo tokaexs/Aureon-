@@ -1,6 +1,6 @@
 import { useEffect, useRef } from 'react'
 
-import { drawAround, drawDom } from './dom-snapshot'
+import { drawDom } from './dom-snapshot'
 import { GlassStyles } from './glass-layer'
 import { getGlassEngine, rgbCss, surfaceColorOf, type GlassView, type Rgb } from './engine'
 
@@ -17,10 +17,10 @@ export type GlassBadgeProps = {
 
 const OPTION_UNITS = 80
 const OPTICS = (OPTION_UNITS * 1.35) / 120
-const HOVER_SPEED = 3.5
-const HOVER_ACCEL = 1.6
 
-export function GlassBadge({ children, dotColor, speed = 0.4, tint = 0.82, className = '' }: GlassBadgeProps) {
+export function GlassBadge({ children, dotColor: _dotColor, speed: _speed, tint = 0.82, className = '' }: GlassBadgeProps) {
+  void _dotColor
+  void _speed
   const canvasRef = useRef<HTMLCanvasElement>(null)
 
   useEffect(() => {
@@ -35,12 +35,7 @@ export function GlassBadge({ children, dotColor, speed = 0.4, tint = 0.82, class
     let surface: Rgb = [1, 1, 1]
     let paint = 'blue'
     let ink = 'white'
-    let dot = 'white'
     let font = '600 12px sans-serif'
-    let offset = 0
-    let still = false
-    let rate = 1
-    let hovered = false
     const snap = { canvas: document.createElement('canvas'), small: document.createElement('canvas'), stale: true, at: 0 }
 
     const measure = () => {
@@ -55,7 +50,6 @@ export function GlassBadge({ children, dotColor, speed = 0.4, tint = 0.82, class
       if (had) host.dataset.glassReady = ''
       paint = rgbCss([p[0], p[1], p[2]])
       ink = st.color
-      dot = dotColor ?? st.color
       font = `${st.fontWeight} ${st.fontSize} ${st.fontFamily}`
       snap.stale = true
     }
@@ -65,13 +59,7 @@ export function GlassBadge({ children, dotColor, speed = 0.4, tint = 0.82, class
       ctx,
       dirty: true,
       visible: false,
-      step: (dt, reduced) => {
-        still = reduced
-        if (reduced || !view.visible) return false
-        rate += ((hovered ? HOVER_SPEED : 1) - rate) * Math.min(1, dt * HOVER_ACCEL)
-        offset += dt * speed * rate
-        return true
-      },
+      step: () => false,
       lens: (refresh) => {
         if (refresh || !w) measure()
         if (w < 2 || h < 2) return null
@@ -145,43 +133,19 @@ export function GlassBadge({ children, dotColor, speed = 0.4, tint = 0.82, class
               back.textBaseline = 'middle'
               back.fillStyle = ink
               const mid = h / 2 + 0.5
-              if (still) {
-                back.textAlign = 'center'
-                back.fillText(children, w / 2, mid)
-                return
-              }
-              const tw = back.measureText(children).width + 12
-              back.textAlign = 'left'
-              for (let x = -((offset % 1) * tw) - tw; x < w + tw; x += tw) {
-                back.fillStyle = ink
-                back.fillText(children, x + 6, mid)
-                back.fillStyle = dot
-                back.fillRect(x - 2, h / 2 - 1.5, 4, 4)
-              }
+              back.textAlign = 'center'
+              back.fillText(children, w / 2, mid)
             },
-            refract: 22 * OPTICS,
-            magnify: 0.1,
-            dispersion: 0.12,
+            refract: 14 * OPTICS,
+            magnify: 0.06,
+            dispersion: 0.04,
             blurCenter: 0,
-            blurEdge: 2.2,
+            blurEdge: 1.8,
             frost: 0,
           },
-          cursorLight: true,
-          pointerLight: true,
-          // What the rim of a clear badge mirrors: the page around it. A badge in its own
-          // colour (`tint` above a clear button's 0.6) mirrors nothing.
-          reflection:
-            tint > 0.6
-              ? undefined
-              : {
-                  height: h,
-                  paint: (around, reach) => {
-                    drawAround(around, document.body, { left: box.left - padX, top: box.top - padTop, width: w + 2 * padX, height: h + padTop + padBottom }, reach, {
-                      skip: (el) => el === host || el.hasAttribute('data-glass-skip'),
-                      onStale: dirty,
-                    })
-                  },
-                },
+          cursorLight: false,
+          pointerLight: false,
+          reflection: undefined,
           screenX: box.left + w / 2,
           screenY: box.top + h / 2,
         }
@@ -207,30 +171,20 @@ export function GlassBadge({ children, dotColor, speed = 0.4, tint = 0.82, class
     ro.observe(host)
     const parent = host.offsetParent
     if (parent) ro.observe(parent)
-    const enter = (e: Event) => {
-      if ((e as PointerEvent).pointerType === 'mouse') hovered = true
-    }
-    const leave = () => {
-      hovered = false
-    }
-    parent?.addEventListener('pointerenter', enter)
-    parent?.addEventListener('pointerleave', leave)
     engine.add(view)
     return () => {
       engine.remove(view)
       ctx.clearRect(0, 0, canvas.width, canvas.height)
       io.disconnect()
       ro.disconnect()
-      parent?.removeEventListener('pointerenter', enter)
-      parent?.removeEventListener('pointerleave', leave)
       delete host.dataset.glassReady
     }
-  }, [children, dotColor, speed, tint])
+  }, [children, tint])
 
   return (
     <span
       data-glass-host=""
-      className={`pointer-events-none inline-flex h-[22px] w-16 items-center overflow-visible rounded-full bg-[#3291FF] text-xs leading-none font-semibold tracking-[-0.01em] [:where(&)]:text-white ${className}`}
+      className={`pointer-events-none inline-flex h-[24px] px-3 items-center justify-center overflow-visible rounded-full bg-emerald-600/85 text-[11px] leading-none font-semibold tracking-wide [:where(&)]:text-white ${className}`}
     >
       <GlassStyles />
       <canvas
@@ -239,22 +193,7 @@ export function GlassBadge({ children, dotColor, speed = 0.4, tint = 0.82, class
         style={{ position: 'absolute', maxWidth: 'none', pointerEvents: 'none', width: 0, height: 0 }}
       />
       <span className="sr-only">{children}</span>
-      {/* CSS fallback until the glass draws (and without WebGL2). */}
-      <span
-        aria-hidden
-        data-glass-fallback=""
-        className="flex w-full overflow-hidden rounded-full [mask-image:linear-gradient(to_right,transparent,#000_18%,#000_82%,transparent)] motion-reduce:hidden"
-      >
-        <span data-glass-marquee="" className="flex w-max shrink-0 items-center">
-          {Array.from({ length: 4 }, (_, i) => (
-            <span key={i} className="flex items-center">
-              <span className="px-1">{children}</span>
-              <span className="size-1" style={{ background: dotColor ?? 'currentColor' }} />
-            </span>
-          ))}
-        </span>
-      </span>
-      <span aria-hidden data-glass-fallback="" className="hidden w-full text-center motion-reduce:block">
+      <span aria-hidden data-glass-fallback="" className="w-full text-center">
         {children}
       </span>
     </span>

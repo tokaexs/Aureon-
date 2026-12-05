@@ -8,10 +8,11 @@ import { PlaybackDock } from '@/components/playback/PlaybackDock';
 import { VisualEngine } from '@/features/visualizers/VisualEngine';
 import { useKeyboardShortcuts } from '@/hooks/useKeyboardShortcuts';
 import { useSpotifySync } from '@/hooks/useSpotifySync';
+import { LyricsPage } from '@/pages/LyricsPage';
 import { NowPlayingPage } from '@/pages/NowPlayingPage';
+import { PlaylistsPage } from '@/pages/PlaylistsPage';
 import { WelcomePage } from '@/pages/WelcomePage';
 import { getElectronAPI } from '@/services/electronBridge';
-import { DEMO_TRACKS } from '@/services/mockSpotify';
 import { useSonoraStore } from '@/store/useSonoraStore';
 import { RecentlyPlayedItem } from '@/types/sonora';
 import { getLiveProgressMs, syncPlaybackClock } from '@/utils/playbackClock';
@@ -40,12 +41,26 @@ const queryClient = new QueryClient({
 
 const PAGE_EASE = [0.22, 1, 0.36, 1] as const;
 
+export type PlaybackAction =
+  | 'play'
+  | 'pause'
+  | 'next'
+  | 'previous'
+  | 'seek'
+  | 'volume'
+  | 'shuffle'
+  | 'repeat';
+
 function SonoraShell() {
   const api = getElectronAPI();
   const route = useSonoraStore((s) => s.route);
   const setRoute = useSonoraStore((s) => s.setRoute);
+  const visualizer = useSonoraStore((s) => s.visualizer);
   const isDemoMode = useSonoraStore((s) => s.isDemoMode);
   const demoControl = useSonoraStore((s) => s.demoControl);
+  const playDemoTrackById = useSonoraStore((s) => s.playDemoTrackById);
+  const setShuffleOn = useSonoraStore((s) => s.setShuffleOn);
+  const setRepeatState = useSonoraStore((s) => s.setRepeatState);
   const loadSettings = useSonoraStore((s) => s.loadSettings);
   const autoHideHudInFullscreen = useSonoraStore((s) => s.settings.autoHideHudInFullscreen);
   const reducedMotion = useSonoraStore((s) => s.settings.reducedMotion);
@@ -81,17 +96,54 @@ function SonoraShell() {
   );
 
   const handlePlaybackControl = useCallback(
-    async (
-      action: 'play' | 'pause' | 'next' | 'previous' | 'seek' | 'volume',
-      value?: number
-    ) => {
+    async (action: PlaybackAction, value?: number) => {
+      if (action === 'shuffle') {
+        const nextShuffle = typeof value === 'number' ? value > 0 : !useSonoraStore.getState().shuffleOn;
+        setShuffleOn(nextShuffle);
+        if (isDemoMode || !api) return;
+        const res = await api.spotify.controlPlayback('shuffle', nextShuffle ? 1 : 0);
+        if (!res.ok && res.error) {
+          toast.error('Shuffle error', { description: res.error });
+          scheduleRefresh(150);
+        } else {
+          scheduleRefresh(300);
+        }
+        return;
+      }
+
+      if (action === 'repeat') {
+        const current = useSonoraStore.getState().repeatState;
+        const nextMode =
+          value === 2
+            ? 'track'
+            : value === 1
+              ? 'context'
+              : value === 0
+                ? 'off'
+                : current === 'off'
+                  ? 'context'
+                  : current === 'context'
+                    ? 'track'
+                    : 'off';
+        setRepeatState(nextMode);
+        if (isDemoMode || !api) return;
+        const enumVal = nextMode === 'track' ? 2 : nextMode === 'context' ? 1 : 0;
+        const res = await api.spotify.controlPlayback('repeat', enumVal);
+        if (!res.ok && res.error) {
+          toast.error('Repeat error', { description: res.error });
+          scheduleRefresh(150);
+        } else {
+          scheduleRefresh(300);
+        }
+        return;
+      }
+
       if (isDemoMode) {
-        if (action !== 'volume') demoControl(action, value);
+        demoControl(action, value);
         return;
       }
       if (!api) return;
 
-      // Debounce high-frequency volume drags so we don't spam Spotify API or hit 429 rate limits
       if (action === 'volume' && typeof value === 'number') {
         const clamped = Math.min(100, Math.max(0, Math.round(value)));
         if (volumeTimerRef.current) window.clearTimeout(volumeTimerRef.current);
@@ -105,7 +157,6 @@ function SonoraShell() {
         return;
       }
 
-      // Immediate optimistic UI & clock sync for zero-latency feel
       const current = useSonoraStore.getState().playback;
       if (action === 'play' || action === 'pause') {
         const nextPlaying = action === 'play';
@@ -139,12 +190,11 @@ function SonoraShell() {
         scheduleRefresh(action === 'next' || action === 'previous' ? 450 : 600);
       }
     },
-    [api, demoControl, isDemoMode, scheduleRefresh]
+    [api, demoControl, isDemoMode, scheduleRefresh, setRepeatState, setShuffleOn]
   );
 
   useKeyboardShortcuts(handlePlaybackControl);
 
-  // Auto-hide HUD in fullscreen on mouse idle
   useEffect(() => {
     if (!isFullScreen || !autoHideHudInFullscreen) {
       setHudVisible(true);
@@ -171,16 +221,11 @@ function SonoraShell() {
 
   const handlePlayRecent = useCallback(
     async (item: RecentlyPlayedItem) => {
-      if (isDemoMode) {
-        const idx = DEMO_TRACKS.findIndex((t) => t.id === item.track.id);
-        if (idx >= 0) {
-          useSonoraStore.setState({ demoTrackIndex: idx, demoProgressMs: 0, demoIsPlaying: true });
-          useSonoraStore.getState().enterDemoMode();
-          toast.info(item.track.title, { description: item.track.artist });
-        }
+      if (isDemoMode || !api) {
+        playDemoTrackById(item.track.id, null, { navigate: true });
+        toast.info(item.track.title, { description: item.track.artist });
         return;
       }
-      if (!api) return;
       const res = await api.spotify.controlPlayback('play', undefined, item.track.uri);
       if (!res.ok && res.error) {
         toast.error('Playback error', { description: res.error });
@@ -189,28 +234,35 @@ function SonoraShell() {
         scheduleRefresh(400);
       }
     },
-    [api, isDemoMode, scheduleRefresh, setRoute]
+    [api, isDemoMode, playDemoTrackById, scheduleRefresh, setRoute]
   );
 
   const showDock =
     route !== 'welcome' &&
     route !== 'connect' &&
-    route !== 'now-playing' &&
-    route !== 'lyrics';
+    route !== 'now-playing';
   const dimBackground =
     route === 'settings' ||
     route === 'recently-played' ||
     route === 'visualizers' ||
+    route === 'playlists' ||
     route === 'connect';
 
-  const pageKey = route === 'lyrics' ? 'now-playing' : route;
+  const modeOverride =
+    route === 'welcome'
+      ? 'universe'
+      : route === 'lyrics'
+        ? visualizer === 'star'
+          ? 'star'
+          : 'lyrics'
+        : undefined;
 
   return (
     <MotionConfig reducedMotion={reducedMotion ? 'always' : 'user'}>
       <main className="relative flex h-screen w-screen overflow-hidden bg-void text-white select-none">
         {/* Full-Bleed Persistent 3D Visual Engine across entire window */}
         <div className="fixed inset-0 z-0">
-          <VisualEngine modeOverride={route === 'welcome' ? 'universe' : undefined} />
+          <VisualEngine modeOverride={modeOverride} />
           <div
             className={`pointer-events-none absolute inset-0 bg-void/72 transition-opacity duration-500 ease-out will-change-[opacity] ${
               dimBackground ? 'opacity-100' : 'opacity-0'
@@ -233,7 +285,7 @@ function SonoraShell() {
             <Suspense fallback={null}>
               <AnimatePresence mode="wait" initial={false}>
                 <motion.div
-                  key={pageKey}
+                  key={route}
                   initial={{ opacity: 0, y: 8 }}
                   animate={{ opacity: 1, y: 0 }}
                   exit={{ opacity: 0, y: -6 }}
@@ -242,12 +294,14 @@ function SonoraShell() {
                 >
                   {route === 'welcome' && <WelcomePage />}
                   {route === 'connect' && <ConnectSpotifyPage onConnected={refreshAll} />}
-                  {(route === 'now-playing' || route === 'lyrics') && (
+                  {route === 'now-playing' && (
                     <NowPlayingPage
                       onControl={(action, val) => void handlePlaybackControl(action, val)}
                     />
                   )}
+                  {route === 'lyrics' && <LyricsPage />}
                   {route === 'visualizers' && <VisualizersPage />}
+                  {route === 'playlists' && <PlaylistsPage />}
                   {route === 'recently-played' && (
                     <RecentlyPlayedPage
                       items={recentlyPlayed}

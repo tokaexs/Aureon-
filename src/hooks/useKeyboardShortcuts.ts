@@ -2,7 +2,26 @@ import { useEffect, useRef } from 'react';
 import { getElectronAPI } from '@/services/electronBridge';
 import { useSonoraStore } from '@/store/useSonoraStore';
 
-export function useKeyboardShortcuts(onPlaybackAction: (action: 'play' | 'pause' | 'next' | 'previous') => void) {
+export async function toggleAppFullscreen(): Promise<void> {
+  const api = getElectronAPI();
+  if (api) {
+    const isFullScreen = useSonoraStore.getState().windowState.isFullScreen;
+    await api.window.setFullScreen(!isFullScreen);
+    return;
+  }
+
+  if (typeof document !== 'undefined') {
+    if (!document.fullscreenElement) {
+      await document.documentElement.requestFullscreen?.().catch(() => {});
+    } else {
+      await document.exitFullscreen?.().catch(() => {});
+    }
+  }
+}
+
+export function useKeyboardShortcuts(
+  onPlaybackAction: (action: 'play' | 'pause' | 'next' | 'previous') => void
+) {
   const setVisualizer = useSonoraStore((s) => s.setVisualizer);
   const setRoute = useSonoraStore((s) => s.setRoute);
   const setWindowState = useSonoraStore((s) => s.setWindowState);
@@ -12,7 +31,17 @@ export function useKeyboardShortcuts(onPlaybackAction: (action: 'play' | 'pause'
 
   useEffect(() => {
     const api = getElectronAPI();
-    if (!api) return;
+    if (!api) {
+      const onFullscreenChange = () => {
+        const current = useSonoraStore.getState().windowState;
+        setWindowState({
+          ...current,
+          isFullScreen: Boolean(document.fullscreenElement),
+        });
+      };
+      document.addEventListener('fullscreenchange', onFullscreenChange);
+      return () => document.removeEventListener('fullscreenchange', onFullscreenChange);
+    }
 
     void api.window.getState().then(setWindowState);
     const unsubState = api.window.onStateChange(setWindowState);
@@ -28,7 +57,7 @@ export function useKeyboardShortcuts(onPlaybackAction: (action: 'play' | 'pause'
           break;
         case 'viz-lyrics':
           setVisualizer('lyrics');
-          setRoute('now-playing');
+          setRoute('lyrics');
           break;
         case 'viz-universe':
           setVisualizer('universe');
@@ -77,21 +106,22 @@ export function useKeyboardShortcuts(onPlaybackAction: (action: 'play' | 'pause'
       }
 
       if (e.key === 'f' || e.key === 'F') {
-        const api = getElectronAPI();
-        if (api) {
-          const isFullScreen = useSonoraStore.getState().windowState.isFullScreen;
-          void api.window.setFullScreen(!isFullScreen);
-        }
+        void toggleAppFullscreen();
       } else if (e.key === '1') {
         setVisualizer('ambient');
+        if (useSonoraStore.getState().route === 'lyrics') setRoute('now-playing');
       } else if (e.key === '2') {
         setVisualizer('party');
+        if (useSonoraStore.getState().route === 'lyrics') setRoute('now-playing');
       } else if (e.key === '3') {
         setVisualizer('lyrics');
+        setRoute('lyrics');
       } else if (e.key === '4') {
         setVisualizer('universe');
+        if (useSonoraStore.getState().route === 'lyrics') setRoute('now-playing');
       } else if (e.key === '5') {
         setVisualizer('star');
+        if (useSonoraStore.getState().route === 'lyrics') setRoute('now-playing');
       } else if (e.key === ' ') {
         if (
           target &&
@@ -109,5 +139,5 @@ export function useKeyboardShortcuts(onPlaybackAction: (action: 'play' | 'pause'
 
     window.addEventListener('keydown', handleKeyDown);
     return () => window.removeEventListener('keydown', handleKeyDown);
-  }, [setVisualizer]);
+  }, [setRoute, setVisualizer]);
 }

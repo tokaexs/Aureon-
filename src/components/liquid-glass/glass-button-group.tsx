@@ -72,9 +72,9 @@ export type GlassButtonGroupItemProps = {
   className?: string
 } & Omit<ButtonHTMLAttributes<HTMLButtonElement>, 'children' | 'className'>
 
-type Group = { size: GlassButtonGroupSize; vertical: boolean }
+type Group = { size: GlassButtonGroupSize; vertical: boolean; disabled: boolean }
 
-const GroupContext = createContext<Group>({ size: 'md', vertical: false })
+const GroupContext = createContext<Group>({ size: 'md', vertical: false, disabled: false })
 /** Whether a toolbar is around: the outermost group is the toolbar, the groups in it are its groups. */
 const Bar = createContext(false)
 
@@ -143,14 +143,16 @@ export function GlassButtonGroup({
   ...rest
 }: GlassButtonGroupProps) {
   const vertical = orientation === 'vertical'
+  const parentGroup = useContext(GroupContext)
+  const effectiveDisabled = Boolean(disabled || parentGroup.disabled)
   // Under a GlassDropdownMenu the group is the menu's anchor: the list swells out of its body.
   const popup = useContext(GlassPopupContext)
   // A group of groups is only a row (or a stack) with space between them: each inner group
   // is its own body of glass, so some actions sit together and some apart.
   if (Children.toArray(children).some((child) => isValidElement(child) && child.type === GlassButtonGroup)) {
     return (
-      <Frame orientation={orientation} disabled={disabled} loop={loop} data-glass-tempo={tempo} className={`inline-flex shrink-0 gap-2 ${vertical ? 'flex-col items-stretch' : 'items-center'} ${className}`} {...rest}>
-        {children}
+      <Frame orientation={orientation} disabled={effectiveDisabled} loop={loop} data-glass-tempo={tempo} className={`inline-flex shrink-0 gap-2 ${vertical ? 'flex-col items-stretch' : 'items-center'} ${className}`} {...rest}>
+        <GroupContext.Provider value={{ size, vertical, disabled: effectiveDisabled }}>{children}</GroupContext.Provider>
       </Frame>
     )
   }
@@ -160,7 +162,7 @@ export function GlassButtonGroup({
   return (
     <Frame
       orientation={orientation}
-      disabled={disabled}
+      disabled={effectiveDisabled}
       loop={loop}
       data-glass-host=""
       data-glass-tempo={tempo}
@@ -170,22 +172,23 @@ export function GlassButtonGroup({
     >
       {/* The glass layer must be the host's first child. */}
       {popup ? <GlassPopupAnchor popup={popup} /> : <GlassLayer material={material} tint={tint} optics={vertical ? STACKED : undefined} />}
-      <GroupContext.Provider value={{ size, vertical }}>{children}</GroupContext.Provider>
+      <GroupContext.Provider value={{ size, vertical, disabled: effectiveDisabled }}>{children}</GroupContext.Provider>
     </Frame>
   )
 }
 
 /** One action of the group: a plain button that lies in the group's glass. */
-export function GlassButtonGroupItem({ children, asChild = false, className = '', type = 'button', ...rest }: GlassButtonGroupItemProps) {
-  const { size } = useContext(GroupContext)
+export function GlassButtonGroupItem({ children, asChild = false, className = '', type = 'button', disabled, ...rest }: GlassButtonGroupItemProps) {
+  const { size, disabled: groupDisabled } = useContext(GroupContext)
   const bar = useContext(Bar)
+  const isDisabled = Boolean(disabled || groupDisabled)
   // No fill of its own, under the pointer either: the glass answers for the whole group.
   const classes = `inline-flex shrink-0 cursor-pointer items-center justify-center rounded-full ${items[size]} outline-none focus-visible:ring-2 focus-visible:ring-[#3291FF] disabled:pointer-events-none disabled:opacity-40 aria-disabled:pointer-events-none aria-disabled:opacity-40 [&_svg]:shrink-0`
   // In a group it is an item of the toolbar: the arrow keys reach it, and it holds the tab stop
   // when it was focused last. A link stays a link. (The child's own classes are merged in.)
   if (bar) {
     return (
-      <ToolbarButton render={asChild ? (Children.only(children) as ReactElement) : undefined} type={type} className={`${classes} ${className}`} {...rest}>
+      <ToolbarButton render={asChild ? (Children.only(children) as ReactElement) : undefined} type={type} disabled={isDisabled} className={`${classes} ${className}`} {...rest}>
         {asChild ? undefined : <GlassSwap>{children}</GlassSwap>}
       </ToolbarButton>
     )
@@ -196,7 +199,7 @@ export function GlassButtonGroupItem({ children, asChild = false, className = ''
     return cloneElement(child, { ...rest, className: `${classes} ${child.props.className ?? ''} ${className}` } as Record<string, unknown>)
   }
   return (
-    <button type={type} className={`${classes} ${className}`} {...rest}>
+    <button type={type} disabled={isDisabled} className={`${classes} ${className}`} {...rest}>
       <GlassSwap>{children}</GlassSwap>
     </button>
   )

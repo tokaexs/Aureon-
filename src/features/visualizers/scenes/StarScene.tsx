@@ -265,7 +265,7 @@ export default function StarScene({ palette, intensity, isPlaying, reducedMotion
   const phaseRef = useRef(0)
   const motionRef = useRef(0.45)
   const nextMeteor = useRef(9)
-  const revealRef = useRef(0)
+  const revealRef = useRef(0.78)
   const meteors = useRef<Meteor[]>(Array.from({ length: MAX_METEORS }, () => ({ active: false, t: 0, dur: 1, x: 0, y: 0, dx: 1, dy: -0.4, len: 1.6 })))
 
   const starCount = lowPerformance ? 75 : 130
@@ -362,8 +362,8 @@ export default function StarScene({ palette, intensity, isPlaying, reducedMotion
     phaseRef.current += dt * motionRef.current
     const p = phaseRef.current
 
-    // Slow fade-in from black, then a resting-breath rhythm (~9 s per cycle)
-    revealRef.current = Math.min(1, revealRef.current + dt / 3.2)
+    // Quick soft fade-in without dark screen flash
+    revealRef.current = Math.min(1, revealRef.current + dt / 0.45)
     const rv = revealRef.current
     U.sky.uReveal.value = 1 - Math.pow(1 - rv, 3)
     U.sky.uBreath.value = reducedMotion ? 1 : 0.92 + 0.08 * Math.sin(state.clock.elapsedTime * 0.7)

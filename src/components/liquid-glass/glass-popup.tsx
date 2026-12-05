@@ -14,11 +14,11 @@ const TINT = 0.6
  * 11% of the sharp page through and is a little heavier at the rim, what shows through 1.5 times
  * as vivid, and a bend that stays close to the edge.
  */
-const CARD = { tint: 0.6, darkTint: 0.6, dark: [0, 0, 0] as Rgb, blur: 10.25, frostMix: 0.89, frostEdge: 1.15, saturation: 1.5, bendCurve: 12, bendDepth: 0.7 }
+const CARD = { tint: 0.6, darkTint: 0.84, dark: [16 / 255, 15 / 255, 26 / 255] as Rgb, blur: 10.25, frostMix: 0.89, frostEdge: 1.15, saturation: 1.35, bendCurve: 12, bendDepth: 0.7 }
 /** Under a control painted in its own colour, the surface's tint covers this much. */
 const FILLED = 0.92
-/** The surface has no light of its own: this 0.3 px line draws its edge (black at 8% on light glass, white at 79% on dark), a soft CSS shadow lifts it. */
-const LINE = { alpha: 0.08, darkAlpha: 0.79, width: 0.3 }
+/** The surface has no light of its own: subtle hairline on dark surfaces without glare. */
+const LINE = { alpha: 0.08, darkAlpha: 0.12, width: 0.8 }
 /**
  * The same glass as a GlassCard's props, for a card that belongs to a surface and lies beside it
  * (a menu's submenu): `<GlassCard {...SURFACE_CARD} />`.
@@ -801,7 +801,8 @@ function createMorph(matchWidth: boolean, opening: GlassPopupOpening, from: Glas
       borderWidth: card > 0 ? LINE.width : undefined,
       surface,
       edgeClear: 0.2,
-      cursorLight: card < 0.5,
+      cursorLight: false,
+      pointerLight: false,
       // The light may spill past the surface's edge, never past the control's.
       glow: s.lit && (s.blob && !s.parted && s.lit.blob ? { ...s.lit, halo: { around: 'blob' as const, amount: s.out * s.lit.spill } } : s.lit),
       refraction: {

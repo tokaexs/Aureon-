@@ -1,5 +1,6 @@
 import { useQuery } from '@tanstack/react-query';
 import { getElectronAPI } from '@/services/electronBridge';
+import { DEMO_LYRICS_MAP } from '@/services/mockSpotify';
 import { useSonoraStore } from '@/store/useSonoraStore';
 import { LyricsResult } from '@/types/sonora';
 
@@ -16,18 +17,35 @@ export function useLyricsQuery() {
     staleTime: 1000 * 60 * 10,
     queryFn: async () => {
       if (!track) return null;
+
+      if (isDemoMode && !api) {
+        const lines = DEMO_LYRICS_MAP[track.id] || DEMO_LYRICS_MAP['demo-1'];
+        return {
+          trackId: track.id,
+          title: track.title,
+          artist: track.artist,
+          source: 'mock-demo',
+          providerName: 'SONORA Demo Lyrics (Mock)',
+          isSynced: true,
+          lines,
+          notice:
+            'Demo mode uses clearly labeled mock lyrics for previewing the Lyrics experience.',
+        };
+      }
+
       if (!api) {
         return {
           trackId: track.id,
           title: track.title,
           artist: track.artist,
           source: 'unavailable',
-          providerName: 'Offline',
+          providerName: 'Desktop Required',
           isSynced: false,
           lines: [],
-          notice: 'Run SONORA inside Electron to fetch lyrics.',
+          notice: 'Run SONORA desktop app or enter Demo Mode to preview synced lyrics.',
         };
       }
+
       return api.lyrics.fetchForTrack({
         trackId: track.id,
         title: track.title,

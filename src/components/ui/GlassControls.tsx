@@ -24,15 +24,15 @@ export const GlassSwitch = memo(function GlassSwitch({
       aria-label={ariaLabel}
       disabled={disabled}
       onClick={() => onChange(!checked)}
-      className={`group relative inline-flex h-7 w-12 shrink-0 cursor-pointer items-center rounded-full border p-0.5 transition-[background-color,border-color,box-shadow] duration-250 ease-out outline-none focus-visible:ring-2 focus-visible:ring-violet-glow/70 focus-visible:ring-offset-2 focus-visible:ring-offset-void disabled:cursor-not-allowed disabled:opacity-40 ${
+      className={`group relative inline-flex h-7 w-12 shrink-0 cursor-pointer items-center rounded-full border p-0.5 transition-[background-color,border-color] duration-200 ease-out outline-none focus-visible:ring-2 focus-visible:ring-violet-glow/70 focus-visible:ring-offset-2 focus-visible:ring-offset-void disabled:cursor-not-allowed disabled:opacity-40 ${
         checked
-          ? 'border-violet-glow/60 bg-violet-electric/85 shadow-[inset_0_1px_0_rgba(255,255,255,0.35),0_0_18px_rgba(139,92,246,0.45)]'
-          : 'border-white/15 bg-white/10 shadow-[inset_0_1px_2px_rgba(0,0,0,0.45)] hover:bg-white/14'
+          ? 'border-violet-400/50 bg-violet-600'
+          : 'border-white/15 bg-white/10 hover:bg-white/15'
       }`}
     >
       <span
         aria-hidden="true"
-        className={`pointer-events-none block h-5.5 w-5.5 rounded-full bg-gradient-to-b from-white to-neutral-200 shadow-[0_2px_6px_rgba(0,0,0,0.45),inset_0_1px_0_rgba(255,255,255,0.9)] transition-transform duration-250 ease-[cubic-bezier(0.22,1,0.36,1)] will-change-transform group-active:scale-x-110 ${
+        className={`pointer-events-none block h-5.5 w-5.5 rounded-full bg-white shadow-sm transition-transform duration-200 ease-[cubic-bezier(0.22,1,0.36,1)] will-change-transform ${
           checked ? 'translate-x-5' : 'translate-x-0'
         }`}
       />
@@ -80,9 +80,9 @@ export const GlassSlider = memo(function GlassSlider({
       </div>
 
       <div className="group relative flex h-6 w-full items-center">
-        <div className="relative h-2 w-full rounded-full bg-white/12 shadow-[inset_0_1px_2px_rgba(0,0,0,0.5)] overflow-hidden">
+        <div className="relative h-2 w-full rounded-full bg-white/12 overflow-hidden">
           <div
-            className="h-full w-full origin-left rounded-full bg-gradient-to-r from-violet-electric via-violet-glow to-azure-electric shadow-[0_0_14px_rgba(139,92,246,0.55)] will-change-transform"
+            className="h-full w-full origin-left rounded-full bg-gradient-to-r from-violet-600 to-indigo-400 will-change-transform"
             style={{ transform: `scaleX(${ratio})` }}
           />
         </div>
@@ -92,7 +92,7 @@ export const GlassSlider = memo(function GlassSlider({
           className="pointer-events-none absolute inset-y-0 left-0 right-5 will-change-transform"
           style={{ transform: `translate3d(${ratio * 100}%, 0, 0)` }}
         >
-          <span className="absolute top-1/2 left-0 -translate-y-1/2 block h-5 w-5 rounded-full border border-white/70 bg-gradient-to-b from-white to-neutral-200 shadow-[0_2px_10px_rgba(0,0,0,0.55),0_0_12px_rgba(139,92,246,0.45)] transition-transform duration-150 group-hover:scale-110 group-active:scale-115" />
+          <span className="absolute top-1/2 left-0 -translate-y-1/2 block h-4.5 w-4.5 rounded-full border border-white/40 bg-white shadow-md transition-transform duration-150 group-hover:scale-110" />
         </div>
 
         <input

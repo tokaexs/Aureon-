@@ -99,7 +99,7 @@ export function registerIpcHandlers(getMainWindow: () => BrowserWindow | null): 
     'spotify:control-playback',
     async (event, action: unknown, value?: unknown, uri?: unknown) => {
       assertTrustedSender(event);
-      const validActions = ['play', 'pause', 'next', 'previous', 'seek', 'volume'] as const;
+      const validActions = ['play', 'pause', 'next', 'previous', 'seek', 'volume', 'shuffle', 'repeat'] as const;
       if (typeof action !== 'string' || !validActions.includes(action as (typeof validActions)[number])) {
         return { ok: false, error: 'Invalid playback action.' };
       }

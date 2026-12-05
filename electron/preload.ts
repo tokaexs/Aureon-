@@ -25,7 +25,7 @@ const api = {
     getCurrentPlayback: () => ipcRenderer.invoke('spotify:get-current-playback'),
     getRecentlyPlayed: (limit = 20) => ipcRenderer.invoke('spotify:get-recently-played', limit),
     controlPlayback: (
-      action: 'play' | 'pause' | 'next' | 'previous' | 'seek' | 'volume',
+      action: 'play' | 'pause' | 'next' | 'previous' | 'seek' | 'volume' | 'shuffle' | 'repeat',
       value?: number,
       uri?: string
     ) => ipcRenderer.invoke('spotify:control-playback', action, value, uri),
