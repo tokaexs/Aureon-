@@ -33,6 +33,11 @@ function loadEnvFile() {
     }
 }
 loadEnvFile();
+// Prevent Electron 33 / Chromium 130 SkiaGraphite macOS overlay mailbox spam
+// (SharedImageManager::ProduceOverlay / Invalid mailbox) on WebGL canvases.
+if (process.platform === 'darwin') {
+    electron_1.app.commandLine.appendSwitch('disable-features', 'SkiaGraphite');
+}
 let mainWindow = null;
 let tray = null;
 let isQuitting = false;
@@ -121,6 +126,11 @@ function buildAppMenu() {
                     accelerator: 'CmdOrCtrl+4',
                     click: () => sendShortcut('viz-universe'),
                 },
+                {
+                    label: 'Star Mode',
+                    accelerator: 'CmdOrCtrl+5',
+                    click: () => sendShortcut('viz-star'),
+                },
             ],
         },
         {
@@ -198,6 +208,10 @@ function createTray() {
             {
                 label: 'Visualizer: 3D Universe',
                 click: () => sendShortcut('viz-universe'),
+            },
+            {
+                label: 'Visualizer: Star Mode',
+                click: () => sendShortcut('viz-star'),
             },
             { type: 'separator' },
             {

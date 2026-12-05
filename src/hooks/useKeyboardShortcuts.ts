@@ -34,6 +34,10 @@ export function useKeyboardShortcuts(onPlaybackAction: (action: 'play' | 'pause'
           setVisualizer('universe');
           setRoute('now-playing');
           break;
+        case 'viz-star':
+          setVisualizer('star');
+          setRoute('now-playing');
+          break;
         case 'open-settings':
           setRoute('settings');
           break;
@@ -78,6 +82,8 @@ export function useKeyboardShortcuts(onPlaybackAction: (action: 'play' | 'pause'
         setVisualizer('lyrics');
       } else if (e.key === '4') {
         setVisualizer('universe');
+      } else if (e.key === '5') {
+        setVisualizer('star');
       } else if (e.key === ' ') {
         e.preventDefault();
         const isPlaying = useSonoraStore.getState().playback.isPlaying;

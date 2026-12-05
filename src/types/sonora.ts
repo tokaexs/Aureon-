@@ -1,4 +1,4 @@
-export type VisualizerMode = 'ambient' | 'party' | 'lyrics' | 'universe';
+export type VisualizerMode = 'ambient' | 'party' | 'lyrics' | 'universe' | 'star';
 
 export type ScreenRoute =
   | 'welcome'

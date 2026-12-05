@@ -21,14 +21,22 @@ export function ConcertSpeakerRig({
 
   useFrame((_, delta) => {
     const dt = Math.min(delta, 0.05);
-    const targetAmp = reducedMotion || !isPlaying ? 0 : 0.03;
-    const damp = 1 - Math.exp(-5 * dt);
+    const targetAmp = reducedMotion || !isPlaying ? 0 : 0.055;
+    const damp = 1 - Math.exp(-6 * dt);
     ampRef.current = THREE.MathUtils.lerp(ampRef.current, targetAmp, damp);
-    phaseRef.current += dt * 7.5 * Math.max(0.25, intensity);
+    phaseRef.current += dt * 5.2 * Math.max(0.25, intensity);
 
-    const pulse = 1 + Math.sin(phaseRef.current) * ampRef.current;
-    if (leftRef.current) leftRef.current.scale.setScalar(pulse);
-    if (rightRef.current) rightRef.current.scale.setScalar(pulse);
+    const kick = Math.pow(Math.max(0, Math.sin(phaseRef.current)), 4);
+    const pulse = 1 + kick * ampRef.current;
+    const tilt = kick * ampRef.current * 0.45;
+    if (leftRef.current) {
+      leftRef.current.scale.setScalar(pulse);
+      leftRef.current.rotation.x = -tilt;
+    }
+    if (rightRef.current) {
+      rightRef.current.scale.setScalar(pulse);
+      rightRef.current.rotation.x = -tilt;
+    }
   });
 
   return (

@@ -31,6 +31,7 @@ const VISUALIZER_OPTIONS: Array<{ value: VisualizerMode; label: string }> = [
   { value: 'ambient', label: 'Ambient' },
   { value: 'party', label: 'Party' },
   { value: 'lyrics', label: 'Lyrics' },
+  { value: 'star', label: 'Star' },
   { value: 'universe', label: '3D' },
 ];
 

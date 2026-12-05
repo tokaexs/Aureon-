@@ -32,6 +32,7 @@ import {
 import { RangeSlider } from '@/components/liquid-glass/controls/RangeSlider';
 import { SmoothProgressBar } from '@/components/playback/SmoothProgressBar';
 import { LyricsStage } from '@/features/lyrics/LyricsStage';
+import { StarLyricsStage } from '@/features/lyrics/StarLyricsStage';
 import { getElectronAPI } from '@/services/electronBridge';
 import { useSonoraStore } from '@/store/useSonoraStore';
 import { formatDuration } from '@/utils/format';
@@ -88,28 +89,36 @@ export function NowPlayingPage({ onControl }: NowPlayingPageProps) {
       ? 'linear-gradient(90deg, #EC4899, #22D3EE, #ffffff)'
       : visualizer === 'ambient'
         ? 'linear-gradient(90deg, #FDBA74, #A78BFA, #ffffff)'
-        : 'linear-gradient(90deg, var(--sonora-primary), var(--sonora-accent), #ffffff)';
+        : visualizer === 'star'
+          ? 'linear-gradient(90deg, #93C5FD, #C4B5FD, #ffffff)'
+          : 'linear-gradient(90deg, var(--sonora-primary), var(--sonora-accent), #ffffff)';
 
   const progressGlow =
     visualizer === 'party'
       ? '0 0 14px rgba(236,72,153,0.75)'
       : visualizer === 'ambient'
         ? '0 0 14px rgba(253,186,116,0.65)'
-        : '0 0 12px var(--sonora-glow)';
+        : visualizer === 'star'
+          ? '0 0 14px rgba(147,197,253,0.72)'
+          : '0 0 12px var(--sonora-glow)';
 
   const sliderAccentHex =
     visualizer === 'party'
       ? '#EC4899'
       : visualizer === 'ambient'
         ? '#FDBA74'
-        : palette.primary || '#8B5CF6';
+        : visualizer === 'star'
+          ? '#93C5FD'
+          : palette.primary || '#8B5CF6';
 
   const playButtonBg =
     visualizer === 'party'
       ? 'bg-pink-500 text-white'
       : visualizer === 'ambient'
         ? 'bg-amber-400 text-neutral-950'
-        : 'bg-violet-600 text-white';
+        : visualizer === 'star'
+          ? 'bg-sky-400 text-neutral-950'
+          : 'bg-violet-600 text-white';
 
   if (!track) {
     return (
@@ -174,6 +183,17 @@ export function NowPlayingPage({ onControl }: NowPlayingPageProps) {
             >
               <LyricsStage align="center" hideHeader />
             </motion.div>
+          ) : visualizer === 'star' && !pure3D ? (
+            <motion.div
+              key="star-center"
+              initial={{ opacity: 0, scale: 0.98 }}
+              animate={{ opacity: 1, scale: 1 }}
+              exit={{ opacity: 0, scale: 0.98 }}
+              transition={{ duration: 0.45, ease: [0.22, 1, 0.36, 1] }}
+              className="w-full h-full flex flex-col"
+            >
+              <StarLyricsStage />
+            </motion.div>
           ) : (
             <motion.div
               key="stage-split"
@@ -195,22 +215,36 @@ export function NowPlayingPage({ onControl }: NowPlayingPageProps) {
                     className="relative z-10 will-change-[transform,opacity]"
                   >
                     <div
-                      className="pointer-events-none absolute -inset-8 rounded-3xl opacity-60 transition-[background] duration-1000"
+                      className="pointer-events-none absolute -inset-10 rounded-full opacity-65 transition-[background] duration-1000"
                       style={{
-                        background: `radial-gradient(circle, ${palette.primary}88, ${palette.accent}38 45%, transparent 72%)`,
+                        background:
+                          visualizer === 'party'
+                            ? 'radial-gradient(circle, rgba(236,72,153,0.48), rgba(6,182,212,0.22) 48%, transparent 74%)'
+                            : visualizer === 'ambient'
+                              ? 'radial-gradient(circle, rgba(253,186,116,0.42), rgba(167,139,250,0.2) 48%, transparent 74%)'
+                              : `radial-gradient(circle, ${palette.primary}88, ${palette.accent}38 48%, transparent 74%)`,
                       }}
                     />
-                    {track.albumArtUrl ? (
-                      <img
-                        src={track.albumArtUrl}
-                        alt={track.album}
-                        className="relative h-44 w-44 sm:h-52 sm:w-52 xl:h-60 xl:w-60 rounded-2xl object-cover shadow-[0_28px_72px_rgba(0,0,0,0.88)] ring-1 ring-white/30"
-                      />
-                    ) : (
-                      <div className="relative flex h-52 w-52 items-center justify-center rounded-2xl bg-white/5 ring-1 ring-white/15">
-                        <Disc3 className="h-14 w-14 text-white/30 animate-spin" />
-                      </div>
-                    )}
+                    <div className={`relative ${playback.isPlaying ? 'sonora-art-float will-change-transform' : ''}`}>
+                      {track.albumArtUrl ? (
+                        <div className="relative overflow-hidden rounded-2xl shadow-[0_32px_80px_rgba(0,0,0,0.92)] ring-1 ring-white/30">
+                          <img
+                            src={track.albumArtUrl}
+                            alt={track.album}
+                            className="relative h-44 w-44 sm:h-52 sm:w-52 xl:h-60 xl:w-60 object-cover"
+                          />
+                          {/* Specular glass reflection sheen */}
+                          <div
+                            aria-hidden="true"
+                            className="pointer-events-none absolute inset-0 bg-gradient-to-br from-white/20 via-transparent to-black/25"
+                          />
+                        </div>
+                      ) : (
+                        <div className="relative flex h-52 w-52 items-center justify-center rounded-2xl bg-white/5 ring-1 ring-white/15">
+                          <Disc3 className="h-14 w-14 text-white/30 animate-spin" />
+                        </div>
+                      )}
+                    </div>
                   </motion.div>
                 </AnimatePresence>
               </div>
@@ -351,14 +385,17 @@ export function NowPlayingPage({ onControl }: NowPlayingPageProps) {
                             className={`h-full w-[2px] origin-bottom rounded-full transition-transform duration-500 ease-out will-change-transform ${
                               playback.isPlaying ? 'sonora-eq-bar' : ''
                             }`}
-                            style={{
-                              transform: `scaleY(${playback.isPlaying ? scale : Math.max(0.14, scale * 0.35)})`,
-                              animationDelay: `${(i % 12) * 90}ms`,
-                              background:
-                                visualizer === 'party'
-                                  ? 'linear-gradient(to top, rgba(236,72,153,0.3), rgba(34,211,238,0.95))'
-                                  : 'linear-gradient(to top, rgba(139,92,246,0.25), rgba(167,139,250,0.9))',
-                            }}
+                            style={
+                              {
+                                '--eq-scale': scale,
+                                transform: `scaleY(${playback.isPlaying ? scale : Math.max(0.14, scale * 0.35)})`,
+                                animationDelay: `${(i % 12) * 85}ms`,
+                                background:
+                                  visualizer === 'party'
+                                    ? 'linear-gradient(to top, rgba(236,72,153,0.35), rgba(34,211,238,0.95))'
+                                    : 'linear-gradient(to top, rgba(139,92,246,0.25), rgba(167,139,250,0.9))',
+                              } as React.CSSProperties
+                            }
                           />
                         ))}
                       </div>

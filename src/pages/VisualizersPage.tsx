@@ -1,5 +1,5 @@
 import { motion } from 'framer-motion';
-import { Flame, Globe2, MicVocal, Sparkles } from 'lucide-react';
+import { Flame, Globe2, MicVocal, Sparkles, Star } from 'lucide-react';
 import { GlassBadge } from '@/components/liquid-glass';
 import { useSonoraStore } from '@/store/useSonoraStore';
 import { VisualizerMode } from '@/types/sonora';
@@ -42,6 +42,16 @@ const EXPERIENCES: Array<{
     tags: ['Editorial Type', 'Nebula Shader', 'Focused'],
     gradient: 'from-sky-500/30 via-indigo-900/25 to-transparent',
     icon: MicVocal,
+  },
+  {
+    id: 'star',
+    title: 'STAR',
+    subtitle: 'Drifting Constellations & Chasing Lyrics',
+    description:
+      'A tranquil night-sky canvas where glowing star dots continuously join into constellations and lyrics drift gently across the stars.',
+    tags: ['Constellations', 'Chasing Lyrics', 'Relaxing'],
+    gradient: 'from-sky-400/30 via-indigo-900/25 to-transparent',
+    icon: Star,
   },
   {
     id: 'universe',

@@ -234,7 +234,7 @@ export const LyricsStage = memo(function LyricsStage({
                       ? 'text-lg sm:text-xl font-bold text-white'
                       : 'text-sm sm:text-base font-medium text-white/60'
                     : isCurrent
-                      ? 'text-xl sm:text-2xl font-bold text-white drop-shadow-[0_2px_18px_rgba(255,255,255,0.28)]'
+                      ? 'text-xl sm:text-2xl font-bold text-white [text-shadow:0_2px_18px_rgba(255,255,255,0.28)]'
                       : 'text-base sm:text-lg font-medium text-white/60'
                 }
               >

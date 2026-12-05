@@ -29,9 +29,13 @@ export function FloatingCrystals({
     phaseRef.current += dt * speedRef.current;
 
     const p = phaseRef.current;
+    const beat = isPlaying ? Math.pow(0.5 + 0.5 * Math.sin(p * 3.8), 3) : 0;
     groupRef.current.children.forEach((child, idx) => {
-      child.rotation.y += dt * (0.32 + idx * 0.08) * speedRef.current;
-      child.position.y = CRYSTAL_BASE_Y[idx] + Math.sin(p * 1.3 + idx * 1.4) * 0.14;
+      child.rotation.y += dt * (0.36 + idx * 0.09) * speedRef.current;
+      child.rotation.x = Math.sin(p * 0.8 + idx * 1.1) * 0.14;
+      child.rotation.z = Math.cos(p * 0.65 + idx * 1.7) * 0.1;
+      child.position.y = CRYSTAL_BASE_Y[idx] + Math.sin(p * 1.35 + idx * 1.4) * 0.18;
+      child.scale.setScalar(1 + beat * 0.06);
     });
   });
 

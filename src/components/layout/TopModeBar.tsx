@@ -7,6 +7,7 @@ import {
   Minus,
   Quote,
   Square,
+  Star,
   X,
   Zap,
 } from 'lucide-react';
@@ -24,6 +25,7 @@ const MODE_OPTIONS: Array<{ value: VisualizerMode; label: string; icon: React.Re
   { value: 'ambient', label: 'Ambient', icon: <Leaf /> },
   { value: 'party', label: 'Party', icon: <Zap /> },
   { value: 'lyrics', label: 'Lyrics', icon: <Quote /> },
+  { value: 'star', label: 'Star', icon: <Star /> },
   { value: 'universe', label: '3D Universe', icon: <Box /> },
 ];
 
