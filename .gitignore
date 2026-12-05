@@ -7,8 +7,9 @@ build/
 .DS_Store
 *.log
 .vite/
+.agents/
+.vcode/
 release/
 dist/
 node_modules/
-.agents/
-.vscode/
+
