@@ -29,7 +29,6 @@ import {
   GlassCard,
   GlassTabs,
 } from '@/components/liquid-glass';
-import { RangeSlider } from '@/components/liquid-glass/controls/RangeSlider';
 import { SmoothProgressBar } from '@/components/playback/SmoothProgressBar';
 import { LyricsStage } from '@/features/lyrics/LyricsStage';
 import { StarLyricsStage } from '@/features/lyrics/StarLyricsStage';
@@ -90,7 +89,7 @@ export function NowPlayingPage({ onControl }: NowPlayingPageProps) {
       : visualizer === 'ambient'
         ? 'linear-gradient(90deg, #FDBA74, #A78BFA, #ffffff)'
         : visualizer === 'star'
-          ? 'linear-gradient(90deg, #93C5FD, #C4B5FD, #ffffff)'
+          ? 'linear-gradient(90deg, #9F1239, #FB7185, #FFE4E6)'
           : 'linear-gradient(90deg, var(--sonora-primary), var(--sonora-accent), #ffffff)';
 
   const progressGlow =
@@ -99,7 +98,7 @@ export function NowPlayingPage({ onControl }: NowPlayingPageProps) {
       : visualizer === 'ambient'
         ? '0 0 14px rgba(253,186,116,0.65)'
         : visualizer === 'star'
-          ? '0 0 14px rgba(147,197,253,0.72)'
+          ? '0 0 14px rgba(225,29,72,0.75)'
           : '0 0 12px var(--sonora-glow)';
 
   const sliderAccentHex =
@@ -108,7 +107,7 @@ export function NowPlayingPage({ onControl }: NowPlayingPageProps) {
       : visualizer === 'ambient'
         ? '#FDBA74'
         : visualizer === 'star'
-          ? '#93C5FD'
+          ? '#FB7185'
           : palette.primary || '#8B5CF6';
 
   const playButtonBg =
@@ -117,7 +116,7 @@ export function NowPlayingPage({ onControl }: NowPlayingPageProps) {
       : visualizer === 'ambient'
         ? 'bg-amber-400 text-neutral-950'
         : visualizer === 'star'
-          ? 'bg-sky-400 text-neutral-950'
+          ? 'bg-rose-600 text-white'
           : 'bg-violet-600 text-white';
 
   if (!track) {
@@ -190,7 +189,7 @@ export function NowPlayingPage({ onControl }: NowPlayingPageProps) {
               animate={{ opacity: 1, scale: 1 }}
               exit={{ opacity: 0, scale: 0.98 }}
               transition={{ duration: 0.45, ease: [0.22, 1, 0.36, 1] }}
-              className="w-full h-full flex flex-col"
+              className="fixed inset-0 z-10 flex flex-col"
             >
               <StarLyricsStage />
             </motion.div>
@@ -551,21 +550,29 @@ export function NowPlayingPage({ onControl }: NowPlayingPageProps) {
         <div className="hidden sm:flex items-center gap-3 rounded-[22px] sonora-glass-panel px-4 py-3 shrink-0">
           <div className="flex items-center gap-2.5 w-36">
             <Volume2 className="h-4 w-4 text-white/65 shrink-0" />
-            <div className="flex-1 min-w-0">
-              <RangeSlider
-                label=""
-                showValue={false}
+            <div className="relative flex-1 min-w-0 flex items-center h-6">
+              <div className="relative h-1.5 w-full rounded-full bg-white/15 overflow-hidden">
+                <div
+                  className="h-full rounded-full transition-[width] duration-75"
+                  style={{
+                    width: `${volume}%`,
+                    backgroundColor: sliderAccentHex,
+                  }}
+                />
+              </div>
+              <input
+                type="range"
+                aria-label="Volume"
                 min={0}
                 max={100}
                 step={1}
-                size="sm"
-                theme="dark"
-                color={sliderAccentHex}
                 value={volume}
-                onChange={(val) => {
+                onChange={(e) => {
+                  const val = Number(e.target.value);
                   setVolume(val);
                   onControl('volume', val);
                 }}
+                className="absolute inset-0 w-full h-full opacity-0 cursor-pointer"
               />
             </div>
           </div>

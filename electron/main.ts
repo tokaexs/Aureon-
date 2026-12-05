@@ -36,10 +36,12 @@ function loadEnvFile(): void {
 
 loadEnvFile();
 
-// Prevent Electron 33 / Chromium 130 SkiaGraphite macOS overlay mailbox spam
-// (SharedImageManager::ProduceOverlay / Invalid mailbox) on WebGL canvases.
+// Prevent Electron 33 / Chromium 130 macOS ANGLE-Metal ProduceOverlay mailbox errors
+// and suppress benign ANGLE-GL eglQueryDeviceAttribEXT stderr spam.
 if (process.platform === 'darwin') {
-  app.commandLine.appendSwitch('disable-features', 'SkiaGraphite');
+  app.commandLine.appendSwitch('disable-features', 'SkiaGraphite,CanvasOopRasterization');
+  app.commandLine.appendSwitch('use-angle', 'gl');
+  app.commandLine.appendSwitch('log-level', '3');
 }
 
 let mainWindow: BrowserWindow | null = null;

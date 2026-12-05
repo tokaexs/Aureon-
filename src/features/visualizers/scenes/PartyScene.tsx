@@ -1,596 +1,1015 @@
-import { useMemo, useRef } from 'react';
+import { useLayoutEffect, useMemo, useRef } from 'react';
 import { useFrame, useThree } from '@react-three/fiber';
 import * as THREE from 'three';
-import { ConcertSpeakerRig } from '@/features/visualizers/models/ConcertSpeakerRig';
-import { FloatingCrystals } from '@/features/visualizers/models/FloatingCrystals';
 import { ArtworkPalette } from '@/types/sonora';
 
+/**
+ * SONORA — PARTY MODE · "Chrome Aurora Arena"
+ *
+ * A faceted liquid-chrome core that breathes with the bass, caged by
+ * gyroscope rings, standing on a mirror-dark arena floor with a polar neon
+ * grid, beat-triggered shockwaves, a 3-ring radial spectrum (with reflections),
+ * sweeping laser fans, orbiting chrome shards and drifting stardust.
+ *
+ *  • Colours are pulled from the album-art `palette` (primary / secondary /
+ *    accent style keys, or `colors[]`), boosted for neon vibrancy, with a
+ *    pink / cyan / violet fallback.
+ *  • Pass real FFT data via the optional `bands` prop (0..1 or 0..255, any
+ *    length, low → high frequency). Without it a procedural 124-BPM groove
+ *    drives everything, scaled by `intensity` and `isPlaying`.
+ *  • The scene positions its own camera (set CAMERA_RIG to false to opt out).
+ *  • Optional: <Bloom intensity={1.2} luminanceThreshold={0.15} mipmapBlur />
+ *    from @react-three/postprocessing for extra glow.
+ *  • reducedMotion softens beat flashes and slows everything down.
+ */
 interface SceneProps {
   palette: ArtworkPalette;
   intensity: number;
   isPlaying: boolean;
   reducedMotion: boolean;
   lowPerformance: boolean;
+  bands?: ArrayLike<number>;
 }
 
-const BACKDROP_VERT = `
-  varying vec2 vUv;
-  void main() {
-    vUv = uv;
-    gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0);
+const CAMERA_RIG = true;
+const BPM = 124;
+const BANDS = 64;
+const FLOOR_Y = -1.6;
+
+/* -------------------------------------------------------------------------- */
+/*  Types + palette                                                            */
+/* -------------------------------------------------------------------------- */
+
+interface Audio {
+  bands: Float32Array;
+  bass: number;
+  mid: number;
+  high: number;
+  beat: number;
+  sinceBeat: number;
+  prevPhase: number;
+  prevBass: number;
+}
+type AudioRef = React.MutableRefObject<Audio>;
+
+interface Cols {
+  c1: THREE.Color;
+  c2: THREE.Color;
+  c3: THREE.Color;
+}
+
+function vivid(value: unknown, fallback: string) {
+  const c = new THREE.Color(fallback);
+  if (typeof value === 'string' && /^(#|rgb|hsl)/i.test(value.trim())) {
+    c.set(value.trim());
   }
-`;
+  const hsl = { h: 0, s: 0, l: 0 };
+  c.getHSL(hsl);
+  c.setHSL(hsl.h, Math.max(hsl.s, 0.78), Math.min(Math.max(hsl.l, 0.5), 0.62));
+  return c;
+}
 
-const BACKDROP_FRAG = `
-  uniform float uTime;
-  uniform float uBeat;
-  uniform vec3 uPink;
-  uniform vec3 uCyan;
-  uniform vec3 uViolet;
-  varying vec2 vUv;
+function buildCols(palette: ArtworkPalette): Cols {
+  const p = (palette ?? {}) as unknown as Record<string, unknown>;
+  const list = Array.isArray(p.colors) ? (p.colors as unknown[]) : [];
+  const pick = (keys: string[], idx: number) => {
+    for (const k of keys) if (typeof p[k] === 'string') return p[k];
+    return list[idx];
+  };
+  const c1 = vivid(pick(['primary', 'dominant', 'vibrant', 'accent'], 0), '#FF2DAA');
+  const c2 = vivid(pick(['secondary', 'lightVibrant', 'muted'], 1), '#00D9FF');
+  const c3 = vivid(pick(['tertiary', 'darkVibrant', 'accent'], 2), '#7954FF');
 
-  void main() {
-    vec2 p = vUv * 2.0 - 1.0;
-
-    // Deep arena horizon & stage center wash
-    float horizon = exp(-abs(p.y + 0.26) * 3.0);
-    float centerGlow = exp(-length(p * vec2(0.75, 1.3)) * 1.35);
-
-    // Dual sweeping stadium spotlight cones from upper truss
-    float sweep1 = sin(uTime * 0.72) * 0.48;
-    float sweep2 = cos(uTime * 0.56) * 0.52;
-    float cone1 = exp(-abs((p.x - sweep1 * (1.0 - p.y)) * 3.2)) * smoothstep(-0.95, 0.9, p.y);
-    float cone2 = exp(-abs((p.x - sweep2 * (1.0 - p.y)) * 3.2)) * smoothstep(-0.95, 0.9, p.y);
-
-    // Subtle volumetric haze bands
-    float haze = 0.5 + 0.5 * sin(p.x * 3.4 + uTime * 0.42) * cos(p.y * 2.8 - uTime * 0.32);
-    float aurora = exp(-abs(p.y - 0.15 - sin(p.x * 2.2 + uTime * 0.6) * 0.16) * 4.5);
-
-    vec3 col = vec3(0.012, 0.008, 0.032);
-    col += uViolet * (centerGlow * (0.3 + uBeat * 0.24) + haze * 0.08);
-    col += uPink * (cone1 * (0.28 + uBeat * 0.3) + horizon * 0.18 * smoothstep(0.45, -0.85, p.x));
-    col += uCyan * (cone2 * (0.28 + uBeat * 0.3) + horizon * 0.18 * smoothstep(-0.45, 0.85, p.x));
-    col += mix(uPink, uCyan, 0.5 + 0.5 * sin(p.x * 2.0 + uTime)) * aurora * (0.12 + uBeat * 0.16);
-
-    float edgeFade = smoothstep(1.38, 0.22, length(p * vec2(0.82, 0.95)));
-    gl_FragColor = vec4(col * edgeFade, 0.96);
+  // Keep the three hues distinct so the scene always has contrast.
+  const h1 = { h: 0, s: 0, l: 0 };
+  const h2 = { h: 0, s: 0, l: 0 };
+  const h3 = { h: 0, s: 0, l: 0 };
+  c1.getHSL(h1);
+  c2.getHSL(h2);
+  c3.getHSL(h3);
+  const dist = (a: number, b: number) => Math.min(Math.abs(a - b), 1 - Math.abs(a - b));
+  if (dist(h1.h, h2.h) < 0.09) c2.setHSL((h1.h + 0.5) % 1, h2.s, h2.l);
+  c2.getHSL(h2);
+  if (dist(h3.h, h1.h) < 0.09 || dist(h3.h, h2.h) < 0.09) {
+    c3.setHSL((h1.h + 0.75) % 1, h3.s, h3.l);
   }
-`;
+  return { c1, c2, c3 };
+}
 
-const PORTAL_VERT = `
-  varying vec2 vUv;
-  varying vec3 vNormal;
-  varying vec3 vViewDir;
-  void main() {
-    vUv = uv;
-    vec4 mvPos = modelViewMatrix * vec4(position, 1.0);
-    vNormal = normalize(normalMatrix * normal);
-    vViewDir = normalize(-mvPos.xyz);
-    gl_Position = projectionMatrix * mvPos;
-  }
-`;
+function mulberry32(seed: number) {
+  let a = seed;
+  return () => {
+    a |= 0;
+    a = (a + 0x6d2b79f5) | 0;
+    let t = Math.imul(a ^ (a >>> 15), 1 | a);
+    t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t;
+    return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
+  };
+}
 
-const PORTAL_FRAG = `
-  uniform float uTime;
-  uniform float uBeat;
-  uniform vec3 uPink;
-  uniform vec3 uCyan;
-  uniform vec3 uViolet;
-  varying vec2 vUv;
-  varying vec3 vNormal;
-  varying vec3 vViewDir;
+let glowTex: THREE.CanvasTexture | null = null;
+function getGlowTexture() {
+  if (glowTex) return glowTex;
+  const c = document.createElement('canvas');
+  c.width = c.height = 256;
+  const ctx = c.getContext('2d')!;
+  const g = ctx.createRadialGradient(128, 128, 0, 128, 128, 128);
+  g.addColorStop(0, 'rgba(255,255,255,1)');
+  g.addColorStop(0.3, 'rgba(255,255,255,0.3)');
+  g.addColorStop(1, 'rgba(255,255,255,0)');
+  ctx.fillStyle = g;
+  ctx.fillRect(0, 0, 256, 256);
+  glowTex = new THREE.CanvasTexture(c);
+  glowTex.colorSpace = THREE.SRGBColorSpace;
+  return glowTex;
+}
 
-  void main() {
-    float fresnel = pow(1.0 - abs(dot(normalize(vNormal), normalize(vViewDir))), 1.5);
-    float angle = vUv.x * 6.2831853;
+/* -------------------------------------------------------------------------- */
+/*  Shaders                                                                    */
+/* -------------------------------------------------------------------------- */
 
-    // Traveling energy pulses around the ring
-    float pulse1 = pow(0.5 + 0.5 * sin(angle * 2.0 - uTime * 3.4), 6.0);
-    float pulse2 = pow(0.5 + 0.5 * cos(angle * 3.0 + uTime * 2.6), 6.0);
+const ORB_VERT = /* glsl */ `
+uniform float uTime;
+uniform float uBass;
+uniform float uBeat;
+varying vec3 vWorld;
+varying vec3 vNormalW;
 
-    vec3 grad = mix(uPink, uCyan, 0.5 + 0.5 * sin(angle + uTime * 0.9));
-    grad = mix(grad, uViolet, 0.25 * cos(angle * 2.0 - uTime * 0.5));
-    vec3 highlight = mix(grad, vec3(1.0), 0.65) * (pulse1 + pulse2) * (0.65 + uBeat * 0.85);
+vec3 displace(vec3 p) {
+  vec3 n = normalize(p);
+  float w  = sin(n.x*3.0 + uTime*0.85) * sin(n.y*2.4 + uTime*1.1) * sin(n.z*3.4 - uTime*0.65);
+  float w2 = sin(n.x*6.2 - uTime*1.4) * sin(n.y*5.4 + uTime*1.0) * sin(n.z*6.8 + uTime*1.6);
+  float d = w*(0.065 + uBass*0.32) + w2*(0.018 + uBass*0.07) + uBeat*0.055;
+  return p + n*d;
+}
 
-    vec3 col = grad * (0.95 + fresnel * 0.9 + uBeat * 0.35) + highlight;
-    gl_FragColor = vec4(col, 0.95);
-  }
-`;
+void main() {
+  vec3 p = displace(position);
+  // Smooth finite-difference normal on the unit sphere for silky liquid chrome
+  vec3 n = normalize(position);
+  vec3 t1 = normalize(cross(abs(n.y) < 0.9 ? vec3(0.0, 1.0, 0.0) : vec3(1.0, 0.0, 0.0), n));
+  vec3 t2 = cross(n, t1);
+  float eps = 0.025;
+  vec3 p1 = displace(normalize(n + t1 * eps) * length(position));
+  vec3 p2 = displace(normalize(n + t2 * eps) * length(position));
+  vec3 smoothN = normalize(cross(p1 - p, p2 - p));
+  if (dot(smoothN, n) < 0.0) smoothN = -smoothN;
 
-const LED_VERT = `
-  varying vec2 vUv;
-  void main() {
-    vUv = uv;
-    gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0);
-  }
-`;
+  vec4 wp = modelMatrix * vec4(p, 1.0);
+  vWorld = wp.xyz;
+  vNormalW = normalize(mat3(modelMatrix) * smoothN);
+  gl_Position = projectionMatrix * viewMatrix * wp;
+}`;
 
-const LED_FRAG = `
-  uniform float uTime;
-  uniform float uBeat;
-  uniform vec3 uPrimary;
-  uniform vec3 uSecondary;
-  varying vec2 vUv;
+const ORB_FRAG = /* glsl */ `
+uniform vec3 uC1; uniform vec3 uC2; uniform vec3 uC3;
+uniform float uTime; uniform float uBeat; uniform float uBass;
+varying vec3 vWorld;
+varying vec3 vNormalW;
 
-  void main() {
-    float cols = 10.0;
-    float rows = 26.0;
-    float colId = floor(vUv.x * cols);
-    float rowId = floor(vUv.y * rows);
-    vec2 cell = fract(vec2(vUv.x * cols, vUv.y * rows));
+vec3 aces(vec3 x) {
+  return clamp((x * (2.51 * x + 0.03)) / (x * (2.43 * x + 0.59) + 0.14), 0.0, 1.0);
+}
 
-    // Per-column animated equalizer height
-    float wave = 0.5 + 0.5 * sin(colId * 1.7 + uTime * 4.4);
-    float wave2 = 0.5 + 0.5 * cos(colId * 2.9 - uTime * 3.2);
-    float level = clamp(0.2 + (wave * 0.45 + wave2 * 0.35) * (0.55 + uBeat * 0.58), 0.12, 0.95);
-    float peakRow = floor(min(rows - 1.0, level * rows + 1.5));
+void main() {
+  vec3 nrm = normalize(vNormalW);
+  vec3 v = normalize(cameraPosition - vWorld);
+  float ndv = max(dot(nrm, v), 0.0);
+  float fres = pow(1.0 - ndv, 3.0);
+  vec3 r = reflect(-v, nrm);
 
-    float activeBar = step(vUv.y, level);
-    float isPeak = 1.0 - step(0.5, abs(rowId - peakRow));
-    float cellMask = smoothstep(0.12, 0.22, cell.x) * smoothstep(0.88, 0.78, cell.x)
-                   * smoothstep(0.15, 0.25, cell.y) * smoothstep(0.85, 0.75, cell.y);
+  // Studio softbox & arena horizon reflections
+  float horizon = smoothstep(-0.18, 0.22, r.y);
+  float studioTop = pow(max(dot(r, normalize(vec3(0.35, 0.9, 0.4))), 0.0), 28.0);
+  float studioRim = pow(max(dot(r, normalize(vec3(-0.75, 0.35, 0.55))), 0.0), 18.0);
+  float ribbon = smoothstep(0.35, 0.65, 0.5 + 0.5 * sin(r.y * 4.5 + r.x * 1.8 + uTime * 0.3));
 
-    vec3 barCol = mix(uPrimary, uSecondary, vUv.y);
-    vec3 col = barCol * activeBar * cellMask * (0.75 + uBeat * 0.8);
-    col += mix(uSecondary, vec3(1.0), 0.6) * isPeak * cellMask * (0.9 + uBeat * 0.6);
-    float bg = 0.055 * cellMask;
+  vec3 envDark = vec3(0.015, 0.012, 0.028);
+  vec3 envWarm = mix(uC3 * 0.45, uC1 * 0.85, ribbon);
+  vec3 col = mix(envDark, envWarm, horizon * 0.75);
+  col += vec3(1.0, 0.98, 1.0) * studioTop * 1.65;
+  col += uC2 * studioRim * 1.5;
 
-    gl_FragColor = vec4(col + barCol * bg, 0.9);
-  }
-`;
+  // Subtle chromatic Fresnel edge
+  vec3 rimCol = mix(uC1, uC2, 0.5 + 0.5 * sin(r.x * 2.0 + uTime * 0.4));
+  col += rimCol * fres * (1.45 + uBeat * 0.75 + uBass * 0.5);
+  col *= 0.88 + uBeat * 0.28 + uBass * 0.22;
 
-const LASER_VERT = `
-  varying vec2 vUv;
-  void main() {
-    vUv = uv;
-    gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0);
-  }
-`;
+  gl_FragColor = vec4(pow(aces(col), vec3(0.4545)), 1.0);
+}`;
 
-const LASER_FRAG = `
-  uniform float uBeat;
-  uniform vec3 uColor;
-  varying vec2 vUv;
+const FLOOR_VERT = /* glsl */ `
+varying vec2 vUv;
+void main() {
+  vUv = uv;
+  gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0);
+}`;
 
-  void main() {
-    float distFromCenter = abs(vUv.x - 0.5) * 2.0;
-    float core = exp(-distFromCenter * 5.6);
-    float halo = exp(-distFromCenter * 2.0) * 0.48;
-    float verticalFade = smoothstep(0.0, 0.36, vUv.y) * smoothstep(1.0, 0.82, vUv.y);
-    float alpha = (core + halo) * verticalFade * (0.36 + uBeat * 0.45);
-    gl_FragColor = vec4(uColor * (1.25 + core * 0.95), alpha);
-  }
-`;
+const FLOOR_FRAG = /* glsl */ `
+uniform vec3 uC1; uniform vec3 uC2; uniform vec3 uC3;
+uniform float uPulse; uniform float uPulseA; uniform float uBass;
+varying vec2 vUv;
+float ln(float x, float w) { return smoothstep(w, 0.0, abs(fract(x + 0.5) - 0.5)); }
+void main() {
+  vec2 p = (vUv - 0.5) * 44.0;
+  float r = length(p);
+  float a = atan(p.y, p.x);
+  float fade = smoothstep(17.0, 1.8, r);
 
-const FLOOR_VERT = `
-  varying vec2 vUv;
-  void main() {
-    vUv = uv;
-    gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0);
-  }
-`;
+  float rings  = ln(r * 0.55, 0.018);
+  float spokes = ln(a / 6.2831853 * 36.0, 0.02) * smoothstep(2.0, 4.5, r);
+  float grid = (rings * 0.32 + spokes * 0.18) * fade;
 
-const FLOOR_FRAG = `
-  uniform float uTime;
-  uniform float uBeat;
-  uniform vec3 uPink;
-  uniform vec3 uCyan;
-  uniform vec3 uViolet;
-  varying vec2 vUv;
+  float pulse = exp(-pow((r - uPulse) * 1.25, 2.0)) * uPulseA;
+  float core  = exp(-r * 0.36) * (0.32 + uBass * 0.85);
+  // Soft stage specular sheen
+  float sheen = exp(-abs(p.x) * 0.38) * smoothstep(14.0, 0.0, r) * 0.16;
 
-  void main() {
-    vec2 p = vUv * 2.0 - 1.0;
-    float dist = length(p * vec2(0.82, 1.48));
+  vec3 gc = mix(uC3, uC2, smoothstep(2.0, 12.0, r));
+  vec3 rgb = vec3(0.010, 0.008, 0.020)
+           + gc * grid * (0.45 + uBass * 0.7)
+           + uC1 * pulse * 1.15 * fade
+           + mix(uC1, uC2, 0.35) * (core * 0.75 + sheen);
+  float alpha = clamp(0.76 * smoothstep(21.0, 5.0, r) + grid * 0.45 + pulse * 0.7 + core, 0.0, 1.0);
+  gl_FragColor = vec4(rgb, alpha);
+}`;
 
-    // Perspective neon grid lines
-    vec2 gridUv = vec2(p.x * 8.0, p.y * 12.0 - uTime * 1.45);
-    vec2 grid = abs(fract(gridUv - 0.5) - 0.5) / fwidth(gridUv);
-    float line = 1.0 - min(min(grid.x, grid.y), 1.0);
+const SKY_VERT = /* glsl */ `
+varying vec3 vDir;
+void main() {
+  vDir = normalize(position);
+  gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0);
+}`;
 
-    // Dual expanding beat-synced shockwave rings from center pedestal
-    float r1 = fract(uTime * 0.48) * 1.15;
-    float r2 = fract(uTime * 0.48 + 0.5) * 1.15;
-    float shock1 = exp(-abs(dist - r1) * 22.0) * (1.0 - r1 * 0.75);
-    float shock2 = exp(-abs(dist - r2) * 24.0) * (1.0 - r2 * 0.78) * 0.6;
-    float shockwave = (shock1 + shock2) * (0.45 + uBeat * 0.8);
+const SKY_FRAG = /* glsl */ `
+uniform vec3 uC1; uniform vec3 uC3; uniform float uBass;
+varying vec3 vDir;
+void main() {
+  float h = vDir.y;
+  vec3 col = vec3(0.009, 0.007, 0.022);
+  float horizon = exp(-pow((h + 0.03) * 4.2, 2.0));
+  float mist = exp(-pow((h - 0.12) * 2.4, 2.0));
+  col += mix(uC3, uC1, 0.5 + 0.5 * vDir.x) * horizon * (0.32 + uBass * 0.45);
+  col += uC3 * mist * 0.10;
+  gl_FragColor = vec4(pow(col, vec3(0.4545)), 1.0);
+}`;
 
-    // Center stage specular reflection path
-    float centerPath = exp(-abs(p.x + 0.05) * 3.2) * smoothstep(1.0, -0.35, p.y);
-    float streak = 0.5 + 0.5 * sin(p.x * 8.0 + p.y * 18.0 - uTime * 2.6);
-    float mask = exp(-dist * 1.65);
+const BEAM_VERT = /* glsl */ `
+varying vec2 vUv;
+varying vec3 vNormalV;
+varying vec3 vViewPos;
+void main() {
+  vUv = uv;
+  vec4 mv = modelViewMatrix * vec4(position, 1.0);
+  vViewPos = -mv.xyz;
+  vNormalV = normalize(normalMatrix * normal);
+  gl_Position = projectionMatrix * mv;
+}`;
 
-    vec3 baseTint = mix(uPink, uCyan, smoothstep(-0.65, 0.65, p.x));
-    vec3 col = baseTint * (0.26 + streak * 0.48 + centerPath * 0.38) * mask;
-    col += mix(uViolet, uCyan, 0.5) * line * 0.24 * mask;
-    col += mix(uPink, vec3(1.0), 0.35) * shockwave;
+const BEAM_FRAG = /* glsl */ `
+uniform vec3 uColor;
+uniform float uOpacity;
+varying vec2 vUv;
+varying vec3 vNormalV;
+varying vec3 vViewPos;
+void main() {
+  vec3 N = normalize(vNormalV);
+  vec3 V = normalize(vViewPos);
+  // Soft volumetric edge falloff so cone silhouette never looks like geometry
+  float edge = pow(abs(dot(N, V)), 2.2);
+  // Bright near fixture (vUv.y = 1), softly diffusing toward floor (vUv.y = 0)
+  float lengthFade = smoothstep(0.0, 0.25, vUv.y) * pow(vUv.y, 1.15);
+  float alpha = edge * lengthFade * uOpacity;
+  gl_FragColor = vec4(uColor * 1.4, alpha);
+}`;
 
-    gl_FragColor = vec4(col + vec3(0.015, 0.01, 0.03), 0.92 * smoothstep(1.22, 0.14, dist));
-  }
-`;
+/* -------------------------------------------------------------------------- */
+/*  Hero: faceted chrome core + wire cage + gyroscope                          */
+/* -------------------------------------------------------------------------- */
 
-const BOKEH_VERT = `
-  attribute float aScale;
-  attribute float aPhase;
-  uniform float uTime;
-  uniform float uBeat;
-  varying float vPhase;
-  varying float vBeat;
-
-  void main() {
-    vPhase = aPhase;
-    vBeat = uBeat;
-    vec3 pos = position;
-    pos.y = mod(pos.y + uTime * (0.18 + aScale * 0.08) + 4.5, 9.0) - 4.5;
-    pos.x += sin(uTime * 0.5 + aPhase) * 0.25;
-    vec4 mvPos = modelViewMatrix * vec4(pos, 1.0);
-    gl_PointSize = (18.0 + aScale * 28.0 + uBeat * 10.0) * (1.0 / max(1.0, -mvPos.z));
-    gl_Position = projectionMatrix * mvPos;
-  }
-`;
-
-const BOKEH_FRAG = `
-  uniform vec3 uPink;
-  uniform vec3 uCyan;
-  uniform vec3 uViolet;
-  varying float vPhase;
-  varying float vBeat;
-
-  void main() {
-    vec2 c = gl_PointCoord - 0.5;
-    float r = length(c);
-    if (r > 0.5) discard;
-
-    // Soft photographic bokeh disc with subtle bright rim
-    float disc = smoothstep(0.5, 0.18, r);
-    float rim = smoothstep(0.18, 0.42, r) * smoothstep(0.5, 0.42, r) * 0.45;
-    vec3 col = mix(uPink, uCyan, fract(vPhase * 0.37));
-    col = mix(col, uViolet, 0.25);
-    float alpha = (disc * 0.28 + rim) * (0.55 + vBeat * 0.45);
-    gl_FragColor = vec4(col * 1.35, alpha);
-  }
-`;
-
-const LASER_CONFIGS = [
-  { x: -1.9, baseAngle: 0.42, amp: 0.22, speed: 1.1, isPink: true },
-  { x: -1.1, baseAngle: 0.22, amp: 0.18, speed: 1.35, isPink: false },
-  { x: -0.35, baseAngle: 0.07, amp: 0.14, speed: 0.95, isPink: true },
-  { x: 0.35, baseAngle: -0.07, amp: 0.14, speed: 0.95, isPink: false },
-  { x: 1.1, baseAngle: -0.22, amp: 0.18, speed: 1.35, isPink: true },
-  { x: 1.9, baseAngle: -0.42, amp: 0.22, speed: 1.1, isPink: false },
-] as const;
-
-export default function PartyScene({
-  intensity,
-  isPlaying,
-  reducedMotion,
+function HeroCore({
+  audio,
+  cols,
   lowPerformance,
-}: SceneProps) {
-  const { camera } = useThree();
-  const orbitalRingRef = useRef<THREE.Mesh>(null);
-  const innerRingRef = useRef<THREE.Mesh>(null);
-  const neonPortalRef = useRef<THREE.Mesh>(null);
-  const lasersGroupRef = useRef<THREE.Group>(null);
-  const particlesRef = useRef<THREE.Points>(null);
+  move,
+}: {
+  audio: AudioRef;
+  cols: Cols;
+  lowPerformance: boolean;
+  move: number;
+}) {
+  const group = useRef<THREE.Group>(null);
+  const cage = useRef<THREE.Mesh>(null);
+  const halo = useRef<THREE.Mesh>(null);
+  const gyro = useRef<THREE.Group>(null);
+  const lightA = useRef<THREE.PointLight>(null);
+  const lightB = useRef<THREE.PointLight>(null);
+  const lightC = useRef<THREE.PointLight>(null);
 
-  const phaseRef = useRef(0);
-  const speedRef = useRef(0.6);
-  const beatRef = useRef(0);
-
-  const neonPink = useMemo(() => new THREE.Color('#EC4899'), []);
-  const neonCyan = useMemo(() => new THREE.Color('#06B6D4'), []);
-  const neonViolet = useMemo(() => new THREE.Color('#8B5CF6'), []);
-
-  const stageUniforms = useMemo(
+  const uniforms = useMemo(
     () => ({
       uTime: { value: 0 },
+      uBass: { value: 0 },
       uBeat: { value: 0 },
-      uPink: { value: neonPink },
-      uCyan: { value: neonCyan },
-      uViolet: { value: neonViolet },
+      uC1: { value: new THREE.Color() },
+      uC2: { value: new THREE.Color() },
+      uC3: { value: new THREE.Color() },
     }),
-    [neonPink, neonCyan, neonViolet]
+    [],
   );
 
-  const leftLedUniforms = useMemo(
-    () => ({
-      uTime: { value: 0 },
-      uBeat: { value: 0 },
-      uPrimary: { value: neonPink },
-      uSecondary: { value: neonViolet },
-    }),
-    [neonPink, neonViolet]
-  );
+  const glow = useMemo(() => getGlowTexture(), []);
 
-  const rightLedUniforms = useMemo(
-    () => ({
-      uTime: { value: 0 },
-      uBeat: { value: 0 },
-      uPrimary: { value: neonCyan },
-      uSecondary: { value: neonPink },
-    }),
-    [neonCyan, neonPink]
-  );
-
-  const pinkLaserUniforms = useMemo(
-    () => ({
-      uBeat: { value: 0 },
-      uColor: { value: neonPink },
-    }),
-    [neonPink]
-  );
-
-  const cyanLaserUniforms = useMemo(
-    () => ({
-      uBeat: { value: 0 },
-      uColor: { value: neonCyan },
-    }),
-    [neonCyan]
-  );
-
-  const particleCount = lowPerformance ? 180 : 480;
-  const particlePositions = useMemo(() => {
-    const arr = new Float32Array(particleCount * 3);
-    for (let i = 0; i < particleCount; i++) {
-      arr[i * 3] = (Math.random() - 0.5) * 16;
-      arr[i * 3 + 1] = (Math.random() - 0.5) * 9;
-      arr[i * 3 + 2] = (Math.random() - 0.5) * 8 - 1;
-    }
-    return arr;
-  }, [particleCount]);
-
-  const bokehCount = lowPerformance ? 24 : 56;
-  const bokehData = useMemo(() => {
-    const pos = new Float32Array(bokehCount * 3);
-    const scale = new Float32Array(bokehCount);
-    const phase = new Float32Array(bokehCount);
-    for (let i = 0; i < bokehCount; i++) {
-      pos[i * 3] = (Math.random() - 0.5) * 14;
-      pos[i * 3 + 1] = (Math.random() - 0.5) * 9;
-      pos[i * 3 + 2] = -0.5 - Math.random() * 4.2;
-      scale[i] = 0.4 + Math.random() * 1.4;
-      phase[i] = Math.random() * Math.PI * 2;
-    }
-    return { pos, scale, phase };
-  }, [bokehCount]);
-
-  useFrame((_, delta) => {
+  useFrame(({ clock }, delta) => {
+    const t = clock.elapsedTime;
     const dt = Math.min(delta, 0.05);
-    const targetSpeed = reducedMotion ? 0.2 : (isPlaying ? 1.25 : 0.4) * intensity;
-    const damp = 1 - Math.exp(-3.5 * dt);
-    speedRef.current = THREE.MathUtils.lerp(speedRef.current, targetSpeed, damp);
-    phaseRef.current += dt * speedRef.current;
+    const a = audio.current;
 
-    const p = phaseRef.current;
-    const rawBeat = isPlaying && !reducedMotion ? Math.pow(0.5 + 0.5 * Math.sin(p * 4.2), 3.0) : 0.15;
-    beatRef.current = THREE.MathUtils.lerp(beatRef.current, rawBeat, 1 - Math.exp(-10 * dt));
-    const beat = beatRef.current;
+    uniforms.uTime.value = t;
+    uniforms.uBass.value = a.bass;
+    uniforms.uBeat.value = a.beat;
+    uniforms.uC1.value.copy(cols.c1);
+    uniforms.uC2.value.copy(cols.c2);
+    uniforms.uC3.value.copy(cols.c3);
 
-    stageUniforms.uTime.value = p;
-    stageUniforms.uBeat.value = beat;
-    leftLedUniforms.uTime.value = p;
-    leftLedUniforms.uBeat.value = beat;
-    rightLedUniforms.uTime.value = p + 0.7;
-    rightLedUniforms.uBeat.value = beat;
-    pinkLaserUniforms.uBeat.value = beat;
-    cyanLaserUniforms.uBeat.value = beat;
-
-    if (orbitalRingRef.current) {
-      orbitalRingRef.current.rotation.z += dt * 0.42 * speedRef.current;
-      orbitalRingRef.current.scale.setScalar(1 + beat * 0.035);
+    if (group.current) {
+      group.current.position.y = 0.95 + Math.sin(t * 0.7) * 0.08 * move;
+      group.current.rotation.y += dt * 0.25 * move;
+      group.current.rotation.x = Math.sin(t * 0.3) * 0.1 * move;
+      group.current.scale.setScalar(1 + a.beat * 0.06 + a.bass * 0.08);
     }
-
-    if (innerRingRef.current) {
-      innerRingRef.current.rotation.z -= dt * 0.3 * speedRef.current;
-      innerRingRef.current.scale.setScalar(1 + beat * 0.025);
+    if (cage.current) {
+      cage.current.rotation.y -= dt * 0.12 * move;
+      cage.current.rotation.z += dt * 0.07 * move;
+      cage.current.scale.setScalar(1 + a.bass * 0.18 + a.beat * 0.05);
     }
-
-    if (neonPortalRef.current) {
-      neonPortalRef.current.scale.setScalar(1 + beat * 0.025);
+    if (halo.current) {
+      halo.current.scale.setScalar(9 + a.bass * 3 + a.beat * 1.2);
+      (halo.current.material as THREE.MeshBasicMaterial).opacity = 0.28 + a.bass * 0.35;
     }
-
-    if (lasersGroupRef.current && !reducedMotion) {
-      lasersGroupRef.current.children.forEach((beam, idx) => {
-        const cfg = LASER_CONFIGS[idx];
-        if (!cfg) return;
-        const dir = idx % 2 === 0 ? 1 : -1;
-        beam.rotation.z = cfg.baseAngle + Math.sin(p * cfg.speed + idx * 0.9) * cfg.amp * dir;
+    if (gyro.current) {
+      gyro.current.children.forEach((ring, i) => {
+        ring.rotation.y += dt * (0.35 + i * 0.17) * (i % 2 ? -1 : 1) * move;
+        ring.rotation.x += dt * 0.05 * (i + 1) * move;
+        const bead = ring.children[1];
+        if (bead) {
+          const R = 2.15 + i * 0.35;
+          const th = t * (0.9 + i * 0.35) * (0.4 + move * 0.6);
+          bead.position.set(Math.cos(th) * R, Math.sin(th) * R, 0);
+          bead.scale.setScalar(1 + a.beat * 1.2);
+        }
       });
     }
+    if (lightA.current) lightA.current.intensity = 6 + a.beat * 16 + a.bass * 10;
+    if (lightB.current) lightB.current.intensity = 6 + a.beat * 16 + a.mid * 10;
+    if (lightC.current) lightC.current.intensity = 8 + a.high * 14;
+  });
 
-    if (particlesRef.current) {
-      particlesRef.current.rotation.y += dt * (0.035 + beat * 0.03) * speedRef.current;
+  const detail = lowPerformance ? 8 : 14;
+
+  return (
+    <>
+      {/* soft aura behind the core */}
+      <mesh ref={halo} position={[0, 0.95, -1.4]}>
+        <planeGeometry args={[1, 1]} />
+        <meshBasicMaterial
+          map={glow}
+          color={cols.c1}
+          transparent
+          opacity={0.3}
+          blending={THREE.AdditiveBlending}
+          depthWrite={false}
+        />
+      </mesh>
+
+      <group ref={group} position={[0, 0.95, 0]}>
+        <mesh>
+          <icosahedronGeometry args={[1.25, detail]} />
+          <shaderMaterial
+            uniforms={uniforms}
+            vertexShader={ORB_VERT}
+            fragmentShader={ORB_FRAG}
+          />
+        </mesh>
+        <mesh ref={cage}>
+          <icosahedronGeometry args={[1.64, 3]} />
+          <meshStandardMaterial
+            color={cols.c2}
+            emissive={cols.c1}
+            emissiveIntensity={0.18}
+            metalness={0.9}
+            roughness={0.15}
+            transparent
+            opacity={0.1}
+            depthWrite={false}
+          />
+        </mesh>
+      </group>
+
+      {/* physically-lit brushed chrome gyroscope rings */}
+      <group ref={gyro} position={[0, 0.95, 0]}>
+        {[cols.c1, cols.c2, cols.c3].map((c, i) => (
+          <group key={i} rotation={[0.4 + i * 0.8, i * 0.5, i * 0.7]}>
+            <mesh>
+              <torusGeometry args={[2.15 + i * 0.35, 0.016, 12, 160]} />
+              <meshStandardMaterial
+                color="#e2e8f0"
+                emissive={c}
+                emissiveIntensity={0.45}
+                metalness={0.95}
+                roughness={0.12}
+              />
+            </mesh>
+            <mesh>
+              <sphereGeometry args={[0.055, 12, 12]} />
+              <meshBasicMaterial color="#ffffff" toneMapped={false} />
+            </mesh>
+          </group>
+        ))}
+      </group>
+
+      <pointLight ref={lightA} position={[-3, 2, 3]} color={cols.c1} distance={12} intensity={6} />
+      <pointLight ref={lightB} position={[3, 2, 3]} color={cols.c2} distance={12} intensity={6} />
+      <pointLight ref={lightC} position={[0, 4.5, -3]} color={cols.c3} distance={14} intensity={8} />
+    </>
+  );
+}
+
+/* -------------------------------------------------------------------------- */
+/*  Radial spectrum with mirrored reflection                                   */
+/* -------------------------------------------------------------------------- */
+
+function RadialBars({
+  audio,
+  cols,
+  count,
+  radius,
+  width,
+  maxH,
+  bandStart = 0,
+  bandSpan = BANDS,
+  reflectionOpacity = 0.2,
+}: {
+  audio: AudioRef;
+  cols: Cols;
+  count: number;
+  radius: number;
+  width: number;
+  maxH: number;
+  bandStart?: number;
+  bandSpan?: number;
+  reflectionOpacity?: number;
+}) {
+  const main = useRef<THREE.InstancedMesh>(null);
+  const refl = useRef<THREE.InstancedMesh>(null);
+  const dummy = useMemo(() => new THREE.Object3D(), []);
+
+  useLayoutEffect(() => {
+    const col = new THREE.Color();
+    const stops = [cols.c1, cols.c2, cols.c3, cols.c1];
+    for (let i = 0; i < count; i++) {
+      const t = (i / count) * 3;
+      const k = Math.min(Math.floor(t), 2);
+      col.copy(stops[k]).lerp(stops[k + 1], t - k);
+      main.current?.setColorAt(i, col);
+      refl.current?.setColorAt(i, col);
     }
+    if (main.current?.instanceColor) main.current.instanceColor.needsUpdate = true;
+    if (refl.current?.instanceColor) refl.current.instanceColor.needsUpdate = true;
+  }, [cols, count]);
 
-    if (!reducedMotion) {
-      const camDamp = 1 - Math.exp(-4 * dt);
-      camera.position.x = THREE.MathUtils.lerp(camera.position.x, Math.sin(p * 0.35) * 0.22, camDamp);
-      camera.position.y = THREE.MathUtils.lerp(camera.position.y, Math.cos(p * 0.28) * 0.1 + beat * 0.03, camDamp);
-      camera.lookAt(0, 0, 0);
+  useFrame(() => {
+    const m = main.current;
+    const r = refl.current;
+    if (!m || !r) return;
+    const bands = audio.current.bands;
+    for (let i = 0; i < count; i++) {
+      const t = i / count;
+      const u = 1 - Math.abs(2 * t - 1); // bass at the front, treble at the back
+      const idx = bandStart + Math.min(bandSpan - 1, Math.floor(u * (bandSpan - 1)));
+      const v = bands[idx];
+      const h = 0.04 + Math.pow(v, 0.85) * maxH;
+      const ang = t * Math.PI * 2;
+      const x = Math.sin(ang) * radius;
+      const z = Math.cos(ang) * radius;
+
+      dummy.rotation.set(0, ang, 0);
+      dummy.scale.set(width, h, width * 0.55);
+
+      dummy.position.set(x, FLOOR_Y + h / 2, z);
+      dummy.updateMatrix();
+      m.setMatrixAt(i, dummy.matrix);
+
+      dummy.position.set(x, FLOOR_Y - h / 2, z);
+      dummy.updateMatrix();
+      r.setMatrixAt(i, dummy.matrix);
+    }
+    m.instanceMatrix.needsUpdate = true;
+    r.instanceMatrix.needsUpdate = true;
+  });
+
+  return (
+    <>
+      <instancedMesh key={`m${count}`} ref={main} args={[undefined, undefined, count]} frustumCulled={false}>
+        <boxGeometry args={[1, 1, 1]} />
+        <meshStandardMaterial
+          color="#ffffff"
+          metalness={0.65}
+          roughness={0.22}
+          emissive="#ffffff"
+          emissiveIntensity={0.32}
+        />
+      </instancedMesh>
+      <instancedMesh
+        key={`r${count}`}
+        ref={refl}
+        args={[undefined, undefined, count]}
+        frustumCulled={false}
+        renderOrder={3}
+      >
+        <boxGeometry args={[1, 1, 1]} />
+        <meshBasicMaterial
+          toneMapped={false}
+          transparent
+          opacity={reflectionOpacity}
+          depthWrite={false}
+          blending={THREE.AdditiveBlending}
+        />
+      </instancedMesh>
+    </>
+  );
+}
+
+/* -------------------------------------------------------------------------- */
+/*  Arena floor + sky                                                          */
+/* -------------------------------------------------------------------------- */
+
+function ArenaFloor({ audio, cols }: { audio: AudioRef; cols: Cols }) {
+  const uniforms = useMemo(
+    () => ({
+      uPulse: { value: 0 },
+      uPulseA: { value: 0 },
+      uBass: { value: 0 },
+      uC1: { value: new THREE.Color() },
+      uC2: { value: new THREE.Color() },
+      uC3: { value: new THREE.Color() },
+    }),
+    [],
+  );
+  const glow = useMemo(() => getGlowTexture(), []);
+  const glowRef = useRef<THREE.Mesh>(null);
+
+  useFrame(() => {
+    const a = audio.current;
+    uniforms.uPulse.value = Math.min(a.sinceBeat * 7.5, 18);
+    uniforms.uPulseA.value = Math.exp(-a.sinceBeat * 1.1);
+    uniforms.uBass.value = a.bass;
+    uniforms.uC1.value.copy(cols.c1);
+    uniforms.uC2.value.copy(cols.c2);
+    uniforms.uC3.value.copy(cols.c3);
+    if (glowRef.current) {
+      const s = 7 + a.bass * 3 + a.beat * 1.5;
+      glowRef.current.scale.set(s, s, 1);
+      (glowRef.current.material as THREE.MeshBasicMaterial).opacity = 0.25 + a.bass * 0.4;
     }
   });
 
   return (
     <>
-      <hemisphereLight args={['#a78bfa', '#090714', 0.95]} />
-      <directionalLight position={[0, 5, 4]} intensity={1.35} color="#ffffff" />
-      <pointLight position={[-3.2, 1.8, 2.2]} intensity={3.0} color={neonPink} />
-      <pointLight position={[3.2, 1.8, 2.2]} intensity={2.8} color={neonCyan} />
-      <pointLight position={[0, 0.8, -1.5]} intensity={2.4} color={neonViolet} />
-
-      {/* Volumetric Concert Arena Backdrop */}
-      <mesh position={[-0.2, 0.4, -5.2]} scale={[19, 11.5, 1]}>
-        <planeGeometry args={[1, 1, 1, 1]} />
+      <mesh position={[0, FLOOR_Y, 0]} rotation={[-Math.PI / 2, 0, 0]} renderOrder={1}>
+        <planeGeometry args={[44, 44]} />
         <shaderMaterial
-          vertexShader={BACKDROP_VERT}
-          fragmentShader={BACKDROP_FRAG}
-          uniforms={stageUniforms}
+          uniforms={uniforms}
+          vertexShader={FLOOR_VERT}
+          fragmentShader={FLOOR_FRAG}
           transparent
           depthWrite={false}
         />
       </mesh>
+      <mesh
+        ref={glowRef}
+        position={[0, FLOOR_Y + 0.01, 0]}
+        rotation={[-Math.PI / 2, 0, 0]}
+        renderOrder={2}
+      >
+        <planeGeometry args={[1, 1]} />
+        <meshBasicMaterial
+          map={glow}
+          color={cols.c1}
+          transparent
+          opacity={0.3}
+          blending={THREE.AdditiveBlending}
+          depthWrite={false}
+        />
+      </mesh>
+    </>
+  );
+}
 
-      <ConcertSpeakerRig
-        isPlaying={isPlaying}
-        intensity={intensity}
-        reducedMotion={reducedMotion}
+function Sky({ audio, cols }: { audio: AudioRef; cols: Cols }) {
+  const uniforms = useMemo(
+    () => ({
+      uBass: { value: 0 },
+      uC1: { value: new THREE.Color() },
+      uC3: { value: new THREE.Color() },
+    }),
+    [],
+  );
+  useFrame(() => {
+    uniforms.uBass.value = audio.current.bass;
+    uniforms.uC1.value.copy(cols.c1);
+    uniforms.uC3.value.copy(cols.c3);
+  });
+  return (
+    <mesh renderOrder={-10}>
+      <sphereGeometry args={[60, 32, 24]} />
+      <shaderMaterial
+        uniforms={uniforms}
+        vertexShader={SKY_VERT}
+        fragmentShader={SKY_FRAG}
+        side={THREE.BackSide}
+        depthWrite={false}
       />
+    </mesh>
+  );
+}
 
-      {!lowPerformance && (
-        <FloatingCrystals
-          isPlaying={isPlaying}
-          intensity={intensity}
-          reducedMotion={reducedMotion}
-        />
-      )}
+/* -------------------------------------------------------------------------- */
+/*  Lasers                                                                     */
+/* -------------------------------------------------------------------------- */
 
-      {/* Iridescent Traveling-Pulse Neon Portal behind Center Album Artwork */}
-      <mesh ref={neonPortalRef} position={[-0.25, 0.35, -1.25]}>
-        <torusGeometry args={[2.05, 0.052, 20, 120]} />
-        <shaderMaterial
-          vertexShader={PORTAL_VERT}
-          fragmentShader={PORTAL_FRAG}
-          uniforms={stageUniforms}
-          transparent
-        />
-      </mesh>
-      <mesh position={[-0.25, 0.35, -1.3]}>
-        <torusGeometry args={[2.05, 0.22, 16, 84]} />
-        <meshBasicMaterial
-          color={neonPink}
-          transparent
-          opacity={0.24}
-          blending={THREE.AdditiveBlending}
-          depthWrite={false}
-        />
-      </mesh>
+function Lasers({
+  audio,
+  cols,
+  count,
+  move,
+}: {
+  audio: AudioRef;
+  cols: Cols;
+  count: number;
+  move: number;
+}) {
+  const root = useRef<THREE.Group>(null);
+  const targetVec = useMemo(() => new THREE.Vector3(), []);
 
-      {/* Dual Counter-Rotating Orbital Rings */}
-      <mesh ref={orbitalRingRef} position={[-0.25, -0.35, 0.15]} rotation={[1.28, 0.08, 0]}>
-        <torusGeometry args={[1.82, 0.085, 16, 96]} />
-        <meshStandardMaterial
-          color={neonCyan}
-          emissive={neonPink}
-          emissiveIntensity={0.95}
-          metalness={0.85}
-          roughness={0.15}
-          transparent
-          opacity={0.9}
-        />
-      </mesh>
+  const beamGeo = useMemo(() => {
+    const g = new THREE.CylinderGeometry(0.04, 1.55, 16, 20, 1, true);
+    // Point cone tip at origin and fan outward along +Z for lookAt()
+    g.translate(0, -8, 0);
+    g.rotateX(-Math.PI / 2);
+    return g;
+  }, []);
 
-      <mesh ref={innerRingRef} position={[-0.25, 0.35, -0.85]} rotation={[0.45, -0.2, 0]}>
-        <torusGeometry args={[1.55, 0.032, 12, 84]} />
-        <meshBasicMaterial
-          color={neonCyan}
-          transparent
-          opacity={0.55}
-          blending={THREE.AdditiveBlending}
-          depthWrite={false}
-        />
-      </mesh>
+  const emitters = useMemo(
+    () =>
+      Array.from({ length: count }).map((_, i) => {
+        const a = (i / count) * Math.PI * 2;
+        return [Math.cos(a) * 6.8, 6.2, Math.sin(a) * 6.8 - 1] as [number, number, number];
+      }),
+    [count],
+  );
 
-      {/* Illuminated Circular Stage Pedestal */}
-      <mesh position={[-0.25, -1.85, -0.4]}>
-        <cylinderGeometry args={[1.75, 1.95, 0.16, 48]} />
-        <meshStandardMaterial
-          color="#0c0a18"
-          emissive={neonCyan}
-          emissiveIntensity={0.45}
-          metalness={0.8}
-          roughness={0.2}
-        />
-      </mesh>
+  const beamUniformsList = useMemo(
+    () =>
+      Array.from({ length: count }).map((_, i) => ({
+        uColor: { value: [cols.c1, cols.c2, cols.c3][i % 3].clone() },
+        uOpacity: { value: 0.22 },
+      })),
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+    [count],
+  );
 
-      {/* Curved Overhead Concert Truss */}
-      <mesh position={[-0.25, 2.55, -2.0]} rotation={[1.35, 0, 0]}>
-        <torusGeometry args={[3.6, 0.08, 8, 48, Math.PI]} />
-        <meshStandardMaterial color="#11101d" metalness={0.8} roughness={0.3} />
-      </mesh>
+  useFrame(({ clock }) => {
+    const g = root.current;
+    if (!g) return;
+    const t = clock.elapsedTime;
+    const a = audio.current;
+    const palette = [cols.c1, cols.c2, cols.c3];
 
-      {/* Left & Right Animated Equalizer Stage LED Screens */}
-      <mesh position={[-4.2, 0.15, -2.8]} rotation={[0, 0.45, 0]}>
-        <planeGeometry args={[1.35, 2.95]} />
-        <shaderMaterial
-          vertexShader={LED_VERT}
-          fragmentShader={LED_FRAG}
-          uniforms={leftLedUniforms}
-          transparent
-          depthWrite={false}
-        />
-      </mesh>
-      <mesh position={[3.6, 0.15, -2.8]} rotation={[0, -0.45, 0]}>
-        <planeGeometry args={[1.35, 2.95]} />
-        <shaderMaterial
-          vertexShader={LED_VERT}
-          fragmentShader={LED_FRAG}
-          uniforms={rightLedUniforms}
-          transparent
-          depthWrite={false}
-        />
-      </mesh>
+    g.children.forEach((child, i) => {
+      const dir = i % 2 ? -1 : 1;
+      const ang = t * (0.22 + (i % 3) * 0.06) * dir * (0.3 + move * 0.7) + i * 1.7;
+      const R = 1.6 + (0.5 + 0.5 * Math.sin(t * 0.4 + i)) * 5.2;
+      targetVec.set(Math.cos(ang) * R, FLOOR_Y, Math.sin(ang) * R);
+      child.lookAt(targetVec);
 
-      {/* Volumetric Sweeping Stage Laser Beams */}
-      <group ref={lasersGroupRef} position={[-0.25, 3.2, -2.1]}>
-        {LASER_CONFIGS.map((cfg, idx) => (
-          <mesh key={idx} position={[cfg.x, -2.5, 0]} rotation={[0, 0, cfg.baseAngle]}>
-            <planeGeometry args={[0.42, 8.2]} />
+      const u = beamUniformsList[i];
+      if (u) {
+        u.uColor.value.copy(palette[i % 3]);
+        u.uOpacity.value = 0.14 + a.beat * 0.16 + a.mid * 0.16;
+      }
+    });
+  });
+
+  return (
+    <group ref={root}>
+      {emitters.map((p, i) => (
+        <group key={i} position={p}>
+          <mesh geometry={beamGeo} frustumCulled={false}>
             <shaderMaterial
-              vertexShader={LASER_VERT}
-              fragmentShader={LASER_FRAG}
-              uniforms={cfg.isPink ? pinkLaserUniforms : cyanLaserUniforms}
+              vertexShader={BEAM_VERT}
+              fragmentShader={BEAM_FRAG}
+              uniforms={beamUniformsList[i]}
               transparent
               blending={THREE.AdditiveBlending}
               depthWrite={false}
               side={THREE.DoubleSide}
             />
           </mesh>
-        ))}
-      </group>
+        </group>
+      ))}
+    </group>
+  );
+}
 
-      {/* Reflective Concert Stage Floor with Dual Beat Shockwaves & Grid */}
-      <mesh position={[0, -2.18, -0.8]} rotation={[-Math.PI / 2.15, 0, 0]}>
-        <planeGeometry args={[16, 10, 1, 1]} />
-        <shaderMaterial
-          vertexShader={FLOOR_VERT}
-          fragmentShader={FLOOR_FRAG}
-          uniforms={stageUniforms}
-          transparent
-          depthWrite={false}
-        />
-      </mesh>
+/* -------------------------------------------------------------------------- */
+/*  Chrome shards + stardust                                                   */
+/* -------------------------------------------------------------------------- */
 
-      {/* Floating Photographic Bokeh Light Orbs */}
-      <points>
+function Shards({
+  audio,
+  cols,
+  count,
+  move,
+}: {
+  audio: AudioRef;
+  cols: Cols;
+  count: number;
+  move: number;
+}) {
+  const ref = useRef<THREE.InstancedMesh>(null);
+  const dummy = useMemo(() => new THREE.Object3D(), []);
+  const data = useMemo(() => {
+    const r = mulberry32(3);
+    return Array.from({ length: count }).map(() => ({
+      rad: 3.8 + r() * 3.4,
+      ang: r() * Math.PI * 2,
+      spd: (0.08 + r() * 0.18) * (r() < 0.5 ? -1 : 1),
+      y: -0.6 + r() * 4.4,
+      s: 0.08 + r() * 0.2,
+      ph: r() * Math.PI * 2,
+      rx: r() * 6,
+      rz: r() * 6,
+    }));
+  }, [count]);
+
+  useLayoutEffect(() => {
+    const m = ref.current;
+    if (!m) return;
+    const list = [cols.c1, cols.c2, cols.c3, new THREE.Color('#ffffff')];
+    for (let i = 0; i < count; i++) m.setColorAt(i, list[i % 4]);
+    if (m.instanceColor) m.instanceColor.needsUpdate = true;
+  }, [cols, count]);
+
+  useFrame(({ clock }) => {
+    const m = ref.current;
+    if (!m) return;
+    const t = clock.elapsedTime;
+    const a = audio.current;
+    data.forEach((d, i) => {
+      const ang = d.ang + t * d.spd * (0.3 + move * 0.7);
+      dummy.position.set(
+        Math.cos(ang) * d.rad,
+        d.y + Math.sin(t * 0.7 + d.ph) * 0.25 * move,
+        Math.sin(ang) * d.rad - 1,
+      );
+      dummy.rotation.set(t * 0.6 * move + d.rx, t * 0.5 * move + d.rz, 0);
+      dummy.scale.set(d.s * 0.7, d.s * 1.5, d.s * 0.7).multiplyScalar(1 + a.bands[(i * 3) % BANDS] * 1.3);
+      dummy.updateMatrix();
+      m.setMatrixAt(i, dummy.matrix);
+    });
+    m.instanceMatrix.needsUpdate = true;
+  });
+
+  return (
+    <instancedMesh key={count} ref={ref} args={[undefined, undefined, count]} frustumCulled={false}>
+      <octahedronGeometry args={[1, 0]} />
+      <meshStandardMaterial
+        color="#ffffff"
+        metalness={0.75}
+        roughness={0.2}
+        flatShading
+        emissive="#ffffff"
+        emissiveIntensity={0.12}
+      />
+    </instancedMesh>
+  );
+}
+
+function Stardust({
+  audio,
+  count,
+  move,
+}: {
+  audio: AudioRef;
+  count: number;
+  move: number;
+}) {
+  const group = useRef<THREE.Group>(null);
+  const mat = useRef<THREE.PointsMaterial>(null);
+
+  const { positions, colors } = useMemo(() => {
+    const r = mulberry32(99);
+    const positions = new Float32Array(count * 3);
+    const colors = new Float32Array(count * 3);
+    const a = new THREE.Color('#ff6fd0');
+    const b = new THREE.Color('#7ff3ff');
+    for (let i = 0; i < count; i++) {
+      const rad = 3 + r() * 11;
+      const th = r() * Math.PI * 2;
+      positions[i * 3] = Math.cos(th) * rad;
+      positions[i * 3 + 1] = -1.2 + r() * 9;
+      positions[i * 3 + 2] = Math.sin(th) * rad - 2;
+      const c = a.clone().lerp(b, r());
+      colors[i * 3] = c.r;
+      colors[i * 3 + 1] = c.g;
+      colors[i * 3 + 2] = c.b;
+    }
+    return { positions, colors };
+  }, [count]);
+
+  useFrame((_, delta) => {
+    if (group.current) group.current.rotation.y += Math.min(delta, 0.05) * 0.03 * move;
+    if (mat.current) mat.current.size = 0.05 * (1 + audio.current.high * 0.9);
+  });
+
+  return (
+    <group ref={group}>
+      <points frustumCulled={false}>
         <bufferGeometry>
-          <bufferAttribute attach="attributes-position" args={[bokehData.pos, 3]} />
-          <bufferAttribute attach="attributes-aScale" args={[bokehData.scale, 1]} />
-          <bufferAttribute attach="attributes-aPhase" args={[bokehData.phase, 1]} />
-        </bufferGeometry>
-        <shaderMaterial
-          vertexShader={BOKEH_VERT}
-          fragmentShader={BOKEH_FRAG}
-          uniforms={stageUniforms}
-          transparent
-          blending={THREE.AdditiveBlending}
-          depthWrite={false}
-        />
-      </points>
-
-      {/* Neon Stage Particles */}
-      <points ref={particlesRef}>
-        <bufferGeometry>
-          <bufferAttribute attach="attributes-position" args={[particlePositions, 3]} />
+          <bufferAttribute attach="attributes-position" args={[positions, 3]} />
+          <bufferAttribute attach="attributes-color" args={[colors, 3]} />
         </bufferGeometry>
         <pointsMaterial
-          size={0.055}
-          color={neonCyan}
+          ref={mat}
+          size={0.05}
+          vertexColors
           transparent
-          opacity={0.78}
+          opacity={0.8}
           sizeAttenuation
           blending={THREE.AdditiveBlending}
           depthWrite={false}
         />
       </points>
+    </group>
+  );
+}
+
+/* -------------------------------------------------------------------------- */
+/*  Camera                                                                     */
+/* -------------------------------------------------------------------------- */
+
+function CameraRig({ audio, move }: { audio: AudioRef; move: number }) {
+  const { camera } = useThree();
+
+  useLayoutEffect(() => {
+    const c = camera as THREE.PerspectiveCamera;
+    if (c.isPerspectiveCamera) {
+      c.fov = 44;
+      c.near = 0.1;
+      c.far = 200;
+      c.updateProjectionMatrix();
+    }
+  }, [camera]);
+
+  useFrame(({ clock }) => {
+    const t = clock.elapsedTime;
+    camera.position.set(
+      Math.sin(t * 0.15) * 1.4 * move,
+      2.4 + Math.sin(t * 0.11) * 0.25 * move,
+      10.5 - audio.current.beat * 0.1 * move,
+    );
+    camera.lookAt(0, 0.55, 0);
+  });
+
+  return null;
+}
+
+/* -------------------------------------------------------------------------- */
+/*  Scene                                                                      */
+/* -------------------------------------------------------------------------- */
+
+export default function PartyScene({
+  palette,
+  intensity,
+  isPlaying,
+  reducedMotion,
+  lowPerformance,
+  bands,
+}: SceneProps) {
+  const cols = useMemo(() => buildCols(palette), [palette]);
+
+  const audio = useRef<Audio>({
+    bands: new Float32Array(BANDS),
+    bass: 0,
+    mid: 0,
+    high: 0,
+    beat: 0,
+    sinceBeat: 9,
+    prevPhase: 0,
+    prevBass: 0,
+  });
+
+  const move = reducedMotion ? 0.15 : isPlaying ? 1 : 0.3;
+
+  // Single source of truth for all audio-reactive values.
+  useFrame(({ clock }, delta) => {
+    const dt = Math.min(delta, 0.05);
+    const t = clock.elapsedTime;
+    const a = audio.current;
+    const live = !!bands && bands.length > 0 && isPlaying;
+    const amp = (isPlaying ? Math.max(intensity, 0.25) : 0.06) * (reducedMotion ? 0.35 : 1);
+    const phase = ((t * BPM) / 60) % 1;
+    const kick = isPlaying ? Math.pow(1 - phase, 3) : 0;
+
+    let bassSum = 0;
+    let midSum = 0;
+    let highSum = 0;
+
+    for (let i = 0; i < BANDS; i++) {
+      const f = i / (BANDS - 1);
+      let v: number;
+      if (live) {
+        const raw = bands![Math.min(bands!.length - 1, Math.floor(f * (bands!.length - 1)))];
+        v = (raw > 1 ? raw / 255 : raw) * amp;
+      } else {
+        const base = 0.35 + 0.65 * Math.pow(1 - f, 1.5);
+        const wobble = 0.5 + 0.5 * Math.sin(t * (1.3 + f * 3) + i * 0.9);
+        v = (base * wobble * 0.55 + kick * (1 - f) * 0.5) * amp;
+      }
+      v = Math.min(v, 1);
+      const rate = v > a.bands[i] ? 18 : 6;
+      a.bands[i] += (v - a.bands[i]) * (1 - Math.exp(-dt * rate));
+
+      if (i < 9) bassSum += a.bands[i];
+      else if (i < 31) midSum += a.bands[i];
+      else highSum += a.bands[i];
+    }
+    a.bass = bassSum / 9;
+    a.mid = midSum / 22;
+    a.high = highSum / 33;
+
+    // Beat detection
+    let hit = false;
+    if (live) hit = a.bass - a.prevBass > 0.08 && a.sinceBeat > 0.28;
+    else hit = isPlaying && phase < a.prevPhase;
+    if (hit) {
+      a.beat = reducedMotion ? 0.25 : 1;
+      a.sinceBeat = 0;
+    }
+    a.beat = Math.max(a.beat - dt * 4, 0);
+    a.sinceBeat += dt;
+    a.prevPhase = phase;
+    a.prevBass = a.bass;
+  });
+
+  return (
+    <>
+      <fog attach="fog" args={['#07040f', 14, 38]} />
+      <ambientLight intensity={0.25} />
+      <spotLight position={[0, 9, 4]} angle={0.6} penumbra={1} intensity={45} color="#E8DFFF" />
+
+      {CAMERA_RIG && <CameraRig audio={audio} move={move} />}
+      <Sky audio={audio} cols={cols} />
+      <ArenaFloor audio={audio} cols={cols} />
+
+      <HeroCore audio={audio} cols={cols} lowPerformance={lowPerformance} move={move} />
+
+      {/* three-ring radial spectrum */}
+      <RadialBars
+        audio={audio}
+        cols={cols}
+        count={lowPerformance ? 72 : 120}
+        radius={3.0}
+        width={0.12}
+        maxH={1.6}
+      />
+      <RadialBars
+        audio={audio}
+        cols={cols}
+        count={lowPerformance ? 48 : 80}
+        radius={2.15}
+        width={0.09}
+        maxH={0.8}
+        bandStart={4}
+        bandSpan={40}
+        reflectionOpacity={0.15}
+      />
+      <RadialBars
+        audio={audio}
+        cols={cols}
+        count={lowPerformance ? 96 : 160}
+        radius={4.1}
+        width={0.07}
+        maxH={0.7}
+        bandStart={16}
+        bandSpan={48}
+        reflectionOpacity={0.12}
+      />
+
+      <Lasers audio={audio} cols={cols} count={lowPerformance ? 8 : 14} move={move} />
+      <Shards audio={audio} cols={cols} count={lowPerformance ? 16 : 36} move={move} />
+      <Stardust audio={audio} count={lowPerformance ? 140 : 320} move={move} />
     </>
   );
 }

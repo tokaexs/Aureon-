@@ -10,18 +10,44 @@ import {
   subscribePlaybackClock,
 } from '@/utils/playbackClock';
 
-// Well-distributed constellation anchor slots (% of stage) so lyrics scatter organically without overlapping
-const SCATTER_SLOTS: ReadonlyArray<{ x: number; y: number; rx: number; ry: number; speed: number; phase: number; curve: number }> = [
-  { x: 24, y: 22, rx: 18, ry: 12, speed: 0.36, phase: 0.0, curve: -26 },
-  { x: 74, y: 22, rx: 20, ry: 13, speed: 0.31, phase: 1.1, curve: 28 },
-  { x: 50, y: 47, rx: 14, ry: 10, speed: 0.28, phase: 2.3, curve: -20 },
-  { x: 22, y: 68, rx: 20, ry: 13, speed: 0.34, phase: 3.4, curve: 26 },
-  { x: 76, y: 66, rx: 20, ry: 13, speed: 0.32, phase: 4.5, curve: -24 },
-  { x: 46, y: 80, rx: 18, ry: 11, speed: 0.3, phase: 5.2, curve: 22 },
-  { x: 32, y: 36, rx: 18, ry: 12, speed: 0.37, phase: 1.9, curve: -22 },
+// Lines flow diagonally from lower-right -> centre -> upper-left, like a slow constellation being read.
+const PAST_SLOTS: ReadonlyArray<{ x: number; y: number; sway: number; curve: number }> = [
+  { x: 30, y: 24, sway: 5, curve: -24 },
+  { x: 24, y: 35, sway: 4, curve: 20 },
+];
+const ACTIVE_SLOT = { x: 50, y: 46, sway: 3, curve: -18 } as const;
+const UPCOMING_SLOTS: ReadonlyArray<{ x: number; y: number; sway: number; curve: number }> = [
+  { x: 68, y: 61, sway: 5, curve: 26 },
+  { x: 46, y: 72, sway: 4, curve: -22 },
+  { x: 72, y: 83, sway: 5, curve: 22 },
+  { x: 34, y: 90, sway: 4, curve: -20 },
 ];
 
-export const StarLyricsStage = memo(function StarLyricsStage() {
+const RING_R = 11;
+const RING_C = 2 * Math.PI * RING_R;
+const EASE = [0.22, 1, 0.36, 1] as const;
+
+interface BackdropStar { x: number; y: number; r: number; phase: number; speed: number; warm: boolean }
+
+function makeBackdrop(count: number): BackdropStar[] {
+  let a = 90210;
+  const rnd = () => {
+    a |= 0; a = (a + 0x6d2b79f5) | 0;
+    let t = Math.imul(a ^ (a >>> 15), 1 | a);
+    t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t;
+    return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
+  };
+  return Array.from({ length: count }, () => ({
+    x: rnd(), y: rnd(), r: 0.35 + Math.pow(rnd(), 3) * 1.7, phase: rnd() * 6.283, speed: 0.25 + rnd() * 0.6, warm: rnd() > 0.82,
+  }));
+}
+
+interface Props {
+  /** Paint a soft starfield + aura behind the lyrics. Turn off if a 3D scene already fills the background. */
+  withBackdrop?: boolean;
+}
+
+export const StarLyricsStage = memo(function StarLyricsStage({ withBackdrop = true }: Props) {
   const { data: lyrics, isLoading } = useLyricsQuery();
   const track = useSonoraStore((s) => s.playback.track);
   const isDemoMode = useSonoraStore((s) => s.isDemoMode);
@@ -32,8 +58,10 @@ export const StarLyricsStage = memo(function StarLyricsStage() {
   const [activeIndex, setActiveIndex] = useState(0);
   const stageRef = useRef<HTMLDivElement | null>(null);
   const canvasRef = useRef<HTMLCanvasElement | null>(null);
+  const ringRef = useRef<SVGCircleElement | null>(null);
   const wrapperRefs = useRef<Map<number, HTMLDivElement>>(new Map());
   const posMapRef = useRef<Map<number, { x: number; y: number }>>(new Map());
+  const backdrop = useMemo(() => makeBackdrop(110), []);
 
   useEffect(() => {
     posMapRef.current.clear();
@@ -44,19 +72,15 @@ export const StarLyricsStage = memo(function StarLyricsStage() {
       setActiveIndex(0);
       return;
     }
-
     const computeIndex = () => {
       const effectiveMs = getLiveProgressMs() + 250;
       let idx = 0;
       for (let i = 0; i < lyrics.lines.length; i++) {
         const t = lyrics.lines[i].timeMs;
-        if (t !== null && effectiveMs >= t) {
-          idx = i;
-        }
+        if (t !== null && effectiveMs >= t) idx = i;
       }
       setActiveIndex((prev) => (prev === idx ? prev : idx));
     };
-
     computeIndex();
 
     let rafId = 0;
@@ -66,21 +90,13 @@ export const StarLyricsStage = memo(function StarLyricsStage() {
         lastCheck = now;
         computeIndex();
       }
-      if (getPlaybackClockSnapshot().isPlaying) {
-        rafId = requestAnimationFrame(loop);
-      } else {
-        rafId = 0;
-      }
+      rafId = getPlaybackClockSnapshot().isPlaying ? requestAnimationFrame(loop) : 0;
     };
-
     const kick = () => {
       computeIndex();
       if (rafId) cancelAnimationFrame(rafId);
-      if (getPlaybackClockSnapshot().isPlaying) {
-        rafId = requestAnimationFrame(loop);
-      }
+      if (getPlaybackClockSnapshot().isPlaying) rafId = requestAnimationFrame(loop);
     };
-
     kick();
     const unsub = subscribePlaybackClock(kick);
     return () => {
@@ -95,256 +111,287 @@ export const StarLyricsStage = memo(function StarLyricsStage() {
     const start = Math.max(0, activeIndex - 2);
     const end = Math.min(total - 1, activeIndex + 4);
     const slice: Array<{
-      index: number;
-      text: string;
-      timeMs: number | null;
-      slot: (typeof SCATTER_SLOTS)[number];
+      index: number; text: string; timeMs: number | null;
+      slot: { x: number; y: number; sway: number; curve: number };
     }> = [];
     for (let i = start; i <= end; i++) {
-      const slotIdx =
-        i === activeIndex
-          ? 2
-          : i < activeIndex
-            ? (i % 2 === 0 ? 0 : 1)
-            : (3 + ((i - activeIndex - 1) % 4)) % SCATTER_SLOTS.length;
-      slice.push({
-        index: i,
-        text: lyrics.lines[i].text,
-        timeMs: lyrics.lines[i].timeMs,
-        slot: SCATTER_SLOTS[slotIdx],
-      });
+      const diff = i - activeIndex;
+      const slot =
+        diff === 0 ? ACTIVE_SLOT
+          : diff < 0 ? PAST_SLOTS[(Math.abs(diff) - 1) % PAST_SLOTS.length]
+            : UPCOMING_SLOTS[(diff - 1) % UPCOMING_SLOTS.length];
+      slice.push({ index: i, text: lyrics.lines[i].text, timeMs: lyrics.lines[i].timeMs, slot });
     }
     return slice;
   }, [lyrics, activeIndex]);
 
-  // Smooth damped glide + chasing orbital motion + 2D canvas constellation arcs (zero SVG DOM churn)
+  // One canvas, one loop: starfield + aura + threads that run node-to-node (never through the words).
   useEffect(() => {
     if (visibleWindow.length === 0) return;
-
     const stage = stageRef.current;
     const canvas = canvasRef.current;
     if (!stage || !canvas) return;
-
     const ctx = canvas.getContext('2d');
+    if (!ctx) return;
+
     let stageW = stage.clientWidth || 800;
     let stageH = stage.clientHeight || 420;
-    canvas.width = stageW;
-    canvas.height = stageH;
-
-    const ro = new ResizeObserver(() => {
+    let dpr = Math.min(window.devicePixelRatio || 1, 2);
+    const resize = () => {
       stageW = stage.clientWidth || 800;
       stageH = stage.clientHeight || 420;
-      canvas.width = stageW;
-      canvas.height = stageH;
-    });
+      dpr = Math.min(window.devicePixelRatio || 1, 2);
+      canvas.width = Math.round(stageW * dpr);
+      canvas.height = Math.round(stageH * dpr);
+    };
+    resize();
+    const ro = new ResizeObserver(resize);
     ro.observe(stage);
 
     let rafId = 0;
     let phase = performance.now() * 0.001;
+    let clock = 0;
     let lastNow = performance.now();
 
     const animate = (now: number) => {
       const dt = Math.min(0.05, (now - lastNow) / 1000);
       lastNow = now;
-
       const playing = getPlaybackClockSnapshot().isPlaying;
-      const speedScale = reducedMotion ? 0.15 : playing ? 1.0 : 0.38;
+      const speedScale = reducedMotion ? 0.12 : playing ? 0.8 : 0.3;
       phase += dt * speedScale;
+      clock += dt * (reducedMotion ? 0.2 : 1);
+      const glideDamp = reducedMotion ? 1 : 1 - Math.exp(-2.4 * dt);
 
-      const glideDamp = reducedMotion ? 1 : 1 - Math.exp(-3.4 * dt);
-      const centers: Array<{ x: number; y: number; curve: number; index: number }> = [];
+      type Node = { x: number; y: number; curve: number; index: number };
+      const nodes: Node[] = [];
 
-      for (let i = 0; i < visibleWindow.length; i++) {
-        const item = visibleWindow[i];
+      for (const item of visibleWindow) {
         const wrapper = wrapperRefs.current.get(item.index);
         const s = item.slot;
-        const t = phase * s.speed + s.phase;
+        const isActive = item.index === activeIndex;
+        const seed = item.index * 1.6180339;
+        const kind = item.index % 4;
+        const speedMult = 0.72 + ((item.index * 37) % 10) * 0.055;
+        const t = phase * speedMult + seed;
+        const amp = isActive ? 0.45 : 1.0;
 
-        const dx = Math.sin(t) * s.rx + Math.cos(t * 0.52) * (s.rx * 0.45);
-        const dy = Math.cos(t * 0.82) * s.ry + Math.sin(t * 0.44) * (s.ry * 0.35);
+        let dx = 0, dy = 0;
+        if (kind === 0) { const w = Math.sin(t * 0.48); dx = w * 14 * amp; dy = w * 9 * amp + Math.cos(t * 0.31) * 4 * amp; }
+        else if (kind === 1) { dx = Math.sin(t * 0.42) * 16 * amp; dy = -Math.abs(Math.cos(t * 0.42)) * 10 * amp + 5 * amp; }
+        else if (kind === 2) { dx = Math.cos(t * 0.29) * 11 * amp; dy = Math.sin(t * 0.64) * s.sway * 1.4 * amp; }
+        else { dx = Math.sin(t * 0.38) * 15 * amp; dy = Math.sin(t * 0.76 + 0.8) * 8 * amp; }
 
         const tx = (s.x / 100) * stageW + dx;
         const ty = (s.y / 100) * stageH + dy;
 
-        let current = posMapRef.current.get(item.index);
-        if (!current) {
-          current = { x: tx + (s.x < 50 ? -24 : 24), y: ty + 24 };
-          posMapRef.current.set(item.index, current);
+        let cur = posMapRef.current.get(item.index);
+        if (!cur) {
+          const a = (item.index * 2.39996) % (Math.PI * 2);
+          cur = { x: tx + Math.cos(a) * 76, y: ty + Math.sin(a) * 44 };
+          posMapRef.current.set(item.index, cur);
         } else {
-          current.x += (tx - current.x) * glideDamp;
-          current.y += (ty - current.y) * glideDamp;
+          cur.x += (tx - cur.x) * glideDamp;
+          cur.y += (ty - cur.y) * glideDamp;
         }
 
+        let nodeX = cur.x;
         if (wrapper) {
-          wrapper.style.transform = `translate3d(calc(-50% + ${current.x.toFixed(1)}px), calc(-50% + ${current.y.toFixed(1)}px), 0)`;
+          wrapper.style.transform = `translate3d(calc(-50% + ${cur.x.toFixed(1)}px), calc(-50% + ${cur.y.toFixed(1)}px), 0)`;
+          nodeX = cur.x - wrapper.offsetWidth / 2 + (isActive ? 14 : 8);
         }
-
-        centers.push({
-          x: current.x,
-          y: current.y,
-          curve: s.curve,
-          index: item.index,
-        });
+        nodes.push({ x: nodeX, y: cur.y, curve: s.curve, index: item.index });
       }
 
-      const activeSet = new Set(visibleWindow.map((v) => v.index));
-      for (const key of posMapRef.current.keys()) {
-        if (!activeSet.has(key)) {
-          posMapRef.current.delete(key);
-        }
+      const live = new Set(visibleWindow.map((v) => v.index));
+      for (const key of posMapRef.current.keys()) if (!live.has(key)) posMapRef.current.delete(key);
+
+      // progress ring on the active node: how far through the current line we are
+      if (ringRef.current && lyrics) {
+        const a = lyrics.lines[activeIndex]?.timeMs;
+        const b = lyrics.lines[activeIndex + 1]?.timeMs;
+        let p = 0;
+        if (lyrics.isSynced && a != null && b != null && b > a) p = Math.min(1, Math.max(0, (getLiveProgressMs() + 250 - a) / (b - a)));
+        ringRef.current.setAttribute('stroke-dashoffset', String(RING_C * (1 - p)));
       }
 
-      if (ctx) {
-        ctx.clearRect(0, 0, stageW, stageH);
-        for (let i = 0; i < centers.length - 1; i++) {
-          const a = centers[i];
-          const b = centers[i + 1];
-          const touchesActive = a.index === activeIndex || b.index === activeIndex;
+      ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+      ctx.clearRect(0, 0, stageW, stageH);
+      ctx.globalCompositeOperation = 'lighter';
 
-          const mx = (a.x + b.x) * 0.5;
-          const my = (a.y + b.y) * 0.5;
-          const cx = mx + Math.sin(phase * 0.4 + i) * 14;
-          const cy = my + a.curve;
-
-          ctx.save();
-          ctx.beginPath();
-          ctx.moveTo(a.x, a.y);
-          ctx.quadraticCurveTo(cx, cy, b.x, b.y);
-          if (!touchesActive) {
-            ctx.setLineDash([3, 6]);
+      if (withBackdrop) {
+        for (const st of backdrop) {
+          const tw = 0.6 + 0.4 * Math.sin(st.phase + clock * st.speed);
+          const x = st.x * stageW;
+          const y = st.y * stageH;
+          const rr = st.r * (0.9 + 0.2 * tw);
+          const col = st.warm ? '255,236,214' : '255,196,208';
+          if (st.r > 1.2) {
+            const g = ctx.createRadialGradient(x, y, 0, x, y, rr * 6);
+            g.addColorStop(0, `rgba(${col},${(0.55 * tw).toFixed(3)})`);
+            g.addColorStop(1, `rgba(${col},0)`);
+            ctx.fillStyle = g;
+            ctx.beginPath(); ctx.arc(x, y, rr * 6, 0, Math.PI * 2); ctx.fill();
           }
-          ctx.strokeStyle = touchesActive
-            ? 'rgba(165, 210, 255, 0.38)'
-            : 'rgba(147, 197, 253, 0.16)';
-          ctx.lineWidth = touchesActive ? 1.3 : 0.85;
-          ctx.stroke();
-
-          // Traveling star spark along the Bezier arc
-          const u = (phase * 0.28 + i * 0.23) % 1;
-          const inv = 1 - u;
-          const sx = inv * inv * a.x + 2 * inv * u * cx + u * u * b.x;
-          const sy = inv * inv * a.y + 2 * inv * u * cy + u * u * b.y;
-          const sparkAlpha = Math.sin(u * Math.PI) * (touchesActive ? 0.85 : 0.45);
-          ctx.beginPath();
-          ctx.arc(sx, sy, touchesActive ? 2.2 : 1.4, 0, Math.PI * 2);
-          ctx.fillStyle = `rgba(224, 242, 254, ${sparkAlpha.toFixed(2)})`;
-          ctx.fill();
-          ctx.restore();
+          ctx.fillStyle = `rgba(${col},${(0.35 + 0.5 * tw).toFixed(3)})`;
+          ctx.beginPath(); ctx.arc(x, y, rr, 0, Math.PI * 2); ctx.fill();
         }
+        const act = nodes.find((n) => n.index === activeIndex);
+        if (act) {
+          const g = ctx.createRadialGradient(act.x + 160, act.y, 0, act.x + 160, act.y, Math.max(stageW, stageH) * 0.42);
+          g.addColorStop(0, 'rgba(190,40,80,0.10)');
+          g.addColorStop(0.5, 'rgba(200,60,110,0.04)');
+          g.addColorStop(1, 'rgba(190,40,80,0)');
+          ctx.fillStyle = g;
+          ctx.fillRect(0, 0, stageW, stageH);
+        }
+      }
+
+      for (let i = 0; i < nodes.length - 1; i++) {
+        const a = nodes[i];
+        const b = nodes[i + 1];
+        const touches = a.index === activeIndex || b.index === activeIndex;
+        const cx = (a.x + b.x) * 0.5;
+        const cy = (a.y + b.y) * 0.5 + a.curve;
+
+        const grad = ctx.createLinearGradient(a.x, a.y, b.x, b.y);
+        const base = touches ? 0.42 : 0.16;
+        grad.addColorStop(0, `rgba(255,170,185,${(base * 0.25).toFixed(3)})`);
+        grad.addColorStop(0.5, `rgba(255,190,200,${base.toFixed(3)})`);
+        grad.addColorStop(1, `rgba(228,140,185,${(base * 0.25).toFixed(3)})`);
+        ctx.save();
+        ctx.beginPath();
+        ctx.moveTo(a.x, a.y);
+        ctx.quadraticCurveTo(cx, cy, b.x, b.y);
+        if (!touches) ctx.setLineDash([2, 7]);
+        ctx.strokeStyle = grad;
+        ctx.lineWidth = touches ? 1.2 : 0.8;
+        ctx.stroke();
+        ctx.restore();
+
+        // slow light travelling along the thread
+        const u = (phase * 0.16 + i * 0.27) % 1;
+        const inv = 1 - u;
+        const sx = inv * inv * a.x + 2 * inv * u * cx + u * u * b.x;
+        const sy = inv * inv * a.y + 2 * inv * u * cy + u * u * b.y;
+        const al = Math.sin(u * Math.PI) * (touches ? 0.9 : 0.4);
+        const rad = touches ? 9 : 5;
+        const g = ctx.createRadialGradient(sx, sy, 0, sx, sy, rad);
+        g.addColorStop(0, `rgba(255,240,242,${al.toFixed(3)})`);
+        g.addColorStop(1, 'rgba(255,160,180,0)');
+        ctx.fillStyle = g;
+        ctx.beginPath(); ctx.arc(sx, sy, rad, 0, Math.PI * 2); ctx.fill();
       }
 
       rafId = requestAnimationFrame(animate);
     };
-
     rafId = requestAnimationFrame(animate);
     return () => {
       cancelAnimationFrame(rafId);
       ro.disconnect();
     };
-  }, [visibleWindow, activeIndex, reducedMotion]);
+  }, [visibleWindow, activeIndex, reducedMotion, lyrics, withBackdrop, backdrop]);
 
   const handleLineClick = (timeMs: number | null) => {
     if (timeMs === null) return;
-    if (isDemoMode) {
-      demoControl('seek', timeMs);
-    } else if (api) {
-      void api.spotify.controlPlayback('seek', timeMs);
-    }
+    if (isDemoMode) demoControl('seek', timeMs);
+    else if (api) void api.spotify.controlPlayback('seek', timeMs);
   };
 
   if (!track || isLoading) {
     return (
-      <div className="flex flex-col items-center justify-center h-full gap-3 text-center">
-        <Star className="h-7 w-7 text-sky-300/60 animate-pulse" />
-        <p className="text-xs tracking-[0.25em] uppercase text-sky-200/60">
-          {isLoading ? 'Aligning Stars...' : 'Stargazing'}
-        </p>
+      <div className="flex h-full flex-col items-center justify-center gap-4 text-center">
+        <div className="relative grid h-14 w-14 place-items-center">
+          <span className="absolute inset-0 animate-ping rounded-full border border-rose-300/20" />
+          <Star className="h-6 w-6 text-rose-200/70" />
+        </div>
+        <p className="text-xs tracking-[0.3em] text-rose-200/60">{isLoading ? 'Aligning the stars' : 'Waiting for music'}</p>
       </div>
     );
   }
 
   if (!lyrics || lyrics.lines.length === 0) {
     return (
-      <div className="flex flex-col items-center justify-center h-full text-center px-6">
-        <Sparkles className="h-8 w-8 text-sky-300/50 mb-3" />
-        <p className="font-display text-lg text-white/80">{track.title}</p>
-        <p className="text-xs text-sky-200/55 mt-1">
-          Drift with the constellation — lyrics unavailable for this track.
-        </p>
+      <div className="flex h-full flex-col items-center justify-center px-6 text-center">
+        <Sparkles className="mb-4 h-8 w-8 text-rose-300/50" />
+        <p className="font-display text-2xl text-white/85">{track.title}</p>
+        <p className="mt-2 max-w-xs text-sm text-rose-200/55">No lyrics for this one. Let the stars carry it.</p>
       </div>
     );
   }
 
   return (
-    <div
-      ref={stageRef}
-      className="relative w-full h-full min-h-[340px] select-none overflow-hidden"
-    >
-      {/* Lightweight 2D canvas for curved constellation threads & sparks */}
-      <canvas
-        ref={canvasRef}
-        aria-hidden="true"
-        className="pointer-events-none absolute inset-0 w-full h-full"
-      />
+    <div ref={stageRef} className="relative h-full min-h-[340px] w-full select-none overflow-hidden">
+      <canvas ref={canvasRef} aria-hidden="true" className="pointer-events-none absolute inset-0 h-full w-full" />
 
-      {/* Scattered Drifting Lyric Stars */}
       <AnimatePresence mode="popLayout" initial={false}>
         {visibleWindow.map((item) => {
           const distance = Math.abs(item.index - activeIndex);
           const isActive = item.index === activeIndex;
-          const opacity = isActive ? 1 : distance === 1 ? 0.64 : 0.32;
-          const scale = isActive ? 1.06 : distance === 1 ? 0.94 : 0.86;
+          const opacity = isActive ? 1 : distance === 1 ? 0.82 : 0.5;
+          const scale = isActive ? 1 : distance === 1 ? 0.93 : 0.86;
+          const blur = isActive ? 0 : distance === 1 ? 0.4 : 1.4;
+          const words = item.text ? item.text.split(' ') : ['···'];
+          const seekable = item.timeMs !== null;
 
           return (
-            <div
-              key={`${lyrics.trackId}-${item.index}`}
-              ref={(el) => {
-                if (el) wrapperRefs.current.set(item.index, el);
-                else wrapperRefs.current.delete(item.index);
-              }}
-              className="absolute top-0 left-0 will-change-transform"
-            >
-              <motion.button
-                type="button"
-                initial={{ opacity: 0, scale: 0.78 }}
-                animate={{ opacity, scale }}
-                exit={{ opacity: 0, scale: 0.75 }}
-                transition={{
-                  duration: 0.95,
-                  ease: [0.22, 1, 0.36, 1],
+            <div key={`${lyrics.trackId}-${item.index}`} className="absolute left-0 top-0">
+              {/* AnimatePresence (popLayout) owns the ref of its direct child, so ours lives one level down. */}
+              <div
+                ref={(el) => {
+                  if (el) wrapperRefs.current.set(item.index, el);
+                  else wrapperRefs.current.delete(item.index);
                 }}
-                onClick={() => handleLineClick(item.timeMs)}
-                className={`group flex max-w-[85vw] items-center gap-3 text-left ${
-                  item.timeMs !== null ? 'cursor-pointer' : 'cursor-default'
-                }`}
+                className="will-change-transform"
               >
-                {/* Luminous Star Node with Static Celestial Halo */}
-                <span className="relative flex shrink-0 items-center justify-center">
-                  {isActive && (
-                    <span
-                      aria-hidden="true"
-                      className="absolute h-6 w-6 rounded-full border border-sky-300/35 bg-sky-300/15"
-                    />
-                  )}
-                  <span
-                    className={`relative rounded-full transition-colors duration-700 ${
-                      isActive
-                        ? 'h-3 w-3 bg-white shadow-[0_0_20px_rgba(147,197,253,1),0_0_36px_rgba(196,181,253,0.8)]'
-                        : 'h-2 w-2 bg-sky-200/60 group-hover:bg-white'
-                    }`}
-                  />
-                </span>
-
-                <span
-                  className={`font-display whitespace-nowrap truncate leading-snug tracking-wide transition-colors duration-700 ${
-                    isActive
-                      ? 'text-lg sm:text-xl xl:text-[26px] font-semibold text-white [text-shadow:0_0_22px_rgba(147,197,253,0.6)]'
-                      : 'text-xs sm:text-sm font-normal text-sky-100/75 group-hover:text-white'
-                  }`}
+                <motion.button
+                  type="button"
+                  initial={{ opacity: 0, scale: 0.8, filter: 'blur(8px)' }}
+                  animate={{ opacity, scale, filter: `blur(${blur}px)` }}
+                  exit={{ opacity: 0, scale: 0.78, filter: 'blur(8px)' }}
+                  transition={{ duration: 1.1, ease: EASE }}
+                  onClick={() => handleLineClick(item.timeMs)}
+                  aria-label={`${item.text}${seekable ? ' (jump to this line)' : ''}`}
+                  className={`group flex appearance-none items-center gap-4 rounded-full border-0 bg-transparent p-0 text-left outline-none focus-visible:ring-1 focus-visible:ring-rose-300/50 ${seekable ? 'cursor-pointer' : 'cursor-default'} ${isActive ? 'max-w-[min(72vw,900px)]' : 'max-w-[42vw]'}`}
                 >
-                  {item.text || '···'}
-                </span>
-              </motion.button>
+                  <span className="relative flex shrink-0 items-center justify-center">
+                    {isActive ? (
+                      <>
+                        <svg className="absolute -rotate-90" width="28" height="28" viewBox="0 0 28 28" aria-hidden="true">
+                          <circle cx="14" cy="14" r={RING_R} fill="none" stroke="rgba(244,114,150,0.18)" strokeWidth="1.2" />
+                          <circle ref={ringRef} cx="14" cy="14" r={RING_R} fill="none" stroke="rgba(255,226,232,0.9)" strokeWidth="1.4" strokeLinecap="round" strokeDasharray={RING_C} strokeDashoffset={RING_C} />
+                        </svg>
+                        <span className="relative h-3 w-3 rounded-full bg-white shadow-[0_0_22px_rgba(244,114,150,1),0_0_46px_rgba(251,113,133,0.7)]" />
+                        <span className="absolute h-8 w-8 animate-pulse rounded-full bg-rose-300/10" style={{ animationDuration: '4.5s' }} />
+                      </>
+                    ) : (
+                      <span className="h-2 w-2 rounded-full bg-rose-200/60 shadow-[0_0_10px_rgba(244,114,150,0.5)] transition-colors duration-700 group-hover:bg-white" />
+                    )}
+                  </span>
+
+                  {isActive ? (
+                    <span
+                      key={`active-${item.index}`}
+                      className="font-display text-balance text-2xl font-medium leading-[1.15] tracking-[0.01em] sm:text-3xl xl:text-[36px] [filter:drop-shadow(0_0_20px_rgba(244,114,150,0.4))]"
+                    >
+                      {words.map((w, wi) => (
+                        <motion.span
+                          key={wi}
+                          initial={{ opacity: 0, y: 10, filter: 'blur(8px)' }}
+                          animate={{ opacity: 1, y: 0, filter: 'blur(0px)' }}
+                          transition={{ duration: 0.9, delay: 0.06 * wi, ease: EASE }}
+                          className="mr-[0.28em] inline-block py-[0.08em] bg-gradient-to-b from-white via-white to-rose-200 bg-clip-text text-transparent"
+                        >
+                          {w}
+                        </motion.span>
+                      ))}
+                    </span>
+                  ) : (
+                    <span className="font-display truncate text-xs font-normal leading-snug tracking-wide text-rose-100/90 [text-shadow:0_0_14px_rgba(3,6,22,0.95),0_0_3px_rgba(3,6,22,0.9)] transition-colors duration-700 group-hover:text-white sm:text-sm">
+                      {item.text || '···'}
+                    </span>
+                  )}
+                </motion.button>
+              </div>
             </div>
           );
         })}

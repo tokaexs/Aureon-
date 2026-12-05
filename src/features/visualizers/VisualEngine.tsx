@@ -14,9 +14,9 @@ interface VisualEngineProps {
 }
 
 const GL_CONFIG = {
-  antialias: true,
+  antialias: false,
   powerPreference: 'high-performance' as const,
-  alpha: false,
+  alpha: true,
   stencil: false,
   depth: true,
 };
@@ -45,9 +45,9 @@ export const VisualEngine = memo(function VisualEngine({
   const lowPerformance = performanceMode === 'low';
 
   const dpr: [number, number] = useMemo(() => {
-    if (performanceMode === 'low') return [0.75, 1];
-    if (performanceMode === 'balanced') return [1, 1.15];
-    return [1, 1.25];
+    if (performanceMode === 'low') return [0.7, 0.85];
+    if (performanceMode === 'balanced') return [0.85, 1];
+    return [1, 1];
   }, [performanceMode]);
 
   const effectiveIntensity =
@@ -73,7 +73,7 @@ export const VisualEngine = memo(function VisualEngine({
       return 'radial-gradient(circle at 22% 18%, rgba(253, 186, 116, 0.18) 0%, transparent 52%), radial-gradient(circle at 80% 78%, rgba(167, 139, 250, 0.18) 0%, transparent 54%), radial-gradient(circle at 50% 50%, rgba(244, 114, 182, 0.1) 0%, #030306 78%)';
     }
     if (activeMode === 'star') {
-      return 'radial-gradient(circle at 25% 22%, rgba(96, 165, 250, 0.16) 0%, transparent 54%), radial-gradient(circle at 78% 76%, rgba(167, 139, 250, 0.16) 0%, transparent 54%), radial-gradient(circle at 50% 50%, rgba(15, 23, 42, 0.4) 0%, #02040b 80%)';
+      return 'radial-gradient(circle at 24% 22%, rgba(190, 18, 60, 0.24) 0%, transparent 56%), radial-gradient(circle at 78% 76%, rgba(136, 19, 55, 0.22) 0%, transparent 58%), radial-gradient(circle at 50% 50%, rgba(56, 7, 24, 0.45) 0%, #090205 84%)';
     }
     return `radial-gradient(circle at 22% 18%, ${palette.primary}2c 0%, transparent 52%), radial-gradient(circle at 80% 78%, ${palette.accent}24 0%, transparent 54%), radial-gradient(circle at 50% 50%, ${palette.secondary}16 0%, #030306 78%)`;
   }, [activeMode, palette.accent, palette.primary, palette.secondary]);
@@ -100,7 +100,9 @@ export const VisualEngine = memo(function VisualEngine({
       </Canvas>
 
       {/* Subtle vignette & organic film grain */}
-      <div className="pointer-events-none absolute inset-0 cinematic-vignette" />
+      {activeMode !== 'star' && (
+        <div className="pointer-events-none absolute inset-0 cinematic-vignette" />
+      )}
       <div className="pointer-events-none absolute inset-0 film-grain" />
     </div>
   );

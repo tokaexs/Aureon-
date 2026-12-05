@@ -36,6 +36,25 @@ const DEMO_LYRICS_MAP = {
         { timeMs: 27000, text: 'Infinite resonance in deep space' },
     ],
 };
+function stripTranslationLines(lines) {
+    const fullParenCount = lines.filter((l) => /^\([^()]{8,}\)$/.test(l.text)).length;
+    const hasBilingualTranslations = fullParenCount >= 3 && fullParenCount / Math.max(1, lines.length) >= 0.2;
+    const filtered = [];
+    for (const line of lines) {
+        const prev = filtered[filtered.length - 1];
+        const isParenLine = /^\([^()]+\)$/.test(line.text);
+        // Drop translation lines that share the exact same timestamp as the preceding lyric
+        if (isParenLine && prev && line.timeMs !== null && prev.timeMs === line.timeMs) {
+            continue;
+        }
+        // In bilingual translation LRCs, drop full-phrase parenthesized translation lines
+        if (hasBilingualTranslations && /^\([^()]{8,}\)$/.test(line.text)) {
+            continue;
+        }
+        filtered.push(line);
+    }
+    return filtered.length > 0 ? filtered : lines;
+}
 function parseLrc(lrcText) {
     const lines = [];
     const regex = /\[(\d{1,2}):(\d{2})(?:\.(\d{1,3}))?\]\s*(.*)/;
@@ -75,7 +94,7 @@ function payloadToResult(data, params, hostname) {
         };
     }
     if (data.syncedLyrics) {
-        const parsed = parseLrc(data.syncedLyrics);
+        const parsed = stripTranslationLines(parseLrc(data.syncedLyrics));
         if (parsed.length > 0) {
             return {
                 trackId: params.trackId,
@@ -89,11 +108,11 @@ function payloadToResult(data, params, hostname) {
         }
     }
     if (data.plainLyrics) {
-        const plainLines = data.plainLyrics
+        const plainLines = stripTranslationLines(data.plainLyrics
             .split(/\r?\n/)
             .map((line) => line.trim())
             .filter(Boolean)
-            .map((text) => ({ timeMs: null, text }));
+            .map((text) => ({ timeMs: null, text })));
         if (plainLines.length > 0) {
             return {
                 trackId: params.trackId,
