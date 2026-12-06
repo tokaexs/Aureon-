@@ -1,73 +1,13 @@
 import { useEffect, useState } from 'react';
 import { motion } from 'framer-motion';
-import { BookmarkPlus, Flame, Globe2, Lock, Mic, MicVocal, Radio, Sparkles, Star, Trash2, Unlock } from 'lucide-react';
+import { ArrowLeft, ArrowRight, BookmarkPlus, Check, Lock, Mic, Radio, RotateCcw, Sparkles, Trash2, Unlock } from 'lucide-react';
 import { GlassBadge } from '@/components/liquid-glass/glass-badge';
 import { GlassButton } from '@/components/liquid-glass/glass-button';
 import { toast } from '@/components/liquid-glass/glass-toast';
 import { useSonoraStore } from '@/store/useSonoraStore';
-import { StarFormationOverride, VisualizerMode } from '@/types/sonora';
+import { StarFormationOverride } from '@/types/sonora';
 import { audioEngine, type AudioSourceMode } from '@/utils/audioAnalyser';
-
-const EXPERIENCES: Array<{
-  id: VisualizerMode;
-  title: string;
-  subtitle: string;
-  description: string;
-  tags: string[];
-  tintClass: string;
-  icon: typeof Sparkles;
-}> = [
-  {
-    id: 'ambient',
-    title: 'AMBIENT',
-    subtitle: 'Translucent Fresnel Spheres & Soft Gradients',
-    description:
-      'A calming, weightless atmosphere of floating refractive spheres, slow orbital drift, and gentle album-inspired lighting.',
-    tags: ['Fresnel Shaders', 'Soft Particles', 'Meditative'],
-    tintClass: 'from-violet-600/18 via-indigo-900/10 to-transparent',
-    icon: Sparkles,
-  },
-  {
-    id: 'party',
-    title: 'PARTY',
-    subtitle: 'Neon Particle Vortex & Dynamic Lighting',
-    description:
-      'High-energy geometric torus knots, orbiting neon point lights, and a luminous particle vortex built for vibrant motion.',
-    tags: ['Neon Vortex', 'Dynamic Lights', 'High Energy'],
-    tintClass: 'from-fuchsia-600/18 via-blue-700/10 to-transparent',
-    icon: Flame,
-  },
-  {
-    id: 'lyrics',
-    title: 'LYRICS',
-    subtitle: 'Cinematic Typography & Nebula Backdrop',
-    description:
-      'Large, centered expressive typography set against a slow-moving GLSL nebula ribbon with synced highlighting when licensed.',
-    tags: ['Editorial Type', 'Nebula Shader', 'Focused'],
-    tintClass: 'from-sky-500/16 via-indigo-900/10 to-transparent',
-    icon: MicVocal,
-  },
-  {
-    id: 'star',
-    title: 'STAR',
-    subtitle: 'Drifting Constellations & Chasing Lyrics',
-    description:
-      'A tranquil night-sky canvas where glowing star dots continuously join into constellations and lyrics drift gently across the stars.',
-    tags: ['Constellations', 'Chasing Lyrics', 'Relaxing'],
-    tintClass: 'from-rose-500/16 via-indigo-900/10 to-transparent',
-    icon: Star,
-  },
-  {
-    id: 'universe',
-    title: '3D UNIVERSE',
-    subtitle: 'Liquid Chrome & Floating Monoliths',
-    description:
-      'An experimental 3D space featuring a vertex-displaced liquid chrome sculpture, obsidian monoliths, and a deep-space starfield.',
-    tags: ['Liquid Chrome GLSL', '3D Monoliths', 'Cinematic Camera'],
-    tintClass: 'from-cyan-500/16 via-violet-800/10 to-transparent',
-    icon: Globe2,
-  },
-];
+import { THEME_REGISTRY } from '@/utils/themeRegistry';
 
 export function VisualizersPage() {
   const visualizer = useSonoraStore((s) => s.visualizer);
@@ -81,6 +21,10 @@ export function VisualizersPage() {
   const setColorLock = useSonoraStore((s) => s.setColorLock);
   const beatSync = useSonoraStore((s) => s.beatSync);
   const setBeatSync = useSonoraStore((s) => s.setBeatSync);
+  const topBarThemes = useSonoraStore((s) => s.topBarThemes);
+  const toggleTopBarTheme = useSonoraStore((s) => s.toggleTopBarTheme);
+  const moveTopBarTheme = useSonoraStore((s) => s.moveTopBarTheme);
+  const resetTopBarThemes = useSonoraStore((s) => s.resetTopBarThemes);
   const visualizerPresets = useSonoraStore((s) => s.visualizerPresets);
   const saveVisualizerPreset = useSonoraStore((s) => s.saveVisualizerPreset);
   const applyVisualizerPreset = useSonoraStore((s) => s.applyVisualizerPreset);
@@ -118,16 +62,16 @@ export function VisualizersPage() {
             Visual Engine
           </p>
           <h1 className="font-display text-3xl sm:text-4xl font-bold text-white">
-            Five Visual Experiences
+            Visual Experiences &amp; Themes
           </h1>
           <p className="mt-2 text-sm text-white/65 max-w-xl">
-            Each environment runs a dedicated Three.js scene and custom GLSL shader pipeline
-            calibrated to your album artwork palette.
+            Each theme runs a dedicated shader or kinetic canvas calibrated to your track palette.
+            Pin any subset to your upper theme bar below.
           </p>
         </div>
 
         <div className="grid grid-cols-1 md:grid-cols-2 gap-5">
-          {EXPERIENCES.map((exp, idx) => {
+          {THEME_REGISTRY.map((exp, idx) => {
             const Icon = exp.icon;
             const active = visualizer === exp.id;
             return (
@@ -148,8 +92,6 @@ export function VisualizersPage() {
                   setRoute(exp.id === 'lyrics' ? 'lyrics' : 'now-playing');
                 }}
                 className={`group relative overflow-hidden rounded-3xl p-7 text-left glass-surface transition-[border-color] duration-200 will-change-transform focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-violet-400 ${
-                  exp.id === 'universe' ? 'md:col-span-2' : ''
-                } ${
                   active
                     ? 'border-violet-400/60 ring-1 ring-violet-400/40'
                     : 'hover:border-white/22'
@@ -299,6 +241,85 @@ export function VisualizersPage() {
                   {fmt === 'auto' ? 'Auto by Song' : fmt}
                 </button>
               ))}
+            </div>
+          </div>
+
+          {/* Customize Upper Theme Bar */}
+          <div className="border-t border-white/[0.08] pt-4">
+            <div className="mb-2.5 flex items-center justify-between gap-2">
+              <div>
+                <p className="text-xs font-semibold uppercase tracking-[0.18em] text-white/50">
+                  Upper Theme Bar ({topBarThemes.length} active)
+                </p>
+                <p className="text-[11px] text-white/45">
+                  Choose and reorder which themes appear in the top bar on Now Playing.
+                </p>
+              </div>
+              <button
+                type="button"
+                onClick={resetTopBarThemes}
+                className="inline-flex items-center gap-1 rounded-full border border-white/12 bg-white/[0.04] px-2.5 py-1 text-[11px] text-white/70 hover:text-white transition-colors"
+              >
+                <RotateCcw className="h-3 w-3" />
+                Reset
+              </button>
+            </div>
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
+              {THEME_REGISTRY.map((t) => {
+                const enabled = topBarThemes.includes(t.id);
+                const idx = topBarThemes.indexOf(t.id);
+                const Icon = t.icon;
+                return (
+                  <div
+                    key={t.id}
+                    className={`flex items-center justify-between gap-2 rounded-xl border px-3 py-2 transition-colors ${
+                      enabled
+                        ? 'border-violet-400/45 bg-violet-600/15'
+                        : 'border-white/10 bg-white/[0.03]'
+                    }`}
+                  >
+                    <button
+                      type="button"
+                      onClick={() => toggleTopBarTheme(t.id)}
+                      className="flex flex-1 min-w-0 items-center gap-2 text-left"
+                    >
+                      <span
+                        className={`flex h-4 w-4 items-center justify-center rounded border shrink-0 ${
+                          enabled
+                            ? 'border-violet-400 bg-violet-600 text-white'
+                            : 'border-white/25 bg-transparent'
+                        }`}
+                      >
+                        {enabled && <Check className="h-3 w-3" />}
+                      </span>
+                      <Icon className="h-3.5 w-3.5 text-violet-glow shrink-0" />
+                      <span className="truncate text-xs font-medium text-white">{t.label}</span>
+                    </button>
+                    {enabled && (
+                      <div className="flex items-center gap-0.5 shrink-0">
+                        <button
+                          type="button"
+                          disabled={idx === 0}
+                          onClick={() => moveTopBarTheme(t.id, -1)}
+                          aria-label={`Move ${t.label} earlier`}
+                          className="rounded p-1 text-white/55 hover:bg-white/10 hover:text-white disabled:opacity-25"
+                        >
+                          <ArrowLeft className="h-3 w-3" />
+                        </button>
+                        <button
+                          type="button"
+                          disabled={idx === topBarThemes.length - 1}
+                          onClick={() => moveTopBarTheme(t.id, 1)}
+                          aria-label={`Move ${t.label} later`}
+                          className="rounded p-1 text-white/55 hover:bg-white/10 hover:text-white disabled:opacity-25"
+                        >
+                          <ArrowRight className="h-3 w-3" />
+                        </button>
+                      </div>
+                    )}
+                  </div>
+                );
+              })}
             </div>
           </div>
 

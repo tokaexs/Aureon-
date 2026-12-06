@@ -1,11 +1,12 @@
-import { useState } from 'react';
+import { useMemo, useState } from 'react';
 import {
-  Box,
+  ArrowLeft,
+  ArrowRight,
+  Check,
   Clock,
   Disc3,
   Home,
   Layers,
-  Leaf,
   ListMusic,
   ListOrdered,
   Maximize2,
@@ -14,14 +15,13 @@ import {
   Minimize2,
   Minus,
   PictureInPicture2,
-  Quote,
+  RotateCcw,
   Search,
   Settings,
+  SlidersHorizontal,
   Square,
-  Star,
   Wifi,
   X,
-  Zap,
 } from 'lucide-react';
 import {
   GlassButtonGroup,
@@ -33,14 +33,7 @@ import { toggleAppFullscreen } from '@/hooks/useKeyboardShortcuts';
 import { getElectronAPI } from '@/services/electronBridge';
 import { useSonoraStore } from '@/store/useSonoraStore';
 import { ScreenRoute, VisualizerMode } from '@/types/sonora';
-
-const MODE_OPTIONS: Array<{ value: VisualizerMode; label: string; icon: React.ReactNode }> = [
-  { value: 'ambient', label: 'Ambient', icon: <Leaf /> },
-  { value: 'party', label: 'Party', icon: <Zap /> },
-  { value: 'lyrics', label: 'Lyrics', icon: <Quote /> },
-  { value: 'star', label: 'Star', icon: <Star /> },
-  { value: 'universe', label: '3D Universe', icon: <Box /> },
-];
+import { THEME_BY_ID, THEME_REGISTRY } from '@/utils/themeRegistry';
 
 const MOBILE_NAV_ITEMS: Array<{ id: ScreenRoute; label: string; icon: typeof Home }> = [
   { id: 'welcome', label: 'Home', icon: Home },
@@ -68,10 +61,27 @@ export function TopModeBar() {
   const setSearchOpen = useSonoraStore((s) => s.setSearchOpen);
   const miniPlayer = useSonoraStore((s) => s.miniPlayer);
   const setMiniPlayer = useSonoraStore((s) => s.setMiniPlayer);
+  const topBarThemes = useSonoraStore((s) => s.topBarThemes);
+  const toggleTopBarTheme = useSonoraStore((s) => s.toggleTopBarTheme);
+  const moveTopBarTheme = useSonoraStore((s) => s.moveTopBarTheme);
+  const resetTopBarThemes = useSonoraStore((s) => s.resetTopBarThemes);
   const hideControlsInFullscreen = useSonoraStore((s) => s.settings.hideControlsInFullscreen);
   const api = getElectronAPI();
 
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
+  const [customizeOpen, setCustomizeOpen] = useState(false);
+
+  const isLightTheme = visualizer === 'watercolor' || visualizer === 'scrapbook';
+
+  const modeOptions = useMemo(
+    () =>
+      topBarThemes.map((id) => {
+        const def = THEME_BY_ID[id];
+        const Icon = def.icon;
+        return { value: id, label: def.shortLabel, icon: <Icon /> };
+      }),
+    [topBarThemes]
+  );
 
   const isMac = windowState.platform === 'darwin';
   const hideInFullscreen = windowState.isFullScreen && hideControlsInFullscreen && !hudVisible;
@@ -144,17 +154,119 @@ export function TopModeBar() {
           )}
         </div>
 
-        {/* Center Slot (Desktop md+): Visualizer Mode Switcher on Now Playing */}
-        <div className="app-no-drag hidden md:flex justify-center min-w-0">
+        {/* Center Slot (Desktop md+): Customizable Visualizer/Theme Switcher on Now Playing */}
+        <div className="app-no-drag relative hidden md:flex items-center justify-center gap-2 min-w-0">
           {showModePills && (
-            <GlassTabs
-              aria-label="Visualizer mode"
-              size="md"
-              value={visualizer}
-              onValueChange={handleModeChange}
-              highlightClassName="bg-violet-600"
-              options={MODE_OPTIONS}
-            />
+            <>
+              <div
+                className={`max-w-[min(54vw,660px)] overflow-x-auto no-scrollbar rounded-full ${
+                  isLightTheme ? 'bg-[#0d0d16]/75 backdrop-blur-md' : ''
+                }`}
+              >
+                <GlassTabs
+                  aria-label="Visualizer mode"
+                  size="md"
+                  value={visualizer}
+                  onValueChange={handleModeChange}
+                  highlightClassName="bg-violet-600"
+                  options={modeOptions}
+                />
+              </div>
+              <button
+                type="button"
+                aria-label="Customize upper theme bar"
+                title="Customize upper theme bar"
+                onClick={() => setCustomizeOpen((v) => !v)}
+                className={`flex h-9 w-9 shrink-0 items-center justify-center rounded-full border transition-colors ${
+                  customizeOpen
+                    ? 'border-violet-400/60 bg-violet-600/30 text-white'
+                    : isLightTheme
+                      ? 'border-white/15 bg-[#0d0d16]/75 text-white/90 hover:bg-[#0d0d16]/90 backdrop-blur-md'
+                      : 'border-white/12 bg-white/[0.06] text-white/70 hover:bg-white/[0.12] hover:text-white'
+                }`}
+              >
+                <SlidersHorizontal className="h-3.5 w-3.5" />
+              </button>
+
+              {customizeOpen && (
+                <div className="absolute top-12 z-50 w-80 rounded-2xl border border-white/12 bg-[#12121d]/95 p-3 shadow-2xl backdrop-blur-xl">
+                  <div className="mb-2 flex items-center justify-between">
+                    <span className="text-xs font-semibold text-white">Customize Upper Bar</span>
+                    <div className="flex items-center gap-1">
+                      <button
+                        type="button"
+                        onClick={resetTopBarThemes}
+                        title="Reset defaults"
+                        className="rounded-lg p-1 text-white/55 hover:bg-white/10 hover:text-white"
+                      >
+                        <RotateCcw className="h-3.5 w-3.5" />
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => setCustomizeOpen(false)}
+                        aria-label="Close theme bar customizer"
+                        className="rounded-lg p-1 text-white/55 hover:bg-white/10 hover:text-white"
+                      >
+                        <X className="h-3.5 w-3.5" />
+                      </button>
+                    </div>
+                  </div>
+                  <div className="space-y-1 max-h-72 overflow-y-auto pr-0.5">
+                    {THEME_REGISTRY.map((t) => {
+                      const enabled = topBarThemes.includes(t.id);
+                      const idx = topBarThemes.indexOf(t.id);
+                      const Icon = t.icon;
+                      return (
+                        <div
+                          key={t.id}
+                          className="flex items-center justify-between gap-2 rounded-xl px-2 py-1.5 hover:bg-white/[0.05]"
+                        >
+                          <button
+                            type="button"
+                            onClick={() => toggleTopBarTheme(t.id)}
+                            className="flex flex-1 min-w-0 items-center gap-2 text-left"
+                          >
+                            <span
+                              className={`flex h-4 w-4 items-center justify-center rounded border shrink-0 ${
+                                enabled
+                                  ? 'border-violet-400 bg-violet-600 text-white'
+                                  : 'border-white/25 bg-transparent'
+                              }`}
+                            >
+                              {enabled && <Check className="h-3 w-3" />}
+                            </span>
+                            <Icon className="h-3.5 w-3.5 text-violet-glow shrink-0" />
+                            <span className="truncate text-xs text-white/90">{t.label}</span>
+                          </button>
+                          {enabled && (
+                            <div className="flex items-center gap-0.5 shrink-0">
+                              <button
+                                type="button"
+                                disabled={idx === 0}
+                                onClick={() => moveTopBarTheme(t.id, -1)}
+                                aria-label={`Move ${t.label} left`}
+                                className="rounded p-1 text-white/50 hover:bg-white/10 hover:text-white disabled:opacity-25"
+                              >
+                                <ArrowLeft className="h-3 w-3" />
+                              </button>
+                              <button
+                                type="button"
+                                disabled={idx === topBarThemes.length - 1}
+                                onClick={() => moveTopBarTheme(t.id, 1)}
+                                aria-label={`Move ${t.label} right`}
+                                className="rounded p-1 text-white/50 hover:bg-white/10 hover:text-white disabled:opacity-25"
+                              >
+                                <ArrowRight className="h-3 w-3" />
+                              </button>
+                            </div>
+                          )}
+                        </div>
+                      );
+                    })}
+                  </div>
+                </div>
+              )}
+            </>
           )}
         </div>
 
@@ -254,7 +366,7 @@ export function TopModeBar() {
               value={visualizer}
               onValueChange={handleModeChange}
               highlightClassName="bg-violet-600"
-              options={MODE_OPTIONS}
+              options={modeOptions}
             />
           </div>
         </div>

@@ -9,6 +9,15 @@ const AmbientScene = lazy(() => import('./scenes/AmbientScene'));
 const LyricsBackdropScene = lazy(() => import('./scenes/LyricsBackdropScene'));
 const PartyScene = lazy(() => import('./scenes/PartyScene'));
 const StarScene = lazy(() => import('./scenes/StarScene'));
+const ParticleDissolveStage = lazy(() =>
+  import('@/features/lyrics/ParticleDissolveStage').then((m) => ({ default: m.ParticleDissolveStage }))
+);
+const WatercolorSplashStage = lazy(() =>
+  import('@/features/lyrics/WatercolorSplashStage').then((m) => ({ default: m.WatercolorSplashStage }))
+);
+const ScrapbookStage = lazy(() =>
+  import('@/features/lyrics/ScrapbookStage').then((m) => ({ default: m.ScrapbookStage }))
+);
 
 interface VisualEngineProps {
   modeOverride?: VisualizerMode;
@@ -79,6 +88,10 @@ export const VisualEngine = memo(function VisualEngine({
   }, []);
 
   const activeMode = modeOverride ?? visualizer;
+  const isCustomStageTheme =
+    activeMode === 'particle-dissolve' ||
+    activeMode === 'watercolor' ||
+    activeMode === 'scrapbook';
   const lowPerformance = performanceMode === 'low';
 
   const dpr: [number, number] = useMemo(() => {
@@ -118,42 +131,52 @@ export const VisualEngine = memo(function VisualEngine({
 
   return (
     <div className={`relative w-full h-full overflow-hidden bg-void ${className}`}>
-      {/* Dynamic deep atmospheric gradient */}
-      <div
-        className="pointer-events-none absolute inset-0 transition-opacity duration-[1200ms] ease-out"
-        style={{ background: backdropGradient }}
-      />
-
-      <Canvas
-        dpr={dpr}
-        frameloop={isVisible ? 'always' : 'never'}
-        camera={CAMERA_CONFIG}
-        gl={GL_CONFIG}
-        className="absolute inset-0"
-      >
-        <CameraModeReset activeMode={activeMode} />
+      {isCustomStageTheme ? (
         <Suspense fallback={null}>
-          {activeMode === 'ambient' && <AmbientScene {...sceneProps} />}
-          {activeMode === 'party' && <PartyScene {...sceneProps} />}
-          {activeMode === 'lyrics' && <LyricsBackdropScene {...sceneProps} />}
-          {activeMode === 'star' && (
-            <StarScene
-              {...sceneProps}
-              energy={vibeEnergy}
-              trackId={trackId}
-              particleDensity={particleDensity}
-              starFormation={starFormationOverride}
-            />
-          )}
-          {activeMode === 'universe' && <UniverseScene {...sceneProps} />}
+          {activeMode === 'particle-dissolve' && <ParticleDissolveStage />}
+          {activeMode === 'watercolor' && <WatercolorSplashStage />}
+          {activeMode === 'scrapbook' && <ScrapbookStage />}
         </Suspense>
-      </Canvas>
+      ) : (
+        <>
+          {/* Dynamic deep atmospheric gradient */}
+          <div
+            className="pointer-events-none absolute inset-0 transition-opacity duration-[1200ms] ease-out"
+            style={{ background: backdropGradient }}
+          />
 
-      {/* Subtle vignette & organic film grain */}
-      {activeMode !== 'star' && (
-        <div className="pointer-events-none absolute inset-0 cinematic-vignette" />
+          <Canvas
+            dpr={dpr}
+            frameloop={isVisible ? 'always' : 'never'}
+            camera={CAMERA_CONFIG}
+            gl={GL_CONFIG}
+            className="absolute inset-0"
+          >
+            <CameraModeReset activeMode={activeMode} />
+            <Suspense fallback={null}>
+              {activeMode === 'ambient' && <AmbientScene {...sceneProps} />}
+              {activeMode === 'party' && <PartyScene {...sceneProps} />}
+              {activeMode === 'lyrics' && <LyricsBackdropScene {...sceneProps} />}
+              {activeMode === 'star' && (
+                <StarScene
+                  {...sceneProps}
+                  energy={vibeEnergy}
+                  trackId={trackId}
+                  particleDensity={particleDensity}
+                  starFormation={starFormationOverride}
+                />
+              )}
+              {activeMode === 'universe' && <UniverseScene {...sceneProps} />}
+            </Suspense>
+          </Canvas>
+
+          {/* Subtle vignette & organic film grain */}
+          {activeMode !== 'star' && (
+            <div className="pointer-events-none absolute inset-0 cinematic-vignette" />
+          )}
+          <div className="pointer-events-none absolute inset-0 film-grain" />
+        </>
       )}
-      <div className="pointer-events-none absolute inset-0 film-grain" />
     </div>
   );
 });

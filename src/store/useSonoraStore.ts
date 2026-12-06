@@ -31,6 +31,48 @@ function detectInitialPlatform(): 'darwin' | 'win32' | 'linux' {
 const STORAGE_LIKES_KEY = 'sonora_liked_tracks_v1';
 const STORAGE_PLAYLISTS_KEY = 'sonora_custom_playlists_v1';
 const STORAGE_PRESETS_KEY = 'sonora_visualizer_presets_v1';
+const STORAGE_TOP_BAR_THEMES_KEY = 'sonora_top_bar_themes_v1';
+
+const DEFAULT_TOP_BAR_THEMES: VisualizerMode[] = [
+  'ambient',
+  'party',
+  'lyrics',
+  'star',
+  'universe',
+  'particle-dissolve',
+];
+
+const ALL_VALID_THEMES = new Set<VisualizerMode>([
+  'ambient',
+  'party',
+  'lyrics',
+  'universe',
+  'star',
+  'particle-dissolve',
+  'watercolor',
+  'scrapbook',
+]);
+
+function loadStoredTopBarThemes(): VisualizerMode[] {
+  try {
+    const raw = localStorage.getItem(STORAGE_TOP_BAR_THEMES_KEY);
+    if (!raw) return DEFAULT_TOP_BAR_THEMES;
+    const parsed = JSON.parse(raw);
+    if (!Array.isArray(parsed)) return DEFAULT_TOP_BAR_THEMES;
+    const valid = parsed.filter((m): m is VisualizerMode => ALL_VALID_THEMES.has(m));
+    return valid.length > 0 ? valid : DEFAULT_TOP_BAR_THEMES;
+  } catch {
+    return DEFAULT_TOP_BAR_THEMES;
+  }
+}
+
+function saveStoredTopBarThemes(themes: VisualizerMode[]): void {
+  try {
+    localStorage.setItem(STORAGE_TOP_BAR_THEMES_KEY, JSON.stringify(themes));
+  } catch {
+    // Ignore storage restriction
+  }
+}
 
 function loadStoredPresets(): VisualizerPreset[] {
   try {
@@ -113,6 +155,7 @@ interface SonoraStoreState {
   particleDensity: number;
   colorLock: boolean;
   beatSync: boolean;
+  topBarThemes: VisualizerMode[];
   visualizerPresets: VisualizerPreset[];
   likedTrackIds: Record<string, boolean>;
   palette: ArtworkPalette;
@@ -136,6 +179,9 @@ interface SonoraStoreState {
   setParticleDensity: (density: number) => void;
   setColorLock: (locked: boolean) => void;
   setBeatSync: (enabled: boolean) => void;
+  toggleTopBarTheme: (mode: VisualizerMode) => void;
+  moveTopBarTheme: (mode: VisualizerMode, direction: -1 | 1) => void;
+  resetTopBarThemes: () => void;
   saveVisualizerPreset: (name: string) => VisualizerPreset;
   applyVisualizerPreset: (id: string) => void;
   deleteVisualizerPreset: (id: string) => void;
@@ -189,6 +235,7 @@ export const useSonoraStore = create<SonoraStoreState>((set, get) => ({
   particleDensity: 1,
   colorLock: false,
   beatSync: true,
+  topBarThemes: loadStoredTopBarThemes(),
   visualizerPresets: loadStoredPresets(),
   likedTrackIds: loadStoredLikes(),
   palette: INITIAL_PALETTE,
@@ -259,6 +306,30 @@ export const useSonoraStore = create<SonoraStoreState>((set, get) => ({
   setColorLock: (colorLock) => set({ colorLock }),
 
   setBeatSync: (beatSync) => set({ beatSync }),
+
+  toggleTopBarTheme: (mode) => {
+    const cur = get().topBarThemes;
+    const exists = cur.includes(mode);
+    if (exists && cur.length <= 1) return; // Always keep at least 1 theme in the upper bar
+    const next = exists ? cur.filter((m) => m !== mode) : [...cur, mode];
+    saveStoredTopBarThemes(next);
+    set({ topBarThemes: next });
+  },
+
+  moveTopBarTheme: (mode, direction) => {
+    const cur = [...get().topBarThemes];
+    const idx = cur.indexOf(mode);
+    const target = idx + direction;
+    if (idx < 0 || target < 0 || target >= cur.length) return;
+    [cur[idx], cur[target]] = [cur[target], cur[idx]];
+    saveStoredTopBarThemes(cur);
+    set({ topBarThemes: cur });
+  },
+
+  resetTopBarThemes: () => {
+    saveStoredTopBarThemes(DEFAULT_TOP_BAR_THEMES);
+    set({ topBarThemes: DEFAULT_TOP_BAR_THEMES });
+  },
 
   saveVisualizerPreset: (name) => {
     const s = get();

@@ -11,7 +11,15 @@ export interface StoredTokens {
 
 export interface StoredSettings {
   themePreset: 'dynamic' | 'crimson-noir' | 'midnight-violet' | 'deep-obsidian' | 'aurora-blue';
-  defaultVisualizer: 'ambient' | 'party' | 'lyrics' | 'universe' | 'star';
+  defaultVisualizer:
+    | 'ambient'
+    | 'party'
+    | 'lyrics'
+    | 'universe'
+    | 'star'
+    | 'particle-dissolve'
+    | 'watercolor'
+    | 'scrapbook';
   animationIntensity: number;
   performanceMode: 'high' | 'balanced' | 'low';
   reducedMotion: boolean;

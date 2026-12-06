@@ -1,0 +1,120 @@
+import { BookOpen, Box, Droplets, Flame, Globe2, Leaf, MicVocal, Sparkles, Star, Zap } from 'lucide-react';
+import type { VisualizerMode } from '@/types/sonora';
+
+export interface ThemeDefinition {
+  id: VisualizerMode;
+  label: string;
+  shortLabel: string;
+  title: string;
+  subtitle: string;
+  description: string;
+  tags: string[];
+  tintClass: string;
+  icon: typeof Sparkles;
+}
+
+export const THEME_REGISTRY: ThemeDefinition[] = [
+  {
+    id: 'ambient',
+    label: 'Ambient',
+    shortLabel: 'Ambient',
+    title: 'AMBIENT',
+    subtitle: 'Organic Aurora Mist & Silk Ribbons',
+    description:
+      'A calming, weightless atmosphere of flowing aurora curtains, translucent silk ribbons, and bioluminescent bokeh orbs.',
+    tags: ['Aurora Shader', 'Silk Ribbons', 'Meditative'],
+    tintClass: 'from-violet-600/18 via-indigo-900/10 to-transparent',
+    icon: Leaf,
+  },
+  {
+    id: 'party',
+    label: 'Party',
+    shortLabel: 'Party',
+    title: 'PARTY',
+    subtitle: 'Neon Particle Vortex & Dynamic Lighting',
+    description:
+      'High-energy geometric torus knots, orbiting neon point lights, and a luminous particle vortex built for vibrant motion.',
+    tags: ['Neon Vortex', 'Dynamic Lights', 'High Energy'],
+    tintClass: 'from-fuchsia-600/18 via-blue-700/10 to-transparent',
+    icon: Zap,
+  },
+  {
+    id: 'lyrics',
+    label: 'Lyrics',
+    shortLabel: 'Lyrics',
+    title: 'LYRICS',
+    subtitle: 'Cinematic Typography & Nebula Backdrop',
+    description:
+      'Large, centered expressive typography set against a slow-moving GLSL nebula ribbon with synced highlighting.',
+    tags: ['Editorial Type', 'Nebula Shader', 'Focused'],
+    tintClass: 'from-sky-500/16 via-indigo-900/10 to-transparent',
+    icon: MicVocal,
+  },
+  {
+    id: 'star',
+    label: 'Star',
+    shortLabel: 'Star',
+    title: 'STAR',
+    subtitle: 'Spiral Galaxy, Shooting Stars & Constellations',
+    description:
+      'A deep-space spiral galaxy where shooting stars fall on song beats and constellation lyrics adapt to each track.',
+    tags: ['Galaxy', 'Shooting Stars', 'Constellations'],
+    tintClass: 'from-rose-500/16 via-indigo-900/10 to-transparent',
+    icon: Star,
+  },
+  {
+    id: 'universe',
+    label: '3D Universe',
+    shortLabel: '3D',
+    title: '3D UNIVERSE',
+    subtitle: 'Iridescent Ribbons & Glowing Atmosphere',
+    description:
+      'An atmospheric 3D space featuring sweeping iridescent light ribbons, an eclipsed planet orb, and luminous motes.',
+    tags: ['Iridescent GLSL', '3D Ribbons', 'Cinematic Camera'],
+    tintClass: 'from-cyan-500/16 via-violet-800/10 to-transparent',
+    icon: Globe2,
+  },
+  {
+    id: 'particle-dissolve',
+    label: 'Particle Dissolve',
+    shortLabel: 'Dissolve',
+    title: 'PARTICLE DISSOLVE',
+    subtitle: 'Turbulent Stardust & Kinetic Typography',
+    description:
+      'Bold wide-tracked lyrics floating in a swirling cyan and violet particle field that dissolves on every line change.',
+    tags: ['Kinetic Type', 'Particle Flow', 'Beat Sync'],
+    tintClass: 'from-cyan-500/20 via-violet-800/15 to-transparent',
+    icon: Sparkles,
+  },
+  {
+    id: 'watercolor',
+    label: 'Watercolor',
+    shortLabel: 'Watercolor',
+    title: 'WATERCOLOR SPLASH',
+    subtitle: 'Painterly Pigment Blooms & Brush Script',
+    description:
+      'Organic violet, magenta, and teal watercolor washes blooming across textured paper with expressive script lyrics.',
+    tags: ['Pigment Bloom', 'Brush Script', 'Artistic'],
+    tintClass: 'from-fuchsia-500/20 via-sky-500/12 to-transparent',
+    icon: Droplets,
+  },
+  {
+    id: 'scrapbook',
+    label: 'Scrapbook',
+    shortLabel: 'Scrapbook',
+    title: 'VINTAGE SCRAPBOOK',
+    subtitle: 'Journal Paper & Cut-Out Word Tiles',
+    description:
+      'Warm ruled journal pages, washi tape accents, and cut-out magazine word tiles that pop in with each synced lyric.',
+    tags: ['Collage Type', 'Vintage Journal', 'Nostalgic'],
+    tintClass: 'from-amber-500/20 via-rose-500/10 to-transparent',
+    icon: BookOpen,
+  },
+];
+
+export const THEME_BY_ID: Record<VisualizerMode, ThemeDefinition> = Object.fromEntries(
+  THEME_REGISTRY.map((t) => [t.id, t])
+) as Record<VisualizerMode, ThemeDefinition>;
+
+// Keep unused icon import clean if needed
+export { Box, Flame };

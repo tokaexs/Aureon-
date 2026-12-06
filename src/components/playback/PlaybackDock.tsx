@@ -1,3 +1,4 @@
+import { useMemo } from 'react';
 import { motion } from 'framer-motion';
 import {
   Maximize2,
@@ -16,18 +17,11 @@ import { SmoothProgressBar } from '@/components/playback/SmoothProgressBar';
 import { toggleAppFullscreen } from '@/hooks/useKeyboardShortcuts';
 import { useSonoraStore } from '@/store/useSonoraStore';
 import { VisualizerMode } from '@/types/sonora';
+import { THEME_BY_ID } from '@/utils/themeRegistry';
 
 interface PlaybackDockProps {
   onControl: (action: 'play' | 'pause' | 'next' | 'previous' | 'seek', value?: number) => void;
 }
-
-const VISUALIZER_OPTIONS: Array<{ value: VisualizerMode; label: string }> = [
-  { value: 'ambient', label: 'Ambient' },
-  { value: 'party', label: 'Party' },
-  { value: 'lyrics', label: 'Lyrics' },
-  { value: 'star', label: 'Star' },
-  { value: 'universe', label: '3D' },
-];
 
 export function PlaybackDock({ onControl }: PlaybackDockProps) {
   const playback = useSonoraStore((s) => s.playback);
@@ -36,7 +30,17 @@ export function PlaybackDock({ onControl }: PlaybackDockProps) {
   const setRoute = useSonoraStore((s) => s.setRoute);
   const windowState = useSonoraStore((s) => s.windowState);
   const hudVisible = useSonoraStore((s) => s.hudVisible);
+  const topBarThemes = useSonoraStore((s) => s.topBarThemes);
   const hideControlsInFullscreen = useSonoraStore((s) => s.settings.hideControlsInFullscreen);
+
+  const dockOptions = useMemo(
+    () =>
+      topBarThemes.slice(0, 5).map((id) => ({
+        value: id,
+        label: THEME_BY_ID[id].shortLabel,
+      })),
+    [topBarThemes]
+  );
 
   const track = playback.track;
   const hideInFullscreen =
@@ -141,7 +145,7 @@ export function PlaybackDock({ onControl }: PlaybackDockProps) {
                   setRoute(mode === 'lyrics' ? 'lyrics' : 'now-playing');
                 }}
                 highlightClassName="bg-violet-600"
-                options={VISUALIZER_OPTIONS}
+                options={dockOptions}
               />
             </div>
 

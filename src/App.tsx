@@ -260,8 +260,11 @@ function SonoraShell() {
     route === 'welcome'
       ? 'universe'
       : route === 'lyrics'
-        ? visualizer === 'star'
-          ? 'star'
+        ? visualizer === 'star' ||
+          visualizer === 'particle-dissolve' ||
+          visualizer === 'watercolor' ||
+          visualizer === 'scrapbook'
+          ? visualizer
           : 'lyrics'
         : undefined;
 

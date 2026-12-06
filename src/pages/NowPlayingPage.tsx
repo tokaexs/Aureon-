@@ -238,6 +238,10 @@ export function NowPlayingPage({ onControl }: NowPlayingPageProps) {
             >
               <StarLyricsStage withBackdrop={false} />
             </motion.div>
+          ) : visualizer === 'particle-dissolve' ||
+            visualizer === 'watercolor' ||
+            visualizer === 'scrapbook' ? (
+            <div key="custom-theme-stage" className="h-full w-full pointer-events-none" />
           ) : (
             <motion.div
               key="stage-split"

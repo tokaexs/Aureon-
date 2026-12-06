@@ -1,4 +1,12 @@
-export type VisualizerMode = 'ambient' | 'party' | 'lyrics' | 'universe' | 'star';
+export type VisualizerMode =
+  | 'ambient'
+  | 'party'
+  | 'lyrics'
+  | 'universe'
+  | 'star'
+  | 'particle-dissolve'
+  | 'watercolor'
+  | 'scrapbook';
 
 export type MusicProvider = 'spotify' | 'ytmusic';
 
