@@ -96,8 +96,8 @@ export const VisualEngine = memo(function VisualEngine({
 
   const dpr: [number, number] = useMemo(() => {
     if (performanceMode === 'low') return [0.65, 0.8];
-    if (performanceMode === 'balanced') return [0.85, 1.0];
-    return [1, 1.25];
+    if (performanceMode === 'balanced') return [0.8, 0.95];
+    return [1, 1];
   }, [performanceMode]);
 
   const effectiveIntensity =

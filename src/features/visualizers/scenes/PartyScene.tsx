@@ -79,6 +79,14 @@ function buildCols(palette: ArtworkPalette): Cols {
       c3: new THREE.Color('#140306'),
     };
   }
+  // Party Prism theme (Sky Blue, Pink, Purple)
+  if (palette?.primary === '#38BDF8' && palette?.secondary === '#EC4899') {
+    return {
+      c1: new THREE.Color('#38BDF8'),
+      c2: new THREE.Color('#EC4899'),
+      c3: new THREE.Color('#A855F7'),
+    };
+  }
   const p = (palette ?? {}) as unknown as Record<string, unknown>;
   const list = Array.isArray(p.colors) ? (p.colors as unknown[]) : [];
   const pick = (keys: string[], idx: number) => {

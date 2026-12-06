@@ -16,7 +16,6 @@ export function useSpotifySync() {
   const setPlayback = useSonoraStore((s) => s.setPlayback);
   const registerTracks = useSonoraStore((s) => s.registerTracks);
   const setSpotifyPlaylists = useSonoraStore((s) => s.setSpotifyPlaylists);
-  const playback = useSonoraStore((s) => s.playback);
   const setRoute = useSonoraStore((s) => s.setRoute);
   const hasAutoRedirectedRef = useRef(false);
 
@@ -79,7 +78,7 @@ export function useSpotifySync() {
         : api.spotify.getCurrentPlayback();
     },
     enabled: Boolean(api && isProviderConnected),
-    refetchInterval: activeProvider === 'ytmusic' ? 1000 : 3000,
+    refetchInterval: activeProvider === 'ytmusic' ? 2000 : 3000,
     retry: 1,
   });
 
@@ -96,25 +95,6 @@ export function useSpotifySync() {
       setPlayback(playbackQuery.data);
     }
   }, [playbackQuery.data, setPlayback, activeProvider]);
-
-  // Sync the zero-rerender 60fps playback clock whenever playback updates
-  useEffect(() => {
-    syncPlaybackClock({
-      progressMs: playback.progressMs,
-      durationMs: playback.track?.durationMs ?? 1,
-      isPlaying: playback.isPlaying,
-      trackId: playback.track?.id ?? null,
-      forceSnap: false,
-      maxDriftMs: activeProvider === 'ytmusic' ? 350 : 1400,
-    });
-  }, [
-    activeProvider,
-    playback.progressMs,
-    playback.track?.id,
-    playback.track?.durationMs,
-    playback.isPlaying,
-    playback.timestamp,
-  ]);
 
   const recentlyPlayedQuery = useQuery({
     queryKey: ['music-recently-played', activeProvider, isProviderConnected],

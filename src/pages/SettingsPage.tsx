@@ -13,6 +13,7 @@ import { PerformanceMode, ThemePreset, VisualizerMode } from '@/types/sonora';
 const THEME_OPTIONS = [
   { value: 'auto', label: 'Auto (Match Song Genre & Mood)' },
   { value: 'red-black', label: 'Red & Black Noir (Shiny Crimson)' },
+  { value: 'party-prism', label: 'Party Prism (Sky Blue, Pink, Purple & Red)' },
   { value: 'watercolor-classic', label: 'Original Watercolor (Warm Paper)' },
   { value: 'crimson-noir', label: 'Ambient Red & Crimson' },
   { value: 'dynamic', label: 'Dynamic (From Album Artwork)' },

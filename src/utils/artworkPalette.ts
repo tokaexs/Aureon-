@@ -9,6 +9,13 @@ export const PRESET_PALETTES: Record<Exclude<ThemePreset, 'dynamic' | 'auto'>, A
     background: '#050103',
     glow: 'rgba(239, 68, 68, 0.58)',
   },
+  'party-prism': {
+    primary: '#38BDF8',
+    secondary: '#EC4899',
+    accent: '#A855F7',
+    background: '#06030D',
+    glow: 'rgba(236, 72, 153, 0.52)',
+  },
   'crimson-noir': {
     primary: '#E11D48',
     secondary: '#7C3AED',

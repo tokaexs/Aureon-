@@ -61,8 +61,6 @@ export function NowPlayingPage({ onControl }: NowPlayingPageProps) {
   const vibe = useSonoraStore((s) => s.vibe);
   const shuffleOn = useSonoraStore((s) => s.shuffleOn);
   const repeatState = useSonoraStore((s) => s.repeatState);
-  const autoMatchVisualizer = useSonoraStore((s) => s.autoMatchVisualizer);
-  const setAutoMatchVisualizer = useSonoraStore((s) => s.setAutoMatchVisualizer);
   const updateSettings = useSonoraStore((s) => s.updateSettings);
   const setRoute = useSonoraStore((s) => s.setRoute);
   const windowState = useSonoraStore((s) => s.windowState);
@@ -462,22 +460,21 @@ export function NowPlayingPage({ onControl }: NowPlayingPageProps) {
                   <button
                     type="button"
                     onClick={() => {
-                      const nextDynamic = themePreset !== 'dynamic';
+                      const nextPreset = themePreset === 'auto' ? 'dynamic' : 'auto';
                       void updateSettings({
-                        themePreset: nextDynamic ? 'dynamic' : 'crimson-noir',
+                        themePreset: nextPreset,
                       });
-                      setAutoMatchVisualizer(nextDynamic);
                     }}
-                    title="Toggle Song-Adaptive Vibe"
+                    title="Toggle Genre Auto / Artwork Dynamic Theme"
                     className={`hidden sm:inline-flex shrink-0 whitespace-nowrap items-center gap-1 rounded-full px-2.5 py-0.5 text-[10px] font-medium border transition-colors duration-150 ${
-                      themePreset === 'dynamic'
+                      themePreset === 'auto' || themePreset === 'dynamic'
                         ? 'border-violet-400/40 bg-violet-600/25 text-white'
                         : 'border-white/12 bg-white/[0.05] text-white/70 hover:text-white'
                     }`}
                   >
                     <Sparkles className="h-2.5 w-2.5 text-violet-glow shrink-0" />
                     <span>{vibe.vibeLabel}</span>
-                    {autoMatchVisualizer ? <span>&bull; Auto</span> : null}
+                    {themePreset === 'auto' ? <span>&bull; Auto</span> : null}
                   </button>
                 </div>
                 <p className="text-xs text-white/60 truncate">

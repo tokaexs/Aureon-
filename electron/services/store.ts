@@ -14,6 +14,7 @@ export interface StoredSettings {
     | 'auto'
     | 'dynamic'
     | 'red-black'
+    | 'party-prism'
     | 'crimson-noir'
     | 'watercolor-classic'
     | 'midnight-violet'

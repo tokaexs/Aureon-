@@ -16,7 +16,7 @@ interface WatercolorWash {
   targetScale: number;
   growSpeed: number;
   alpha: number;
-  colorIdx: 0 | 1 | 2;
+  colorIdx: number;
   rotation: number;
   isBloomHole: boolean;
 }
@@ -26,7 +26,7 @@ interface SplatterDot {
   y: number;
   r: number;
   alpha: number;
-  colorIdx: 0 | 1 | 2;
+  colorIdx: number;
 }
 
 interface WhipStreak {
@@ -36,7 +36,7 @@ interface WhipStreak {
   y2: number;
   width: number;
   alpha: number;
-  colorIdx: 0 | 1 | 2;
+  colorIdx: number;
 }
 
 function buildOrganicCloud(seed: number, baseR: number): Array<{ x: number; y: number }> {
@@ -178,53 +178,74 @@ export const WatercolorSplashStage = memo(function WatercolorSplashStage() {
     const resolvedMood =
       themePreset === 'red-black'
         ? 'pop-party'
-        : themePreset === 'watercolor-classic'
-          ? 'default'
-          : themePreset === 'auto'
-            ? mood
-            : 'default';
+        : themePreset === 'party-prism'
+          ? 'party-prism'
+          : themePreset === 'watercolor-classic'
+            ? 'default'
+            : themePreset === 'auto'
+              ? mood === 'pop-party'
+                ? vibeEnergy >= 1.15 || profile.seed % 10 < 7
+                  ? 'pop-party'
+                  : 'party-prism'
+                : mood
+              : 'default';
 
-    const isDarkMood = resolvedMood === 'pop-party' || resolvedMood === 'sad';
+    const isDarkMood =
+      resolvedMood === 'pop-party' || resolvedMood === 'party-prism' || resolvedMood === 'sad';
     const paperBaseHex =
-      resolvedMood === 'pop-party' ? '#0a0204' : resolvedMood === 'sad' ? '#0b1120' : '#faf7f1';
+      resolvedMood === 'pop-party'
+        ? '#060102'
+        : resolvedMood === 'party-prism'
+          ? '#06030d'
+          : resolvedMood === 'sad'
+            ? '#0b1120'
+            : '#faf7f1';
     const paperPattern = createColdPressPaper(ctx, paperBaseHex, isDarkMood);
     // Distinct translucent watercolor ink palettes driven by themePreset & song mood/genre
     const cols: Array<[number, number, number]> =
       resolvedMood === 'pop-party'
         ? [
-            [220, 38, 38], // shiny crimson red
-            [255, 30, 66], // bright ruby highlight
-            [127, 29, 29], // deep blood-garnet
+            [239, 35, 60], // shiny crimson red
+            [255, 24, 68], // bright ruby highlight
+            [140, 10, 28], // deep velvet blood-red
+            [14, 2, 5], // obsidian black ink contrast
           ]
-        : resolvedMood === 'sad'
+        : resolvedMood === 'party-prism'
           ? [
-              [56, 189, 248], // rain sapphire
-              [129, 140, 248], // melancholy indigo
-              [30, 64, 175], // deep storm blue
+              [56, 189, 248], // sky blue
+              [236, 72, 153], // electric pink
+              [168, 85, 247], // vivid purple
+              [239, 35, 60], // touch of crimson red
             ]
-          : resolvedMood === 'romantic'
+          : resolvedMood === 'sad'
             ? [
-                [74, 34, 134], // deep plum indigo
-                [225, 29, 72], // velvet rose wine
-                [251, 113, 133], // blush rose
+                [56, 189, 248], // rain sapphire
+                [129, 140, 248], // melancholy indigo
+                [30, 64, 175], // deep storm blue
               ]
-            : profile.watercolorVariant === 'sunset-bleed'
+            : resolvedMood === 'romantic'
               ? [
-                  [74, 34, 134],
-                  hexToRgb(palette.secondary, [202, 34, 108]),
-                  hexToRgb(palette.accent, [224, 102, 42]),
+                  [74, 34, 134], // deep plum indigo
+                  [225, 29, 72], // velvet rose wine
+                  [251, 113, 133], // blush rose
                 ]
-              : profile.watercolorVariant === 'prism-wash'
+              : profile.watercolorVariant === 'sunset-bleed'
                 ? [
-                    [34, 52, 136],
-                    hexToRgb(palette.accent, [14, 162, 186]),
-                    hexToRgb(palette.secondary, [134, 48, 168]),
+                    [74, 34, 134],
+                    hexToRgb(palette.secondary, [202, 34, 108]),
+                    hexToRgb(palette.accent, [224, 102, 42]),
                   ]
-                : [
-                    [56, 36, 138],
-                    hexToRgb(palette.secondary, [186, 38, 128]),
-                    hexToRgb(palette.accent, [18, 164, 198]),
-                  ];
+                : profile.watercolorVariant === 'prism-wash'
+                  ? [
+                      [34, 52, 136],
+                      hexToRgb(palette.accent, [14, 162, 186]),
+                      hexToRgb(palette.secondary, [134, 48, 168]),
+                    ]
+                  : [
+                      [56, 36, 138],
+                      hexToRgb(palette.secondary, [186, 38, 128]),
+                      hexToRgb(palette.accent, [18, 164, 198]),
+                    ];
 
     const washes: WatercolorWash[] = [];
     const splatters: SplatterDot[] = [];
@@ -239,6 +260,11 @@ export const WatercolorSplashStage = memo(function WatercolorSplashStage() {
         const spreadX = (Math.random() - 0.5) * w * 0.44;
         const spreadY = (Math.random() - 0.5) * h * 0.28;
         const r = baseDim * (0.21 + (i % 3) * 0.065);
+        const pickColIdx = () => {
+          if (cols.length <= 3) return (splashCounter + i) % cols.length;
+          // 4th color (obsidian contrast in red-black, touch of red in party-prism) appears ~20% of the time
+          return (splashCounter + i) % 5 === 0 ? 3 : (splashCounter + i) % 3;
+        };
         washes.push({
           cx: w * 0.5 + spreadX,
           cy: h * 0.5 + spreadY,
@@ -247,8 +273,8 @@ export const WatercolorSplashStage = memo(function WatercolorSplashStage() {
           scale: reducedMotion ? 1 : 0.42,
           targetScale: 1.0 + Math.random() * 0.32,
           growSpeed: 0.72 + spd * 0.72,
-          alpha: 0.24,
-          colorIdx: ((splashCounter + i) % 3) as 0 | 1 | 2,
+          alpha: resolvedMood === 'pop-party' ? 0.32 : resolvedMood === 'party-prism' ? 0.28 : 0.24,
+          colorIdx: pickColIdx(),
           rotation: Math.random() * Math.PI * 2,
           isBloomHole: i === 3 && Math.random() > 0.35,
         });
@@ -267,7 +293,7 @@ export const WatercolorSplashStage = memo(function WatercolorSplashStage() {
           y: h * 0.5 + Math.sin(ang) * dist * 0.92,
           r: 1.0 + Math.pow(Math.random(), 2.3) * 4.8,
           alpha: 0.48 + Math.random() * 0.44,
-          colorIdx: (k % 3) as 0 | 1 | 2,
+          colorIdx: cols.length > 3 && k % 5 === 0 ? 3 : k % 3,
         });
       }
       if (splatters.length > 130) {
@@ -287,7 +313,7 @@ export const WatercolorSplashStage = memo(function WatercolorSplashStage() {
           y2: h * 0.5 + Math.sin(ang + (Math.random() - 0.5) * 0.12) * d2 * 0.9,
           width: 0.8 + Math.random() * 1.8,
           alpha: 0.4 + Math.random() * 0.35,
-          colorIdx: (q % 3) as 0 | 1 | 2,
+          colorIdx: cols.length > 3 && q % 4 === 0 ? 3 : q % 3,
         });
       }
       if (whips.length > 26) {
@@ -341,18 +367,23 @@ export const WatercolorSplashStage = memo(function WatercolorSplashStage() {
         wash.scale += (wash.targetScale - wash.scale) * Math.min(1, dt * wash.growSpeed);
         const s = wash.scale * (1 + bp * 0.055);
         const [r, g, b] = cols[wash.colorIdx];
+        const isBlackContrast = resolvedMood === 'pop-party' && wash.colorIdx === 3;
         const drawX = wash.cx + Math.sin(t + wash.rotation) * 5;
         const drawY = wash.cy + Math.cos(t * 0.8 + wash.rotation) * 4;
 
         ctx.save();
+        if (isBlackContrast) {
+          ctx.globalCompositeOperation = 'source-over';
+        }
         ctx.translate(drawX, drawY);
         ctx.rotate(wash.rotation);
         ctx.scale(s, s * 0.84);
 
+        const beatBoost = isDarkMood ? 1 + bp * 0.28 : 1;
         // Soft feathered pigment aura bleeding into cold-press paper fibers
         const radGrad = ctx.createRadialGradient(0, 0, wash.baseR * 0.12, 0, 0, wash.baseR * 1.32);
-        radGrad.addColorStop(0, `rgba(${r},${g},${b},${(wash.alpha * 0.95).toFixed(3)})`);
-        radGrad.addColorStop(0.55, `rgba(${r},${g},${b},${(wash.alpha * 0.48).toFixed(3)})`);
+        radGrad.addColorStop(0, `rgba(${r},${g},${b},${Math.min(0.85, wash.alpha * 0.95 * beatBoost).toFixed(3)})`);
+        radGrad.addColorStop(0.55, `rgba(${r},${g},${b},${Math.min(0.6, wash.alpha * 0.48 * beatBoost).toFixed(3)})`);
         radGrad.addColorStop(1, `rgba(${r},${g},${b},0)`);
         ctx.fillStyle = radGrad;
         ctx.beginPath();
@@ -421,18 +452,26 @@ export const WatercolorSplashStage = memo(function WatercolorSplashStage() {
   const resolvedContainerMood =
     themePreset === 'red-black'
       ? 'pop-party'
-      : themePreset === 'watercolor-classic'
-        ? 'default'
-        : themePreset === 'auto'
-          ? mood
-          : 'default';
+      : themePreset === 'party-prism'
+        ? 'party-prism'
+        : themePreset === 'watercolor-classic'
+          ? 'default'
+          : themePreset === 'auto'
+            ? mood === 'pop-party'
+              ? vibeEnergy >= 1.15 || profile.seed % 10 < 7
+                ? 'pop-party'
+                : 'party-prism'
+              : mood
+            : 'default';
 
   const containerBgClass =
     resolvedContainerMood === 'pop-party'
-      ? 'bg-[#0a0204]'
-      : resolvedContainerMood === 'sad'
-        ? 'bg-[#0b1120]'
-        : 'bg-[#faf7f1]';
+      ? 'bg-[#060102]'
+      : resolvedContainerMood === 'party-prism'
+        ? 'bg-[#06030d]'
+        : resolvedContainerMood === 'sad'
+          ? 'bg-[#0b1120]'
+          : 'bg-[#faf7f1]';
 
   return (
     <div className={`relative h-full w-full overflow-hidden ${containerBgClass} select-none transition-colors duration-700`}>
