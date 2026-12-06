@@ -351,7 +351,7 @@ export const useSonoraStore = create<SonoraStoreState>((set, get) => ({
     const created: SonoraPlaylist = {
       id: `pl-custom-${Date.now()}`,
       name: name.trim() || 'Untitled Mix',
-      description: description.trim() || 'Custom SONORA mix',
+      description: description.trim() || 'Custom AUREON mix',
       trackIds,
       isCustom: true,
     };

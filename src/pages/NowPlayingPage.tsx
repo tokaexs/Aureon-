@@ -188,7 +188,7 @@ export function NowPlayingPage({ onControl }: NowPlayingPageProps) {
             <p className="text-sm text-white/65 leading-relaxed mb-6">
               {playback.error
                 ? playback.error
-                : 'Start playing a song on any Spotify app or device. SONORA will automatically transform into its visual universe.'}
+                : 'Start playing a song on any Spotify app or device. AUREON will automatically transform into its visual universe.'}
             </p>
             <div className="flex flex-wrap items-center justify-center gap-3">
               <GlassButton

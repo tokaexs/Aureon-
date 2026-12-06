@@ -359,7 +359,7 @@ function SonoraShell() {
           onControl={(action, val) => void handlePlaybackControl(action, val)}
         />
 
-        <GlassToaster side="bottom" align="end" gather={false} title="Sonora" />
+        <GlassToaster side="bottom" align="end" gather={false} title="Aureon" />
       </main>
     </MotionConfig>
   );

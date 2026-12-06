@@ -347,12 +347,12 @@ export default function StarScene({
   const starEnv = useMemo(() => getStarEnvironment(trackId, energy, starFormation), [trackId, energy, starFormation])
 
   const density = Math.min(1.5, Math.max(0.5, particleDensity))
-  const galaxyCount = Math.round((lowPerformance ? 950 : 2400) * density)
-  const starCount = lowPerformance ? 90 : 165
-  const dustCount = Math.round((lowPerformance ? 380 : 1050) * density)
-  const nBokeh = lowPerformance ? 6 : 14
-  const maxSegs = lowPerformance ? 220 : 480
-  const connect = lowPerformance ? 1.85 : 2.1
+  const galaxyCount = Math.round((lowPerformance ? 550 : 1300) * density)
+  const starCount = lowPerformance ? 64 : 115
+  const dustCount = Math.round((lowPerformance ? 280 : 650) * density)
+  const nBokeh = lowPerformance ? 6 : 12
+  const maxSegs = lowPerformance ? 160 : 320
+  const connect = lowPerformance ? 1.65 : 1.85
   const connectSq = connect * connect
   const octaves = lowPerformance ? 2 : 3
 
@@ -392,8 +392,8 @@ export default function StarScene({
     const tmpCol = new THREE.Color()
 
     for (let i = 0; i < galaxyCount; i++) {
-      const radialBias = Math.pow(r(), 1.45)
-      const radius = 0.12 + radialBias * maxRadius
+      const radialBias = Math.pow(r(), 1.2)
+      const radius = 0.85 + radialBias * maxRadius
       const armAngle = ((i % arms) / arms) * Math.PI * 2
       const spinAngle = radius * 0.72
       const scatterScale = 0.22 + radialBias * 0.95
@@ -545,7 +545,9 @@ export default function StarScene({
       pos[i * 3] = x
       pos[i * 3 + 1] = y
       pos[i * 3 + 2] = s.bz + Math.sin(t * 0.5) * 0.25
-      fades[i] = smooth(0, 1.1, HALF_W - Math.abs(x)) * smooth(0, 0.8, HALF_H - Math.abs(y))
+      const edgeFade = smooth(0, 1.1, HALF_W - Math.abs(x)) * smooth(0, 0.8, HALF_H - Math.abs(y))
+      const centerClear = 0.22 + 0.78 * smooth(0.5, 3.2, Math.hypot(x * 0.65, y))
+      fades[i] = edgeFade * centerClear
     }
     if (starGeom.current) {
       ;(starGeom.current.getAttribute('position') as THREE.BufferAttribute).needsUpdate = true

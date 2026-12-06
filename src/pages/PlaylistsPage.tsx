@@ -55,7 +55,7 @@ export function PlaylistsPage() {
     () => ({
       id: FAVORITES_ID,
       name: 'Liked Tracks',
-      description: 'Tracks you have hearted while listening in SONORA.',
+      description: 'Tracks you have hearted while listening in AUREON.',
       trackIds: favoriteTrackIds,
     }),
     [favoriteTrackIds]

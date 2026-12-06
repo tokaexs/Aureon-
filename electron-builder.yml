@@ -1,6 +1,6 @@
-appId: com.sonora.desktop
-productName: SONORA
-copyright: Copyright © 2026 SONORA Studio
+appId: com.aureon.desktop
+productName: AUREON
+copyright: Copyright © 2026 AUREON Studio
 directories:
   output: release
   buildResources: build
@@ -28,7 +28,7 @@ mac:
         - x64
 
 dmg:
-  title: SONORA
+  title: AUREON
   window:
     width: 600
     height: 400
@@ -45,4 +45,4 @@ nsis:
   allowToChangeInstallationDirectory: true
   createDesktopShortcut: true
   createStartMenuShortcut: true
-  shortcutName: SONORA
+  shortcutName: AUREON

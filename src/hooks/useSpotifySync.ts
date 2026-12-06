@@ -141,7 +141,7 @@ export function useSpotifySync() {
     },
     enabled: Boolean(api && connectionStatus.connected),
     staleTime: 60_000,
-    retry: 1,
+    retry: false,
   });
 
   useEffect(() => {

@@ -25,7 +25,7 @@ export function useLyricsQuery() {
           providerName: 'Desktop Required',
           isSynced: false,
           lines: [],
-          notice: 'Connect Spotify or YouTube Music in the SONORA desktop app to load synced lyrics.',
+          notice: 'Connect Spotify or YouTube Music in the AUREON desktop app to load synced lyrics.',
         };
       }
 

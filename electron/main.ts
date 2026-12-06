@@ -189,11 +189,11 @@ function createTray(): void {
     }
 
     tray = new Tray(icon);
-    tray.setToolTip('SONORA — Your Music. Your Visual Universe.');
+    tray.setToolTip('AUREON — Your Music. Your Visual Universe.');
 
     const contextMenu = Menu.buildFromTemplate([
       {
-        label: 'Show SONORA',
+        label: 'Show AUREON',
         click: () => {
           mainWindow?.show();
           mainWindow?.focus();
@@ -231,7 +231,7 @@ function createTray(): void {
       },
       { type: 'separator' },
       {
-        label: 'Quit SONORA',
+        label: 'Quit AUREON',
         click: () => {
           isQuitting = true;
           app.quit();
@@ -262,7 +262,7 @@ function createMainWindow(): void {
     minHeight: 560,
     backgroundColor: '#040407',
     show: false,
-    title: 'SONORA',
+    title: 'AUREON',
     icon: windowIcon,
     titleBarStyle: process.platform === 'darwin' ? 'hiddenInset' : 'hidden',
     trafficLightPosition: process.platform === 'darwin' ? { x: 18, y: 18 } : undefined,
@@ -338,7 +338,7 @@ if (!gotLock) {
   });
 
   app.whenReady().then(() => {
-    app.setName('SONORA');
+    app.setName('AUREON');
     registerIpcHandlers(() => mainWindow);
     buildAppMenu();
     createMainWindow();

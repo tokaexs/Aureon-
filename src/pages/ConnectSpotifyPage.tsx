@@ -77,7 +77,7 @@ export function ConnectSpotifyPage({ onConnected }: ConnectSpotifyPageProps) {
       setActiveProvider('ytmusic');
       onConnected();
       toast.success('YouTube Music sync enabled', {
-        description: 'Play YouTube Music in Chrome, Edge, or Brave and SONORA will sync automatically.',
+        description: 'Play YouTube Music in Chrome, Edge, or Brave and AUREON will sync automatically.',
       });
       setRoute('now-playing');
     } else {
@@ -198,7 +198,7 @@ export function ConnectSpotifyPage({ onConnected }: ConnectSpotifyPageProps) {
                       <CheckCircle2 className="h-4 w-4 text-emerald-400 shrink-0" />
                     </div>
                     <p className="text-xs text-white/55">
-                      Play YouTube Music in Chrome, Edge, Brave, or the YT Music PWA — SONORA syncs
+                      Play YouTube Music in Chrome, Edge, Brave, or the YT Music PWA — AUREON syncs
                       artwork, progress, and media controls automatically.
                     </p>
                   </div>
@@ -241,7 +241,7 @@ export function ConnectSpotifyPage({ onConnected }: ConnectSpotifyPageProps) {
               <div className="space-y-5">
                 <p className="text-sm text-white/70 leading-relaxed">
                   Stay signed in to YouTube Music in your regular browser (Chrome, Edge, Brave, or
-                  the YT Music PWA). SONORA syncs directly with Windows System Media Controls so
+                  the YT Music PWA). AUREON syncs directly with Windows System Media Controls so
                   you get live artwork, lyrics, and 3D visualizers without re-logging in.
                 </p>
 
@@ -255,7 +255,7 @@ export function ConnectSpotifyPage({ onConnected }: ConnectSpotifyPageProps) {
                 <div className="flex items-center gap-2 rounded-2xl border border-white/8 bg-white/[0.03] p-3.5 text-xs text-white/60">
                   <ShieldCheck className="h-4 w-4 text-rose-300 shrink-0" />
                   <span>
-                    Zero Google credentials or cookies are stored by SONORA — only local Windows
+                    Zero Google credentials or cookies are stored by AUREON — only local Windows
                     Now Playing metadata is read.
                   </span>
                 </div>
@@ -352,7 +352,7 @@ export function ConnectSpotifyPage({ onConnected }: ConnectSpotifyPageProps) {
         ) : (
           <div className="space-y-5">
             <p className="text-sm text-white/70 leading-relaxed">
-              SONORA connects directly to your Spotify account using OAuth 2.0 PKCE. Tokens are
+              AUREON connects directly to your Spotify account using OAuth 2.0 PKCE. Tokens are
               encrypted locally via your operating system keychain and never leave your device.
             </p>
 
@@ -395,7 +395,7 @@ export function ConnectSpotifyPage({ onConnected }: ConnectSpotifyPageProps) {
             <div className="flex items-center gap-2 rounded-2xl border border-white/8 bg-white/[0.03] p-3.5 text-xs text-white/60">
               <ShieldCheck className="h-4 w-4 text-violet-glow shrink-0" />
               <span>
-                SONORA only reads playback metadata, artwork, and history. It never captures or
+                AUREON only reads playback metadata, artwork, and history. It never captures or
                 records audio streams.
               </span>
             </div>

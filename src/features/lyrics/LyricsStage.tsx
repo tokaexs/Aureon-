@@ -150,7 +150,7 @@ export const LyricsStage = memo(function LyricsStage({
     return (
       <div className="flex flex-col items-center justify-center h-full text-center px-6">
         <MicVocal className="h-10 w-10 text-white/25 mb-3" />
-        <p className="text-sm text-white/60">Play a track to experience SONORA Lyrics.</p>
+        <p className="text-sm text-white/60">Play a track to experience AUREON Lyrics.</p>
       </div>
     );
   }

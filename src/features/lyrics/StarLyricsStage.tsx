@@ -233,7 +233,7 @@ export const StarLyricsStage = memo(function StarLyricsStage({ withBackdrop = fa
 
     let stageW = stage.clientWidth || 800;
     let stageH = stage.clientHeight || 420;
-    let dpr = Math.min(window.devicePixelRatio || 1, 1.5);
+    let dpr = 1;
 
     const measureWrappers = () => {
       for (const item of visibleWindow) {
@@ -245,7 +245,7 @@ export const StarLyricsStage = memo(function StarLyricsStage({ withBackdrop = fa
     const resize = () => {
       stageW = stage.clientWidth || 800;
       stageH = stage.clientHeight || 420;
-      dpr = Math.min(window.devicePixelRatio || 1, 1.5);
+      dpr = 1;
       canvas.width = Math.round(stageW * dpr);
       canvas.height = Math.round(stageH * dpr);
       measureWrappers();
@@ -665,7 +665,6 @@ export const StarLyricsStage = memo(function StarLyricsStage({ withBackdrop = fa
           const isActive = item.index === activeIndex;
           const opacity = isActive ? 1 : distance === 1 ? 0.78 : 0.44;
           const scale = isActive ? 1 : distance === 1 ? 0.93 : 0.86;
-          const words = item.text ? item.text.split(' ') : ['···'];
           const seekable = item.timeMs !== null;
 
           return (
@@ -686,7 +685,7 @@ export const StarLyricsStage = memo(function StarLyricsStage({ withBackdrop = fa
                   transition={{ duration: 0.55, ease: EASE }}
                   onClick={() => handleLineClick(item.timeMs)}
                   aria-label={`${item.text}${seekable ? ' (jump to this line)' : ''}`}
-                  className={`group flex appearance-none items-center gap-4 rounded-full border-0 bg-transparent p-0 text-left outline-none focus-visible:ring-1 focus-visible:ring-rose-300/50 ${seekable ? 'cursor-pointer' : 'cursor-default'} ${isActive ? 'max-w-[min(86%,780px)] rounded-2xl bg-[radial-gradient(ellipse_at_center,rgba(5,4,14,0.48)_0%,rgba(5,4,14,0)_74%)] px-2 py-1' : 'max-w-[min(70%,520px)]'}`}
+                  className={`group flex appearance-none items-center gap-4 rounded-full border-0 bg-transparent p-0 text-left outline-none focus-visible:ring-1 focus-visible:ring-rose-300/50 ${seekable ? 'cursor-pointer' : 'cursor-default'} ${isActive ? 'max-w-[min(86vw,1080px)] rounded-2xl bg-[radial-gradient(ellipse_at_center,rgba(5,4,14,0.48)_0%,rgba(5,4,14,0)_74%)] px-2 py-1' : 'max-w-[min(70vw,520px)]'}`}
                 >
                   <span className="relative flex shrink-0 items-center justify-center">
                     {isActive ? (
@@ -702,7 +701,7 @@ export const StarLyricsStage = memo(function StarLyricsStage({ withBackdrop = fa
                             boxShadow: `0 0 18px rgba(255,255,255,0.95), 0 0 32px ${palette.secondary}, 0 0 56px ${palette.primary}`,
                           }}
                         />
-                        <span className="absolute h-9 w-9 animate-pulse rounded-full bg-fuchsia-300/15" style={{ animationDuration: '4.5s' }} />
+                        <span className="absolute h-9 w-9 rounded-full bg-fuchsia-300/15" />
                       </>
                     ) : (
                       <span className="h-2 w-2 rounded-full bg-indigo-100/70 shadow-[0_0_12px_rgba(196,181,253,0.6)] transition-colors duration-500 group-hover:bg-white" />
@@ -710,28 +709,20 @@ export const StarLyricsStage = memo(function StarLyricsStage({ withBackdrop = fa
                   </span>
 
                   {isActive ? (
-                    <span
+                    <motion.span
                       key={`active-${item.index}`}
-                      className="font-display text-balance text-xl font-medium leading-[1.18] tracking-[0.01em] sm:text-3xl xl:text-[34px] [text-shadow:0_0_20px_rgba(244,114,150,0.4)]"
+                      initial={{ opacity: 0, y: starEnv.formation === 'ascent' ? 8 : 5 }}
+                      animate={{ opacity: 1, y: 0 }}
+                      transition={{
+                        duration: 0.45,
+                        ease: EASE,
+                      }}
+                      className="font-display whitespace-nowrap truncate text-xl font-medium leading-[1.18] tracking-[0.01em] text-rose-50 sm:text-3xl xl:text-[34px] [text-shadow:0_0_20px_rgba(244,114,150,0.45)]"
                     >
-                      {words.map((w, wi) => (
-                        <motion.span
-                          key={wi}
-                          initial={{ opacity: 0, y: starEnv.formation === 'ascent' ? 12 : 8 }}
-                          animate={{ opacity: 1, y: 0 }}
-                          transition={{
-                            duration: Math.max(0.28, Math.min(0.55, 42 / starEnv.bpm)),
-                            delay: Math.min(0.3, (60 / starEnv.bpm) * 0.08 * wi),
-                            ease: EASE,
-                          }}
-                          className="mr-[0.28em] inline-block py-[0.06em] bg-gradient-to-b from-white via-white to-rose-200 bg-clip-text text-transparent"
-                        >
-                          {w}
-                        </motion.span>
-                      ))}
-                    </span>
+                      {item.text || '···'}
+                    </motion.span>
                   ) : (
-                    <span className="font-display truncate text-xs font-normal leading-snug tracking-wide text-rose-100/90 [text-shadow:0_0_14px_rgba(3,6,22,0.95),0_0_3px_rgba(3,6,22,0.9)] transition-colors duration-500 group-hover:text-white sm:text-sm">
+                    <span className="font-display whitespace-nowrap truncate text-xs font-normal leading-snug tracking-wide text-rose-100/90 [text-shadow:0_0_14px_rgba(3,6,22,0.95),0_0_3px_rgba(3,6,22,0.9)] transition-colors duration-500 group-hover:text-white sm:text-sm">
                       {item.text || '···'}
                     </span>
                   )}

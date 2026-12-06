@@ -109,7 +109,7 @@ export function Sidebar() {
                   </svg>
                   {!sidebarCollapsed && (
                     <span className="font-display text-sm font-bold tracking-[0.2em] text-white">
-                      SONORA
+                      AUREON
                     </span>
                   )}
                 </div>

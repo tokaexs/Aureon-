@@ -46,7 +46,7 @@ export function WelcomePage() {
           </div>
 
           <h1 className="font-display text-5xl sm:text-7xl md:text-8xl font-extrabold tracking-[0.14em] sm:tracking-[0.18em] text-white drop-shadow-[0_4px_24px_rgba(0,0,0,0.9)] mb-4">
-            SONORA
+            AUREON
           </h1>
 
           <p className="font-display text-sm sm:text-base tracking-[0.36em] uppercase text-violet-200 drop-shadow-[0_2px_12px_rgba(0,0,0,0.9)] mb-5">
@@ -121,7 +121,7 @@ export function WelcomePage() {
                 {track ? track.title : 'Start a song on Spotify or YouTube Music'}
               </h2>
               <p className="mt-0.5 text-xs sm:text-sm text-white/65 truncate">
-                {track ? `${track.artist} • ${track.album} • ${vibe.vibeLabel}` : 'SONORA syncs automatically with your active playback.'}
+                {track ? `${track.artist} • ${track.album} • ${vibe.vibeLabel}` : 'AUREON syncs automatically with your active playback.'}
               </p>
             </div>
           </div>

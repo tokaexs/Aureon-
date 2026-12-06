@@ -1,8 +1,8 @@
 {
-  "name": "sonora",
+  "name": "aureon",
   "version": "1.0.0",
-  "description": "SONORA — Your Music. Your Visual Universe. An immersive desktop music visualization experience for macOS and Windows.",
-  "author": "SONORA Studio",
+  "description": "AUREON — Your Music. Your Visual Universe. An immersive desktop music visualization experience for macOS and Windows.",
+  "author": "AUREON Studio",
   "license": "MIT",
   "main": "dist-electron/main.js",
   "scripts": {

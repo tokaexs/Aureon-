@@ -20,7 +20,7 @@ export function TitleBar() {
     >
       <div className={`flex items-center gap-3 ${isMac && !windowState.isFullScreen ? 'pl-16' : ''}`}>
         <span className="font-display text-xs font-bold tracking-[0.35em] text-white/80">
-          SONORA
+          AUREON
         </span>
         {connectionStatus.connected && (
           <span className="flex items-center gap-1.5 rounded-full border border-emerald-400/25 bg-emerald-400/10 px-2.5 py-0.5 text-[10px] font-medium text-emerald-300">

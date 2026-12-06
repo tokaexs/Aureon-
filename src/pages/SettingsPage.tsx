@@ -83,7 +83,7 @@ export function SettingsPage() {
 
   const handleCheckUpdates = async () => {
     if (!api) {
-      const msg = `SONORA v${windowState.appVersion} is up to date.`;
+      const msg = `AUREON v${windowState.appVersion} is up to date.`;
       setUpdateMsg(msg);
       toast.success('Up to date', { description: msg });
       return;
@@ -316,7 +316,7 @@ export function SettingsPage() {
             <h3 className="font-display text-lg font-semibold">Licensed Lyrics Integration</h3>
           </div>
           <p className="text-xs text-white/55 leading-relaxed">
-            SONORA never scrapes unauthorized lyrics. Enable a properly licensed lyrics API
+            AUREON never scrapes unauthorized lyrics. Enable a properly licensed lyrics API
             endpoint below for live Spotify and YouTube Music tracks.
           </p>
 
@@ -363,7 +363,7 @@ export function SettingsPage() {
             <Shield className="h-5 w-5 text-violet-glow shrink-0" />
             <div>
               <div className="text-sm font-semibold text-white">
-                SONORA Desktop v{windowState.appVersion}
+                AUREON Desktop v{windowState.appVersion}
               </div>
               <div className="text-xs text-white/50">
                 Platform: {windowState.platform} &bull; Context Isolation Enabled
