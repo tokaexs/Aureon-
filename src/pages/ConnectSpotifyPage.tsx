@@ -161,7 +161,7 @@ export function ConnectSpotifyPage({ onConnected }: ConnectSpotifyPageProps) {
                 </div>
                 <div>
                   <h1 className="font-display text-2xl font-bold text-white">YouTube Music</h1>
-                  <p className="text-xs text-white/55">Windows System Media Sync &bull; Browser &amp; PWA</p>
+                  <p className="text-xs text-white/55">Windows &amp; macOS Media Sync &bull; Browser &amp; PWA</p>
                 </div>
               </div>
 
@@ -240,9 +240,10 @@ export function ConnectSpotifyPage({ onConnected }: ConnectSpotifyPageProps) {
             ) : (
               <div className="space-y-5">
                 <p className="text-sm text-white/70 leading-relaxed">
-                  Stay signed in to YouTube Music in your regular browser (Chrome, Edge, Brave, or
-                  the YT Music PWA). AUREON syncs directly with Windows System Media Controls so
-                  you get live artwork, lyrics, and 3D visualizers without re-logging in.
+                  Stay signed in to YouTube Music in your regular browser (Chrome, Edge, Brave,
+                  Arc, Safari, or the YT Music PWA). AUREON syncs directly with Windows System Media
+                  Controls and macOS browser media sessions so you get live artwork, lyrics, and 3D
+                  visualizers without re-logging in.
                 </p>
 
                 {error && (
@@ -255,8 +256,8 @@ export function ConnectSpotifyPage({ onConnected }: ConnectSpotifyPageProps) {
                 <div className="flex items-center gap-2 rounded-2xl border border-white/8 bg-white/[0.03] p-3.5 text-xs text-white/60">
                   <ShieldCheck className="h-4 w-4 text-rose-300 shrink-0" />
                   <span>
-                    Zero Google credentials or cookies are stored by AUREON — only local Windows
-                    Now Playing metadata is read.
+                    Zero Google credentials or cookies are stored by AUREON — only local Windows /
+                    macOS Now Playing metadata is read.
                   </span>
                 </div>
 

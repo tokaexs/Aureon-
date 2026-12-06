@@ -1,4 +1,4 @@
-import { ChildProcessWithoutNullStreams, spawn } from 'node:child_process';
+import { ChildProcessWithoutNullStreams, execFile, spawn } from 'node:child_process';
 import { shell } from 'electron';
 
 export interface YtMusicConnectionStatus {
@@ -321,14 +321,16 @@ export async function getYtMusicStatus(): Promise<YtMusicConnectionStatus> {
 }
 
 export async function connectYtMusic(): Promise<YtMusicConnectionStatus> {
-  if (process.platform !== 'win32') {
-    lastError = 'System Media Sync is currently supported on Windows.';
+  if (process.platform !== 'win32' && process.platform !== 'darwin') {
+    lastError = 'System Media Sync is currently supported on Windows and macOS.';
     isConnected = false;
     return getYtMusicStatus();
   }
   lastError = null;
   isConnected = true;
-  ensureWorker();
+  if (process.platform === 'win32') {
+    ensureWorker();
+  }
   return getYtMusicStatus();
 }
 
@@ -376,16 +378,190 @@ interface SmtcPollPayload {
   error?: string;
 }
 
+const MAC_POLL_JXA = `
+const se = Application("System Events");
+const running = new Set(se.processes.name());
+const chromiumApps = ["Google Chrome", "Brave Browser", "Microsoft Edge", "Arc"];
+const JS_READ = "(function(){var t=document.querySelector('ytmusic-player-bar .title');var b=document.querySelector('ytmusic-player-bar .byline');var img=document.querySelector('ytmusic-player-bar img.image');var v=document.querySelector('video');return JSON.stringify({title:t?t.textContent.trim():'',byline:b?b.textContent.trim():'',art:img?img.src:'',isPlaying:v?!v.paused:false,posMs:v?Math.round((v.currentTime||0)*1000):0,endMs:v&&isFinite(v.duration)?Math.round(v.duration*1000):180000});})()";
+
+function parseByline(raw) {
+  const parts = String(raw || "").split(/[•·]/).map(s => s.trim()).filter(Boolean);
+  const artist = (parts[0] || "YouTube Music").replace(/\\s*-\\s*Topic$/i, "").trim();
+  const second = parts[1] || "";
+  const isStats = /\\b(views?|likes?|subscribers?)\\b/i.test(second) || /^\\d{4}$/.test(second);
+  const album = isStats || !second ? "" : second;
+  return { artist, album };
+}
+
+function pollResult() {
+  for (const name of chromiumApps) {
+    if (!running.has(name)) continue;
+    try {
+      const app = Application(name);
+      const wins = app.windows();
+      for (let wi = 0; wi < wins.length; wi++) {
+        const tabs = wins[wi].tabs();
+        for (let ti = 0; ti < tabs.length; ti++) {
+          const url = String(tabs[ti].url() || "");
+          if (url.indexOf("music.youtube.com") === -1) continue;
+          try {
+            const raw = tabs[ti].execute({ javascript: JS_READ });
+            if (raw) {
+              const parsed = JSON.parse(raw);
+              if (parsed.title) {
+                const meta = parseByline(parsed.byline);
+                return JSON.stringify({
+                  hasSession: true,
+                  app: name,
+                  title: parsed.title,
+                  artist: meta.artist,
+                  album: meta.album,
+                  art: parsed.art || "",
+                  isPlaying: Boolean(parsed.isPlaying),
+                  posMs: parsed.posMs || 0,
+                  endMs: parsed.endMs || 180000
+                });
+              }
+            }
+          } catch (jsErr) {
+            const tabTitle = String(tabs[ti].title() || "").replace(/\\s*-\\s*YouTube Music$/i, "").trim();
+            if (tabTitle && tabTitle !== "YouTube Music") {
+              return JSON.stringify({
+                hasSession: true,
+                app: name,
+                title: tabTitle,
+                artist: "YouTube Music",
+                album: "",
+                art: "",
+                isPlaying: true,
+                posMs: 0,
+                endMs: 180000
+              });
+            }
+          }
+        }
+      }
+    } catch (e) {}
+  }
+  if (running.has("Safari")) {
+    try {
+      const safari = Application("Safari");
+      const wins = safari.windows();
+      for (let wi = 0; wi < wins.length; wi++) {
+        const tabs = wins[wi].tabs();
+        for (let ti = 0; ti < tabs.length; ti++) {
+          const url = String(tabs[ti].url() || "");
+          if (url.indexOf("music.youtube.com") === -1) continue;
+          try {
+            const raw = safari.doJavaScript(JS_READ, { in: tabs[ti] });
+            if (raw) {
+              const parsed = JSON.parse(raw);
+              if (parsed.title) {
+                const meta = parseByline(parsed.byline);
+                return JSON.stringify({
+                  hasSession: true,
+                  app: "Safari",
+                  title: parsed.title,
+                  artist: meta.artist,
+                  album: meta.album,
+                  art: parsed.art || "",
+                  isPlaying: Boolean(parsed.isPlaying),
+                  posMs: parsed.posMs || 0,
+                  endMs: parsed.endMs || 180000
+                });
+              }
+            }
+          } catch (e) {}
+        }
+      }
+    } catch (e) {}
+  }
+  return JSON.stringify({ hasSession: false });
+}
+pollResult();
+`;
+
+function runJxa(script: string, timeoutMs = 2500): Promise<string> {
+  return new Promise((resolve, reject) => {
+    execFile('osascript', ['-l', 'JavaScript', '-e', script], { timeout: timeoutMs }, (err, stdout) => {
+      if (err) {
+        reject(err);
+        return;
+      }
+      resolve(stdout.trim());
+    });
+  });
+}
+
+function buildMacControlJxa(action: string, value: number): string {
+  const jsCmd =
+    action === 'play'
+      ? "var v=document.querySelector('video');if(v)v.play();"
+      : action === 'pause'
+        ? "var v=document.querySelector('video');if(v)v.pause();"
+        : action === 'next'
+          ? "var b=document.querySelector('ytmusic-player-bar .next-button');if(b)b.click();"
+          : action === 'previous'
+            ? "var b=document.querySelector('ytmusic-player-bar .previous-button');if(b)b.click();"
+            : action === 'seek'
+              ? `var v=document.querySelector('video');if(v)v.currentTime=${Math.max(0, value / 1000).toFixed(3)};`
+              : '';
+  return `
+const se = Application("System Events");
+const running = new Set(se.processes.name());
+const chromiumApps = ["Google Chrome", "Brave Browser", "Microsoft Edge", "Arc"];
+const JS_CMD = ${JSON.stringify(jsCmd)};
+function runCtrl() {
+  if (!JS_CMD) return JSON.stringify({ ok: false, error: "Action not supported on macOS browser sync." });
+  for (const name of chromiumApps) {
+    if (!running.has(name)) continue;
+    try {
+      const app = Application(name);
+      const wins = app.windows();
+      for (let wi = 0; wi < wins.length; wi++) {
+        const tabs = wins[wi].tabs();
+        for (let ti = 0; ti < tabs.length; ti++) {
+          const url = String(tabs[ti].url() || "");
+          if (url.indexOf("music.youtube.com") === -1) continue;
+          tabs[ti].execute({ javascript: JS_CMD });
+          return JSON.stringify({ ok: true });
+        }
+      }
+    } catch (e) {}
+  }
+  if (running.has("Safari")) {
+    try {
+      const safari = Application("Safari");
+      const wins = safari.windows();
+      for (let wi = 0; wi < wins.length; wi++) {
+        const tabs = wins[wi].tabs();
+        for (let ti = 0; ti < tabs.length; ti++) {
+          const url = String(tabs[ti].url() || "");
+          if (url.indexOf("music.youtube.com") === -1) continue;
+          safari.doJavaScript(JS_CMD, { in: tabs[ti] });
+          return JSON.stringify({ ok: true });
+        }
+      }
+    } catch (e) {}
+  }
+  return JSON.stringify({ ok: false, error: "No active YouTube Music browser tab found." });
+}
+runCtrl();
+`;
+}
+
 function formatAppLabel(rawApp?: string): string {
   if (!rawApp) return 'Browser Media Session';
   const lower = rawApp.toLowerCase();
   if (lower.includes('chrome')) return 'Chrome (System Media)';
-  if (lower.includes('msedge')) return 'Edge (System Media)';
+  if (lower.includes('msedge') || lower.includes('edge')) return 'Edge (System Media)';
   if (lower.includes('brave')) return 'Brave (System Media)';
+  if (lower.includes('arc')) return 'Arc (System Media)';
+  if (lower.includes('safari')) return 'Safari (System Media)';
   if (lower.includes('firefox')) return 'Firefox (System Media)';
   if (lower.includes('opera')) return 'Opera (System Media)';
   if (lower.includes('youtube')) return 'YouTube Music PWA';
-  return 'Windows Media Session';
+  return process.platform === 'darwin' ? 'macOS Media Session' : 'Windows Media Session';
 }
 
 export async function getYtMusicPlayback(): Promise<YtPlaybackState> {
@@ -403,7 +579,10 @@ export async function getYtMusicPlayback(): Promise<YtPlaybackState> {
   }
 
   try {
-    const raw = await sendWorkerCommand('POLL');
+    const raw =
+      process.platform === 'darwin'
+        ? await runJxa(MAC_POLL_JXA)
+        : await sendWorkerCommand('POLL');
     const data = JSON.parse(raw) as SmtcPollPayload;
 
     if (!data.hasSession || !data.title) {
@@ -413,8 +592,8 @@ export async function getYtMusicPlayback(): Promise<YtPlaybackState> {
         timestamp: Date.now(),
         track: null,
         device: {
-          id: 'windows-smtc',
-          name: 'Windows Media Session',
+          id: process.platform === 'darwin' ? 'macos-media' : 'windows-smtc',
+          name: process.platform === 'darwin' ? 'macOS Media Session' : 'Windows Media Session',
           type: 'Computer',
           isActive: true,
           volumePercent: 100,
@@ -461,7 +640,7 @@ export async function getYtMusicPlayback(): Promise<YtPlaybackState> {
       timestamp: Date.now(),
       track,
       device: {
-        id: 'windows-smtc',
+        id: process.platform === 'darwin' ? 'macos-media' : 'windows-smtc',
         name: lastSourceApp,
         type: 'Computer',
         isActive: true,
@@ -510,7 +689,10 @@ export async function controlYtMusicPlayback(
 
   try {
     const safeVal = typeof value === 'number' && Number.isFinite(value) ? Math.round(value) : 0;
-    const raw = await sendWorkerCommand(`CMD:${action}:${safeVal}`);
+    const raw =
+      process.platform === 'darwin'
+        ? await runJxa(buildMacControlJxa(action, safeVal))
+        : await sendWorkerCommand(`CMD:${action}:${safeVal}`);
     const parsed = JSON.parse(raw) as { ok?: boolean; error?: string };
     return {
       ok: Boolean(parsed.ok),

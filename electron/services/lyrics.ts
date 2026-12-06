@@ -104,8 +104,12 @@ function parseLrc(lrcText: string): LyricLine[] {
 function cleanTrackTitle(title: string): string {
   return title
     .replace(/\s*-\s*From\s+["'].*?["']/i, '')
-    .replace(/\s*\([^)]*(?:remaster|version|feat\.|ft\.|from\s+)[^)]*\)/gi, '')
+    .replace(
+      /\s*\([^)]*(?:remaster|version|feat\.|ft\.|from\s+|official|lyrical|lyric\s+video|full\s+video|audio|video)[^)]*\)/gi,
+      ''
+    )
     .replace(/\s*\[[^\]]*\]/g, '')
+    .replace(/\s*\|.*$/, '')
     .trim();
 }
 
@@ -260,9 +264,11 @@ export async function fetchLyricsForTrack(params: {
       if (mapped) return cacheLyrics(cacheKey, mapped);
     }
 
-    // Fallback to LRCLIB search endpoint when exact metadata lookup misses (e.g. "- From ..." suffixes)
+    // Fallback to LRCLIB search endpoint when exact metadata lookup misses (e.g. "- From ..." suffixes or YT Music fallback)
     if (url.hostname.includes('lrclib.net')) {
-      const primaryArtist = params.artist.split(',')[0]?.trim() || params.artist;
+      const rawPrimary = params.artist.split(',')[0]?.trim() || params.artist;
+      const primaryArtist =
+        rawPrimary.toLowerCase() === 'youtube music' ? '' : rawPrimary;
       const cleanedTitle = cleanTrackTitle(params.title);
       const searchUrl = new URL('https://lrclib.net/api/search');
       searchUrl.searchParams.set('q', `${cleanedTitle} ${primaryArtist}`.trim());
