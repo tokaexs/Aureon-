@@ -9,7 +9,8 @@ import {
 } from 'electron';
 import fs from 'node:fs';
 import path from 'node:path';
-import { getWindowStatePayload, registerIpcHandlers } from './ipc/handlers';
+import { registerIpcHandlers } from './ipc/handlers';
+import { emitWindowStateTo, isWindowFullscreenOrSpanning, setAppFullscreen } from './services/fullscreen';
 import { setYtMusicAppQuitting } from './services/ytmusic';
 
 function loadEnvFile(): void {
@@ -65,9 +66,7 @@ function sendShortcut(action: string): void {
 }
 
 function emitWindowState(): void {
-  if (mainWindow && !mainWindow.isDestroyed()) {
-    mainWindow.webContents.send('window:state-changed', getWindowStatePayload(mainWindow));
-  }
+  emitWindowStateTo(mainWindow);
 }
 
 function buildAppMenu(): void {
@@ -153,7 +152,7 @@ function buildAppMenu(): void {
           accelerator: isMac ? 'Ctrl+Cmd+F' : 'F11',
           click: () => {
             if (mainWindow) {
-              mainWindow.setFullScreen(!mainWindow.isFullScreen());
+              setAppFullscreen(mainWindow, !isWindowFullscreenOrSpanning(mainWindow));
             }
           },
         },

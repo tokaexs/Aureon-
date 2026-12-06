@@ -7,6 +7,7 @@ const electron_1 = require("electron");
 const node_fs_1 = __importDefault(require("node:fs"));
 const node_path_1 = __importDefault(require("node:path"));
 const handlers_1 = require("./ipc/handlers");
+const fullscreen_1 = require("./services/fullscreen");
 const ytmusic_1 = require("./services/ytmusic");
 function loadEnvFile() {
     const candidates = [
@@ -57,9 +58,7 @@ function sendShortcut(action) {
     }
 }
 function emitWindowState() {
-    if (mainWindow && !mainWindow.isDestroyed()) {
-        mainWindow.webContents.send('window:state-changed', (0, handlers_1.getWindowStatePayload)(mainWindow));
-    }
+    (0, fullscreen_1.emitWindowStateTo)(mainWindow);
 }
 function buildAppMenu() {
     const isMac = process.platform === 'darwin';
@@ -144,7 +143,7 @@ function buildAppMenu() {
                     accelerator: isMac ? 'Ctrl+Cmd+F' : 'F11',
                     click: () => {
                         if (mainWindow) {
-                            mainWindow.setFullScreen(!mainWindow.isFullScreen());
+                            (0, fullscreen_1.setAppFullscreen)(mainWindow, !(0, fullscreen_1.isWindowFullscreenOrSpanning)(mainWindow));
                         }
                     },
                 },

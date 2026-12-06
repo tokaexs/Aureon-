@@ -101,6 +101,8 @@ export const StarLyricsStage = memo(function StarLyricsStage({ withBackdrop = fa
   const vibeEnergy = useSonoraStore((s) => s.vibe.energy);
   const starFormationOverride = useSonoraStore((s) => s.starFormationOverride);
   const lyricOffsetMs = useSonoraStore((s) => s.lyricOffsetMs);
+  const isSpanningMonitors = useSonoraStore((s) => Boolean(s.windowState.isSpanningMonitors));
+  const displayCount = useSonoraStore((s) => s.windowState.displayCount ?? 1);
   const reducedMotion = useSonoraStore((s) => s.settings.reducedMotion);
   const api = getElectronAPI();
 
@@ -192,20 +194,33 @@ export const StarLyricsStage = memo(function StarLyricsStage({ withBackdrop = fa
     const start = Math.max(0, activeIndex - 2);
     const end = Math.min(total - 1, activeIndex + 4);
     const slots = FORMATION_SLOTS[starEnv.formation];
+    const multiMonitor = isSpanningMonitors && displayCount > 1;
+    const monitorAnchors = displayCount >= 3 ? [50, 82, 50, 18] : [26, 74];
+    const activeAnchorX = multiMonitor
+      ? monitorAnchors[Math.floor(activeIndex / 2) % monitorAnchors.length]
+      : slots.active.x;
+    const shiftX = activeAnchorX - slots.active.x;
+
     const slice: Array<{
       index: number; text: string; timeMs: number | null;
       slot: Slot;
     }> = [];
     for (let i = start; i <= end; i++) {
       const diff = i - activeIndex;
-      const slot =
+      const baseSlot =
         diff === 0 ? slots.active
           : diff < 0 ? slots.past[(Math.abs(diff) - 1) % slots.past.length]
             : slots.upcoming[(diff - 1) % slots.upcoming.length];
+      const slot = multiMonitor
+        ? {
+            ...baseSlot,
+            x: Math.min(90, Math.max(10, baseSlot.x + shiftX * 0.72 + (diff !== 0 ? diff * 6 : 0))),
+          }
+        : baseSlot;
       slice.push({ index: i, text: lyrics.lines[i].text, timeMs: lyrics.lines[i].timeMs, slot });
     }
     return slice;
-  }, [lyrics, activeIndex, starEnv.formation]);
+  }, [lyrics, activeIndex, starEnv.formation, isSpanningMonitors, displayCount]);
 
   // One canvas, one loop: cached layout measurements (zero layout thrashing) + clamped node-to-node threads.
   useEffect(() => {

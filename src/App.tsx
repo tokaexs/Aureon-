@@ -2,6 +2,7 @@ import { Suspense, lazy, useCallback, useEffect, useRef } from 'react';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { AnimatePresence, MotionConfig, motion } from 'framer-motion';
 import { GlassToaster, toast } from '@/components/liquid-glass/glass-toast';
+import { FullscreenAura } from '@/components/layout/FullscreenAura';
 import { Sidebar } from '@/components/layout/Sidebar';
 import { TopModeBar } from '@/components/layout/TopModeBar';
 import { GlobalSearchModal } from '@/components/playback/GlobalSearchModal';
@@ -66,6 +67,7 @@ function SonoraShell() {
   const autoHideHudInFullscreen = useSonoraStore((s) => s.settings.autoHideHudInFullscreen);
   const reducedMotion = useSonoraStore((s) => s.settings.reducedMotion);
   const isFullScreen = useSonoraStore((s) => s.windowState.isFullScreen);
+  const windowState = useSonoraStore((s) => s.windowState);
   const miniPlayer = useSonoraStore((s) => s.miniPlayer);
   const connected = useSonoraStore(
     (s) => s.connectionStatus.connected || s.ytMusicStatus.connected
@@ -263,10 +265,15 @@ function SonoraShell() {
           : 'lyrics'
         : undefined;
 
+  const spanInset =
+    windowState.isSpanningMonitors && windowState.primaryDisplayInset
+      ? windowState.primaryDisplayInset
+      : null;
+
   return (
     <MotionConfig reducedMotion={reducedMotion ? 'always' : 'user'}>
       <main className="relative flex h-screen w-screen overflow-hidden bg-void text-white select-none">
-        {/* Full-Bleed Persistent 3D Visual Engine across entire window */}
+        {/* Full-Bleed Persistent 3D Visual Engine across entire window / all monitors */}
         <div className="fixed inset-0 z-0">
           <VisualEngine modeOverride={modeOverride} />
           <div
@@ -274,60 +281,76 @@ function SonoraShell() {
               dimBackground ? 'opacity-100' : 'opacity-0'
             }`}
           />
+          <FullscreenAura />
         </div>
 
-        {/* Floating Left Sidebar */}
-        {(route !== 'welcome' || connected) && !miniPlayer && (
-          <div className="relative z-40 hidden md:flex h-full p-3.5 pr-0 shrink-0">
-            <Sidebar />
+        {/* Interactive UI Chrome anchored to the primary monitor when spanning mixed displays */}
+        <div
+          className="relative z-10 flex h-full w-full min-w-0 overflow-hidden"
+          style={
+            spanInset
+              ? {
+                  paddingTop: spanInset.top,
+                  paddingRight: spanInset.right,
+                  paddingBottom: spanInset.bottom,
+                  paddingLeft: spanInset.left,
+                }
+              : undefined
+          }
+        >
+          {/* Floating Left Sidebar */}
+          {(route !== 'welcome' || connected) && !miniPlayer && (
+            <div className="relative z-40 hidden md:flex h-full p-3.5 pr-0 shrink-0">
+              <Sidebar />
+            </div>
+          )}
+
+          {/* Main Content Stage */}
+          <div className="relative z-10 flex flex-1 flex-col min-w-0 h-full overflow-hidden">
+            <TopModeBar />
+
+            <div className="relative z-10 flex flex-1 flex-col min-h-0 w-full overflow-hidden">
+              <Suspense fallback={null}>
+                <AnimatePresence mode="wait" initial={false}>
+                  <motion.div
+                    key={route}
+                    initial={{ opacity: 0, y: 8 }}
+                    animate={{ opacity: 1, y: 0 }}
+                    exit={{ opacity: 0, y: -6 }}
+                    transition={{ duration: 0.16, ease: PAGE_EASE }}
+                    className="flex flex-1 flex-col min-h-0 w-full h-full will-change-[transform,opacity]"
+                  >
+                    {route === 'welcome' && <WelcomePage />}
+                    {route === 'connect' && <ConnectSpotifyPage onConnected={refreshAll} />}
+                    {route === 'now-playing' && (
+                      <NowPlayingPage
+                        onControl={(action, val) => void handlePlaybackControl(action, val)}
+                      />
+                    )}
+                    {route === 'lyrics' && <LyricsPage />}
+                    {route === 'visualizers' && <VisualizersPage />}
+                    {route === 'playlists' && <PlaylistsPage />}
+                    {route === 'recently-played' && (
+                      <RecentlyPlayedPage
+                        items={recentlyPlayed}
+                        isLoading={isLoadingRecent}
+                        onPlayTrack={(item) => void handlePlayRecent(item)}
+                      />
+                    )}
+                    {route === 'settings' && <SettingsPage />}
+                  </motion.div>
+                </AnimatePresence>
+              </Suspense>
+            </div>
+
+            <AnimatePresence>
+              {showDock && !miniPlayer && (
+                <PlaybackDock
+                  onControl={(action, val) => void handlePlaybackControl(action, val)}
+                />
+              )}
+            </AnimatePresence>
           </div>
-        )}
-
-        {/* Main Content Stage */}
-        <div className="relative z-10 flex flex-1 flex-col min-w-0 h-full overflow-hidden">
-          <TopModeBar />
-
-          <div className="relative z-10 flex flex-1 flex-col min-h-0 w-full overflow-hidden">
-            <Suspense fallback={null}>
-              <AnimatePresence mode="wait" initial={false}>
-                <motion.div
-                  key={route}
-                  initial={{ opacity: 0, y: 8 }}
-                  animate={{ opacity: 1, y: 0 }}
-                  exit={{ opacity: 0, y: -6 }}
-                  transition={{ duration: 0.16, ease: PAGE_EASE }}
-                  className="flex flex-1 flex-col min-h-0 w-full h-full will-change-[transform,opacity]"
-                >
-                  {route === 'welcome' && <WelcomePage />}
-                  {route === 'connect' && <ConnectSpotifyPage onConnected={refreshAll} />}
-                  {route === 'now-playing' && (
-                    <NowPlayingPage
-                      onControl={(action, val) => void handlePlaybackControl(action, val)}
-                    />
-                  )}
-                  {route === 'lyrics' && <LyricsPage />}
-                  {route === 'visualizers' && <VisualizersPage />}
-                  {route === 'playlists' && <PlaylistsPage />}
-                  {route === 'recently-played' && (
-                    <RecentlyPlayedPage
-                      items={recentlyPlayed}
-                      isLoading={isLoadingRecent}
-                      onPlayTrack={(item) => void handlePlayRecent(item)}
-                    />
-                  )}
-                  {route === 'settings' && <SettingsPage />}
-                </motion.div>
-              </AnimatePresence>
-            </Suspense>
-          </div>
-
-          <AnimatePresence>
-            {showDock && !miniPlayer && (
-              <PlaybackDock
-                onControl={(action, val) => void handlePlaybackControl(action, val)}
-              />
-            )}
-          </AnimatePresence>
         </div>
 
         <GlobalSearchModal />

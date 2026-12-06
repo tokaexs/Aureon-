@@ -290,6 +290,22 @@ export function SettingsPage() {
                 onChange={(checked) => void updateSettings({ hideControlsInFullscreen: checked })}
               />
             </div>
+
+            <div className="flex items-center justify-between gap-4">
+              <div className="min-w-0">
+                <div className="text-sm font-medium text-white/90">
+                  Span Fullscreen Across All Monitors
+                </div>
+                <div className="text-xs text-white/45">
+                  Spread visualizers and constellation lyrics across all connected displays ({windowState.displayCount ?? 1} detected)
+                </div>
+              </div>
+              <GlassSwitch
+                ariaLabel="Span Fullscreen Across All Monitors"
+                checked={settings.spanAllMonitors}
+                onChange={(checked) => void updateSettings({ spanAllMonitors: checked })}
+              />
+            </div>
           </div>
         </div>
 
@@ -301,8 +317,7 @@ export function SettingsPage() {
           </div>
           <p className="text-xs text-white/55 leading-relaxed">
             SONORA never scrapes unauthorized lyrics. Enable a properly licensed lyrics API
-            endpoint below for live Spotify tracks, or enjoy clearly labeled mock lyrics in Demo
-            Mode.
+            endpoint below for live Spotify and YouTube Music tracks.
           </p>
 
           <div className="flex items-center justify-between gap-4">

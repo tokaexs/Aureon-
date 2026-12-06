@@ -153,6 +153,7 @@ export interface SonoraSettings {
   reducedMotion: boolean;
   autoHideHudInFullscreen: boolean;
   hideControlsInFullscreen: boolean;
+  spanAllMonitors: boolean;
   metadataReactivity: 'dynamic' | 'calm';
   spotifyClientId: string;
   lyricsProviderUrl: string;
@@ -162,6 +163,14 @@ export interface SonoraSettings {
 export interface WindowStateInfo {
   isMaximized: boolean;
   isFullScreen: boolean;
+  isSpanningMonitors?: boolean;
+  displayCount?: number;
+  primaryDisplayInset?: {
+    left: number;
+    top: number;
+    right: number;
+    bottom: number;
+  };
   platform: 'darwin' | 'win32' | 'linux' | string;
   appVersion: string;
 }

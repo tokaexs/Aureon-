@@ -30,6 +30,7 @@ const PRIMARY_NAV: Array<{
 
 export function Sidebar() {
   const route = useSonoraStore((s) => s.route);
+  const lastNonSettingsRoute = useSonoraStore((s) => s.lastNonSettingsRoute);
   const setRoute = useSonoraStore((s) => s.setRoute);
   const playlists = useSonoraStore((s) => s.playlists);
   const knownTracks = useSonoraStore((s) => s.knownTracks);
@@ -300,8 +301,8 @@ export function Sidebar() {
               size="md"
               material="tinted"
               aria-label="Settings"
-              title="Settings"
-              onClick={() => setRoute('settings')}
+              title={route === 'settings' ? 'Close Settings' : 'Settings'}
+              onClick={() => setRoute(route === 'settings' ? lastNonSettingsRoute : 'settings')}
               className={`w-10 !px-0 ${
                 route === 'settings'
                   ? 'bg-violet-600 border-violet-400/50 text-white'

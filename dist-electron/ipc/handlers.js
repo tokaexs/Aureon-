@@ -3,6 +3,7 @@ Object.defineProperty(exports, "__esModule", { value: true });
 exports.getWindowStatePayload = getWindowStatePayload;
 exports.registerIpcHandlers = registerIpcHandlers;
 const electron_1 = require("electron");
+const fullscreen_1 = require("../services/fullscreen");
 const lyrics_1 = require("../services/lyrics");
 const spotify_1 = require("../services/spotify");
 const ytmusic_1 = require("../services/ytmusic");
@@ -16,12 +17,7 @@ function assertTrustedSender(event) {
     }
 }
 function getWindowStatePayload(win) {
-    return {
-        isMaximized: win?.isMaximized() ?? false,
-        isFullScreen: win?.isFullScreen() ?? false,
-        platform: process.platform,
-        appVersion: electron_1.app.getVersion(),
-    };
+    return (0, fullscreen_1.getWindowState)(win);
 }
 function registerIpcHandlers(getMainWindow) {
     // Window controls
@@ -53,8 +49,7 @@ function registerIpcHandlers(getMainWindow) {
         const win = getMainWindow();
         if (!win)
             return false;
-        win.setFullScreen(flag);
-        return win.isFullScreen();
+        return (0, fullscreen_1.setAppFullscreen)(win, flag);
     });
     electron_1.ipcMain.handle('window:get-state', (event) => {
         assertTrustedSender(event);

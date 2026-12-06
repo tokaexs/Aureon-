@@ -108,7 +108,9 @@ export function useKeyboardShortcuts(
 
       if (e.metaKey || e.ctrlKey || e.altKey || inInput) return;
 
-      if (e.key === '/') {
+      if (e.key === 'Escape' && useSonoraStore.getState().windowState.isFullScreen) {
+        void toggleAppFullscreen();
+      } else if (e.key === '/') {
         e.preventDefault();
         useSonoraStore.getState().setSearchOpen(true);
       } else if (e.key === 'q' || e.key === 'Q') {

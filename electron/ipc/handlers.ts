@@ -1,4 +1,5 @@
 import { app, BrowserWindow, ipcMain, IpcMainInvokeEvent, shell } from 'electron';
+import { getWindowState, setAppFullscreen } from '../services/fullscreen';
 import { fetchLyricsForTrack } from '../services/lyrics';
 import {
   controlPlayback,
@@ -32,12 +33,7 @@ function assertTrustedSender(event: IpcMainInvokeEvent): void {
 }
 
 export function getWindowStatePayload(win: BrowserWindow | null) {
-  return {
-    isMaximized: win?.isMaximized() ?? false,
-    isFullScreen: win?.isFullScreen() ?? false,
-    platform: process.platform,
-    appVersion: app.getVersion(),
-  };
+  return getWindowState(win);
 }
 
 export function registerIpcHandlers(getMainWindow: () => BrowserWindow | null): void {
@@ -70,8 +66,7 @@ export function registerIpcHandlers(getMainWindow: () => BrowserWindow | null): 
     }
     const win = getMainWindow();
     if (!win) return false;
-    win.setFullScreen(flag);
-    return win.isFullScreen();
+    return setAppFullscreen(win, flag);
   });
 
   ipcMain.handle('window:get-state', (event) => {

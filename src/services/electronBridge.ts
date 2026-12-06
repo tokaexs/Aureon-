@@ -21,6 +21,7 @@ export const DEFAULT_CLIENT_SETTINGS = {
   reducedMotion: false,
   autoHideHudInFullscreen: true,
   hideControlsInFullscreen: true,
+  spanAllMonitors: false,
   metadataReactivity: 'dynamic' as const,
   spotifyClientId: '',
   lyricsProviderUrl: 'https://lrclib.net/api/get',

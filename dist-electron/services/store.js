@@ -20,6 +20,7 @@ exports.DEFAULT_SETTINGS = {
     reducedMotion: false,
     autoHideHudInFullscreen: true,
     hideControlsInFullscreen: true,
+    spanAllMonitors: false,
     metadataReactivity: 'dynamic',
     spotifyClientId: '',
     lyricsProviderUrl: 'https://lrclib.net/api/get',

@@ -94,6 +94,7 @@ export type RepeatMode = 'off' | 'context' | 'track';
 
 interface SonoraStoreState {
   route: ScreenRoute;
+  lastNonSettingsRoute: ScreenRoute;
   visualizer: VisualizerMode;
   shuffleOn: boolean;
   repeatState: RepeatMode;
@@ -169,6 +170,7 @@ const INITIAL_VIBE = deriveSongVibe(null, INITIAL_PALETTE);
 
 export const useSonoraStore = create<SonoraStoreState>((set, get) => ({
   route: 'welcome',
+  lastNonSettingsRoute: 'now-playing',
   visualizer: 'universe',
   shuffleOn: false,
   repeatState: 'context',
@@ -227,7 +229,11 @@ export const useSonoraStore = create<SonoraStoreState>((set, get) => ({
     appVersion: '1.0.0',
   },
 
-  setRoute: (route) => set({ route }),
+  setRoute: (route) =>
+    set((s) => ({
+      route,
+      lastNonSettingsRoute: route !== 'settings' ? route : s.lastNonSettingsRoute,
+    })),
 
   setVisualizer: (visualizer) => set({ visualizer }),
 

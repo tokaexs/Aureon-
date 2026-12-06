@@ -17,6 +17,7 @@ export interface StoredSettings {
   reducedMotion: boolean;
   autoHideHudInFullscreen: boolean;
   hideControlsInFullscreen: boolean;
+  spanAllMonitors: boolean;
   metadataReactivity: 'dynamic' | 'calm';
   spotifyClientId: string;
   lyricsProviderUrl: string;
@@ -31,6 +32,7 @@ export const DEFAULT_SETTINGS: StoredSettings = {
   reducedMotion: false,
   autoHideHudInFullscreen: true,
   hideControlsInFullscreen: true,
+  spanAllMonitors: false,
   metadataReactivity: 'dynamic',
   spotifyClientId: '',
   lyricsProviderUrl: 'https://lrclib.net/api/get',
