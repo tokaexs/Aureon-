@@ -71,6 +71,14 @@ function vivid(value: unknown, fallback: string) {
 }
 
 function buildCols(palette: ArtworkPalette): Cols {
+  // Shiny Red & Black theme for Pop / Party mood
+  if (palette?.primary === '#EF4444' && palette?.secondary === '#18050A') {
+    return {
+      c1: new THREE.Color('#FF1E42'),
+      c2: new THREE.Color('#991B1B'),
+      c3: new THREE.Color('#140306'),
+    };
+  }
   const p = (palette ?? {}) as unknown as Record<string, unknown>;
   const list = Array.isArray(p.colors) ? (p.colors as unknown[]) : [];
   const pick = (keys: string[], idx: number) => {

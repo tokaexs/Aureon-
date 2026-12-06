@@ -91,10 +91,11 @@ export function useSpotifySync() {
         isPlaying: playbackQuery.data.isPlaying,
         trackId: playbackQuery.data.track?.id ?? null,
         forceSnap: false,
+        maxDriftMs: activeProvider === 'ytmusic' ? 350 : 1400,
       });
       setPlayback(playbackQuery.data);
     }
-  }, [playbackQuery.data, setPlayback]);
+  }, [playbackQuery.data, setPlayback, activeProvider]);
 
   // Sync the zero-rerender 60fps playback clock whenever playback updates
   useEffect(() => {
@@ -104,8 +105,10 @@ export function useSpotifySync() {
       isPlaying: playback.isPlaying,
       trackId: playback.track?.id ?? null,
       forceSnap: false,
+      maxDriftMs: activeProvider === 'ytmusic' ? 350 : 1400,
     });
   }, [
+    activeProvider,
     playback.progressMs,
     playback.track?.id,
     playback.track?.durationMs,

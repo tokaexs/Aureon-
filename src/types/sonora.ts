@@ -42,7 +42,15 @@ export interface SonoraPlaylist {
   totalTracks?: number;
 }
 
-export type ThemePreset = 'dynamic' | 'crimson-noir' | 'midnight-violet' | 'deep-obsidian' | 'aurora-blue';
+export type ThemePreset =
+  | 'auto'
+  | 'dynamic'
+  | 'red-black'
+  | 'crimson-noir'
+  | 'watercolor-classic'
+  | 'midnight-violet'
+  | 'deep-obsidian'
+  | 'aurora-blue';
 
 export type StarFormationOverride = 'auto' | 'cascade' | 'orbit' | 'ascent' | 'spiral';
 

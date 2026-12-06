@@ -94,19 +94,22 @@ function drawSmoothCloudPath(ctx: CanvasRenderingContext2D, pts: Array<{ x: numb
   ctx.closePath();
 }
 
-function createColdPressPaper(ctx: CanvasRenderingContext2D): CanvasPattern | null {
+function createColdPressPaper(ctx: CanvasRenderingContext2D, baseHex: string, dark: boolean): CanvasPattern | null {
   const tile = document.createElement('canvas');
   tile.width = 160;
   tile.height = 160;
   const tctx = tile.getContext('2d');
   if (!tctx) return null;
-  tctx.fillStyle = '#faf7f1';
+  tctx.fillStyle = baseHex;
   tctx.fillRect(0, 0, 160, 160);
   for (let i = 0; i < 1100; i++) {
     const x = (i * 79) % 160;
     const y = (i * 53) % 160;
-    tctx.fillStyle =
-      i % 2 === 0
+    tctx.fillStyle = dark
+      ? i % 2 === 0
+        ? `rgba(255,255,255,${i % 5 === 0 ? 0.026 : 0.01})`
+        : `rgba(0,0,0,${i % 4 === 0 ? 0.25 : 0.1})`
+      : i % 2 === 0
         ? `rgba(128,108,82,${i % 5 === 0 ? 0.036 : 0.015})`
         : `rgba(255,255,255,${i % 4 === 0 ? 0.22 : 0.08})`;
     tctx.fillRect(x, y, 2, 1);
@@ -118,6 +121,8 @@ export const WatercolorSplashStage = memo(function WatercolorSplashStage() {
   const { lyrics, isLoading, track, activeIndex, seekToLine } = useSyncedLyricIndex();
   const palette = useSonoraStore((s) => s.palette);
   const vibeEnergy = useSonoraStore((s) => s.vibe.energy);
+  const mood = useSonoraStore((s) => s.vibe.mood);
+  const themePreset = useSonoraStore((s) => s.settings.themePreset);
   const beatSync = useSonoraStore((s) => s.beatSync);
   const reducedMotion = useSonoraStore((s) => s.settings.reducedMotion);
   const isPlaying = useSonoraStore((s) => s.playback.isPlaying);
@@ -170,26 +175,56 @@ export const WatercolorSplashStage = memo(function WatercolorSplashStage() {
     const ro = new ResizeObserver(resize);
     ro.observe(canvas);
 
-    const paperPattern = createColdPressPaper(ctx);
-    // Distinct translucent watercolor ink palettes per song on warm cold-press cotton paper
+    const resolvedMood =
+      themePreset === 'red-black'
+        ? 'pop-party'
+        : themePreset === 'watercolor-classic'
+          ? 'default'
+          : themePreset === 'auto'
+            ? mood
+            : 'default';
+
+    const isDarkMood = resolvedMood === 'pop-party' || resolvedMood === 'sad';
+    const paperBaseHex =
+      resolvedMood === 'pop-party' ? '#0a0204' : resolvedMood === 'sad' ? '#0b1120' : '#faf7f1';
+    const paperPattern = createColdPressPaper(ctx, paperBaseHex, isDarkMood);
+    // Distinct translucent watercolor ink palettes driven by themePreset & song mood/genre
     const cols: Array<[number, number, number]> =
-      profile.watercolorVariant === 'sunset-bleed'
+      resolvedMood === 'pop-party'
         ? [
-            [74, 34, 134], // deep plumb indigo
-            hexToRgb(palette.secondary, [202, 34, 108]), // rose crimson
-            hexToRgb(palette.accent, [224, 102, 42]), // warm marigold coral
+            [220, 38, 38], // shiny crimson red
+            [255, 30, 66], // bright ruby highlight
+            [127, 29, 29], // deep blood-garnet
           ]
-        : profile.watercolorVariant === 'prism-wash'
+        : resolvedMood === 'sad'
           ? [
-              [34, 52, 136], // ultramarine indigo
-              hexToRgb(palette.accent, [14, 162, 186]), // cerulean cyan
-              hexToRgb(palette.secondary, [134, 48, 168]), // orchid plum
+              [56, 189, 248], // rain sapphire
+              [129, 140, 248], // melancholy indigo
+              [30, 64, 175], // deep storm blue
             ]
-          : [
-              [56, 36, 138], // deep indigo centerpiece matching reference
-              hexToRgb(palette.secondary, [186, 38, 128]), // magenta rose bleed
-              hexToRgb(palette.accent, [18, 164, 198]), // cerulean teal wash
-            ];
+          : resolvedMood === 'romantic'
+            ? [
+                [74, 34, 134], // deep plum indigo
+                [225, 29, 72], // velvet rose wine
+                [251, 113, 133], // blush rose
+              ]
+            : profile.watercolorVariant === 'sunset-bleed'
+              ? [
+                  [74, 34, 134],
+                  hexToRgb(palette.secondary, [202, 34, 108]),
+                  hexToRgb(palette.accent, [224, 102, 42]),
+                ]
+              : profile.watercolorVariant === 'prism-wash'
+                ? [
+                    [34, 52, 136],
+                    hexToRgb(palette.accent, [14, 162, 186]),
+                    hexToRgb(palette.secondary, [134, 48, 168]),
+                  ]
+                : [
+                    [56, 36, 138],
+                    hexToRgb(palette.secondary, [186, 38, 128]),
+                    hexToRgb(palette.accent, [18, 164, 198]),
+                  ];
 
     const washes: WatercolorWash[] = [];
     const splatters: SplatterDot[] = [];
@@ -296,10 +331,10 @@ export const WatercolorSplashStage = memo(function WatercolorSplashStage() {
       t += dt * (reducedMotion ? 0.1 : 0.45 * spd);
 
       ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
-      ctx.fillStyle = paperPattern || '#faf7f1';
+      ctx.fillStyle = paperPattern || paperBaseHex;
       ctx.fillRect(0, 0, w, h);
 
-      ctx.globalCompositeOperation = 'multiply';
+      ctx.globalCompositeOperation = isDarkMood ? 'screen' : 'multiply';
 
       // Draw soft diffused wet watercolor clouds & organic blotches
       for (const wash of washes) {
@@ -336,12 +371,12 @@ export const WatercolorSplashStage = memo(function WatercolorSplashStage() {
       }
 
       // Salt-bloom inner texture pockets (subtle dappled cotton paper highlights)
-      ctx.globalCompositeOperation = 'screen';
+      ctx.globalCompositeOperation = isDarkMood ? 'source-over' : 'screen';
       for (const wash of washes) {
         if (!wash.isBloomHole) continue;
         const grad = ctx.createRadialGradient(wash.cx, wash.cy, 0, wash.cx, wash.cy, wash.baseR * 0.55);
-        grad.addColorStop(0, 'rgba(250, 245, 240, 0.24)');
-        grad.addColorStop(0.65, 'rgba(250, 245, 240, 0.08)');
+        grad.addColorStop(0, isDarkMood ? 'rgba(255, 255, 255, 0.08)' : 'rgba(250, 245, 240, 0.24)');
+        grad.addColorStop(0.65, isDarkMood ? 'rgba(255, 255, 255, 0.03)' : 'rgba(250, 245, 240, 0.08)');
         grad.addColorStop(1, 'rgba(250, 245, 240, 0)');
         ctx.fillStyle = grad;
         ctx.beginPath();
@@ -349,8 +384,8 @@ export const WatercolorSplashStage = memo(function WatercolorSplashStage() {
         ctx.fill();
       }
 
-      // Back to multiply for crisp radial bristle streaks & splatter ink droplets
-      ctx.globalCompositeOperation = 'multiply';
+      // Crisp radial bristle streaks & splatter ink droplets
+      ctx.globalCompositeOperation = isDarkMood ? 'screen' : 'multiply';
       for (const wh of whips) {
         const [r, g, b] = cols[wh.colorIdx];
         ctx.strokeStyle = `rgba(${r},${g},${b},${wh.alpha.toFixed(3)})`;
@@ -379,14 +414,28 @@ export const WatercolorSplashStage = memo(function WatercolorSplashStage() {
       if (rafId) cancelAnimationFrame(rafId);
       ro.disconnect();
     };
-  }, [palette.primary, palette.secondary, palette.accent, vibeEnergy, track?.id, isPlaying, beatSync, reducedMotion, profile]);
+  }, [palette.primary, palette.secondary, palette.accent, vibeEnergy, mood, themePreset, track?.id, isPlaying, beatSync, reducedMotion, profile]);
 
   const activeLine = lyrics?.lines[activeIndex];
-  const prevLine = activeIndex > 0 ? lyrics?.lines[activeIndex - 1] : null;
-  const nextLine = lyrics && activeIndex < lyrics.lines.length - 1 ? lyrics.lines[activeIndex + 1] : null;
+
+  const resolvedContainerMood =
+    themePreset === 'red-black'
+      ? 'pop-party'
+      : themePreset === 'watercolor-classic'
+        ? 'default'
+        : themePreset === 'auto'
+          ? mood
+          : 'default';
+
+  const containerBgClass =
+    resolvedContainerMood === 'pop-party'
+      ? 'bg-[#0a0204]'
+      : resolvedContainerMood === 'sad'
+        ? 'bg-[#0b1120]'
+        : 'bg-[#faf7f1]';
 
   return (
-    <div className="relative h-full w-full overflow-hidden bg-[#faf7f1] select-none">
+    <div className={`relative h-full w-full overflow-hidden ${containerBgClass} select-none transition-colors duration-700`}>
       <canvas ref={canvasRef} aria-hidden="true" className="pointer-events-none absolute inset-0 h-full w-full" />
 
       <div className="relative z-10 flex h-full w-full flex-col items-center justify-center px-6 sm:px-14 text-center">
@@ -398,7 +447,7 @@ export const WatercolorSplashStage = memo(function WatercolorSplashStage() {
         ) : !lyrics || lyrics.lines.length === 0 ? (
           <div className="px-6 py-4">
             <p
-              style={{ fontFamily: "'Dancing Script', 'Caveat', cursive" }}
+              style={{ fontFamily: "'Dancing Script', 'Kalam', 'Caveat', cursive" }}
               className="text-4xl sm:text-6xl font-bold text-white drop-shadow-[0_4px_22px_rgba(36,16,84,0.75)]"
             >
               {track.title}
@@ -407,51 +456,46 @@ export const WatercolorSplashStage = memo(function WatercolorSplashStage() {
           </div>
         ) : (
           <div className="relative flex w-full max-w-4xl flex-col items-center justify-center">
-            {/* Painterly ghost echoes fading into splash perimeter */}
-            <div className="pointer-events-none absolute inset-x-0 top-1/2 -translate-y-1/2 flex items-center justify-between px-2 sm:px-6 opacity-35">
-              <span
-                style={{ fontFamily: "'Dancing Script', cursive" }}
-                className="max-w-[30%] truncate text-2xl sm:text-4xl italic text-white drop-shadow-[0_2px_10px_rgba(32,18,74,0.45)]"
-              >
-                {prevLine ? prevLine.text : ''}
-              </span>
-              <span
-                style={{ fontFamily: "'Dancing Script', cursive" }}
-                className="max-w-[30%] truncate text-2xl sm:text-4xl italic text-white drop-shadow-[0_2px_10px_rgba(32,18,74,0.45)]"
-              >
-                {nextLine ? nextLine.text : ''}
-              </span>
-            </div>
-
             <AnimatePresence mode="wait">
-              <motion.button
+              <motion.div
                 key={`wc-${track.id}-${activeIndex}`}
-                type="button"
-                onClick={() => seekToLine(activeLine?.timeMs ?? null)}
-                initial={reducedMotion ? { opacity: 0 } : { opacity: 0, scale: 0.94, y: 12 }}
-                animate={{ opacity: 1, scale: 1, y: 0 }}
-                exit={reducedMotion ? { opacity: 0 } : { opacity: 0, scale: 1.03, y: -12 }}
+                initial={reducedMotion ? { opacity: 0 } : { opacity: 0, scale: 0.9, y: 18, rotate: -1.4 }}
+                animate={{ opacity: 1, scale: 1, y: 0, rotate: 0 }}
+                exit={reducedMotion ? { opacity: 0 } : { opacity: 0, scale: 1.04, y: -16, rotate: 1.2 }}
                 transition={{
-                  duration: Math.max(0.22, 0.45 / lyricSpeed),
+                  duration: Math.max(0.26, 0.5 / lyricSpeed),
                   ease: [0.22, 1, 0.36, 1],
                 }}
-                style={{ fontFamily: "'Dancing Script', 'Caveat', cursive" }}
-                className="relative z-10 max-w-3xl cursor-pointer border-0 bg-transparent px-4 py-2 text-4xl sm:text-6xl md:text-[4.25rem] font-bold leading-[1.15] text-white drop-shadow-[0_4px_24px_rgba(30,14,72,0.82)] focus:outline-none"
+                className="relative z-10"
               >
-                {activeLine?.text || track.title}
-              </motion.button>
+                <motion.button
+                  type="button"
+                  onClick={() => seekToLine(activeLine?.timeMs ?? null)}
+                  animate={
+                    reducedMotion
+                      ? undefined
+                      : {
+                          y: [0, -8, 0, 6, 0],
+                          rotate: [-0.6, 0.7, -0.35, 0.5, -0.6],
+                          scale: [1, 1.02, 1, 0.99, 1],
+                        }
+                  }
+                  transition={
+                    reducedMotion
+                      ? undefined
+                      : {
+                          duration: 6.2,
+                          repeat: Infinity,
+                          ease: 'easeInOut',
+                        }
+                  }
+                  style={{ fontFamily: "'Dancing Script', 'Kalam', 'Caveat', cursive" }}
+                  className="max-w-3xl cursor-pointer border-0 bg-transparent px-4 py-2 text-4xl sm:text-6xl md:text-[4.25rem] font-bold leading-[1.18] text-white [text-shadow:0_6px_28px_rgba(24,10,58,0.85),0_0_40px_rgba(255,255,255,0.22)] will-change-transform focus:outline-none"
+                >
+                  {activeLine?.text || track.title}
+                </motion.button>
+              </motion.div>
             </AnimatePresence>
-
-            {nextLine && (
-              <button
-                type="button"
-                onClick={() => seekToLine(nextLine.timeMs)}
-                style={{ fontFamily: "'Dancing Script', 'Caveat', cursive" }}
-                className="mt-4 cursor-pointer border-0 bg-transparent text-2xl sm:text-3xl text-white/80 drop-shadow-[0_2px_12px_rgba(24,14,68,0.75)] hover:text-white transition-colors focus:outline-none"
-              >
-                {nextLine.text}
-              </button>
-            )}
           </div>
         )}
       </div>

@@ -10,7 +10,15 @@ export interface StoredTokens {
 }
 
 export interface StoredSettings {
-  themePreset: 'dynamic' | 'crimson-noir' | 'midnight-violet' | 'deep-obsidian' | 'aurora-blue';
+  themePreset:
+    | 'auto'
+    | 'dynamic'
+    | 'red-black'
+    | 'crimson-noir'
+    | 'watercolor-classic'
+    | 'midnight-violet'
+    | 'deep-obsidian'
+    | 'aurora-blue';
   defaultVisualizer:
     | 'ambient'
     | 'party'
@@ -33,7 +41,7 @@ export interface StoredSettings {
 }
 
 export const DEFAULT_SETTINGS: StoredSettings = {
-  themePreset: 'crimson-noir',
+  themePreset: 'auto',
   defaultVisualizer: 'universe',
   animationIntensity: 1.0,
   performanceMode: 'high',

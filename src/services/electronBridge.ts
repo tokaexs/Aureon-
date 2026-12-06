@@ -14,7 +14,7 @@ export function getElectronAPI(): SonoraElectronAPI | null {
 }
 
 export const DEFAULT_CLIENT_SETTINGS = {
-  themePreset: 'crimson-noir' as const,
+  themePreset: 'auto' as const,
   defaultVisualizer: 'universe' as const,
   animationIntensity: 1.0,
   performanceMode: 'high' as const,

@@ -28,6 +28,7 @@ export function syncPlaybackClock(params: {
   isPlaying: boolean;
   trackId: string | null;
   forceSnap?: boolean;
+  maxDriftMs?: number;
 }): void {
   const now = performance.now();
   const live = getLiveProgressMs();
@@ -36,8 +37,10 @@ export function syncPlaybackClock(params: {
   const playStateChanged = params.isPlaying !== state.isPlaying;
   const durationChanged = params.durationMs !== state.durationMs;
 
-  // Avoid snap-back jitter from Spotify 3s polling unless track/playstate changed or real seek (>1.4s)
-  if (params.forceSnap || trackChanged || playStateChanged || !params.isPlaying || drift > 1400) {
+  const maxDrift = params.maxDriftMs ?? 1400;
+
+  // Avoid snap-back jitter from polling unless track/playstate changed or real seek (> maxDrift)
+  if (params.forceSnap || trackChanged || playStateChanged || !params.isPlaying || drift > maxDrift) {
     state.anchorMs = Math.max(0, Math.min(params.durationMs || 1, params.progressMs));
     state.anchorPerfNow = now;
     state.durationMs = Math.max(1, params.durationMs || 1);

@@ -214,6 +214,28 @@ function VintagePostcard({
   );
 }
 
+const VIRAMA_END_RE = /[\u094D\u09CD\u0A4D\u0ACD\u0B4D\u0BCD\u0C4D\u0CCD\u0D4D]$/;
+const graphemeSegmenter =
+  typeof Intl !== 'undefined' && typeof Intl.Segmenter === 'function'
+    ? new Intl.Segmenter(undefined, { granularity: 'grapheme' })
+    : null;
+
+function splitGraphemes(word: string): string[] {
+  const raw = graphemeSegmenter
+    ? Array.from(graphemeSegmenter.segment(word), (s) => s.segment)
+    : Array.from(word);
+  // Keep Indic conjuncts joined across virama/halant on a single cutout tile
+  const merged: string[] = [];
+  for (const seg of raw) {
+    if (merged.length > 0 && VIRAMA_END_RE.test(merged[merged.length - 1])) {
+      merged[merged.length - 1] += seg;
+    } else {
+      merged.push(seg);
+    }
+  }
+  return merged;
+}
+
 function LetterCutoutWords({
   text,
   lineIndex,
@@ -230,7 +252,8 @@ function LetterCutoutWords({
   lineDurationSec: number;
 }) {
   const words = text.split(' ').filter(Boolean);
-  const totalChars = Math.max(1, words.reduce((sum, w) => sum + w.length, 0));
+  const wordGraphemes = words.map((w) => splitGraphemes(w));
+  const totalChars = Math.max(1, wordGraphemes.reduce((sum, g) => sum + g.length, 0));
   const assembleBudget = Math.min(0.85, Math.max(0.28, lineDurationSec * 0.34));
   const staggerPerChar = totalChars > 1 ? assembleBudget / (totalChars - 1) : 0;
   let runningCharIdx = 0;
@@ -238,7 +261,7 @@ function LetterCutoutWords({
   return (
     <span className="flex flex-wrap items-center justify-center gap-x-4 gap-y-2.5 sm:gap-x-5 sm:gap-y-3">
       {words.map((word, wi) => {
-        const chars = Array.from(word);
+        const chars = wordGraphemes[wi];
         return (
           <span key={`${wi}-${word}`} className="inline-flex flex-wrap items-center justify-center gap-1 sm:gap-1.5">
             {chars.map((ch, ci) => {
@@ -248,7 +271,7 @@ function LetterCutoutWords({
               const restY = (hash % 5) - 2;
               const paper = TILE_PAPERS[hash % TILE_PAPERS.length];
               const font = TILE_FONTS[hash % TILE_FONTS.length];
-              const isHighlight = (globalIdx + lineIndex + seed) % 7 === 2 && /[a-zA-Z0-9]/.test(ch);
+              const isHighlight = (globalIdx + lineIndex + seed) % 7 === 2 && /[\p{L}\p{N}]/u.test(ch);
               const isDarkPaper = hash % 11 === 0 && !isHighlight;
               const flyOffsetX = ((hash % 9) - 4) * 10;
               const flyOffsetY = -26 - (hash % 4) * 8;

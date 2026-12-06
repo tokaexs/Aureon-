@@ -540,8 +540,8 @@ export const useSonoraStore = create<SonoraStoreState>((set, get) => ({
       ...(typeof playback.shuffleState === 'boolean' ? { shuffleOn: playback.shuffleState } : {}),
       ...(playback.repeatState ? { repeatState: playback.repeatState } : {}),
     });
-    if (playback.track?.albumArtUrl && nextId !== prevId) {
-      void get().refreshPaletteForArtwork(playback.track.albumArtUrl);
+    if (playback.track && nextId !== prevId) {
+      void get().refreshPaletteForArtwork(playback.track.albumArtUrl || '');
     }
   },
 
@@ -580,8 +580,9 @@ export const useSonoraStore = create<SonoraStoreState>((set, get) => ({
   refreshPaletteForArtwork: async (artUrl) => {
     if (get().colorLock) return;
     const preset = get().settings.themePreset;
-    const palette = await extractPaletteFromArtwork(artUrl, preset);
-    const vibe = deriveSongVibe(get().playback.track, palette);
+    const basePalette = await extractPaletteFromArtwork(artUrl, preset);
+    const vibe = deriveSongVibe(get().playback.track, basePalette);
+    const palette = preset === 'auto' && vibe.moodPalette ? vibe.moodPalette : basePalette;
     applyPaletteCssVars(palette, vibe);
     set({ palette, vibe });
     if (get().autoMatchVisualizer && get().visualizer !== 'lyrics') {

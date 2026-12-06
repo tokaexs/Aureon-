@@ -13,7 +13,7 @@ const electron_1 = require("electron");
 const node_fs_1 = __importDefault(require("node:fs"));
 const node_path_1 = __importDefault(require("node:path"));
 exports.DEFAULT_SETTINGS = {
-    themePreset: 'crimson-noir',
+    themePreset: 'auto',
     defaultVisualizer: 'universe',
     animationIntensity: 1.0,
     performanceMode: 'high',

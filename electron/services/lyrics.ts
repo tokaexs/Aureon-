@@ -20,6 +20,7 @@ interface LyricsApiPayload {
   syncedLyrics?: string;
   plainLyrics?: string;
   instrumental?: boolean;
+  duration?: number;
 }
 
 const DEMO_LYRICS_MAP: Record<string, LyricLine[]> = {
@@ -275,8 +276,24 @@ export async function fetchLyricsForTrack(params: {
 
       const searchRes = await fetchJsonWithTimeout<LyricsApiPayload[]>(searchUrl.toString());
       if (searchRes.ok && Array.isArray(searchRes.data) && searchRes.data.length > 0) {
+        const targetSec = params.durationMs > 0 ? params.durationMs / 1000 : 0;
+        const synced = searchRes.data.filter((item) => Boolean(item.syncedLyrics));
+        const bestSynced =
+          synced.length > 0 && targetSec > 0
+            ? synced.reduce((best, cur) => {
+                const bestDiff =
+                  typeof best.duration === 'number'
+                    ? Math.abs(best.duration - targetSec)
+                    : Number.POSITIVE_INFINITY;
+                const curDiff =
+                  typeof cur.duration === 'number'
+                    ? Math.abs(cur.duration - targetSec)
+                    : Number.POSITIVE_INFINITY;
+                return curDiff < bestDiff ? cur : best;
+              })
+            : synced[0];
         const bestMatch =
-          searchRes.data.find((item) => Boolean(item.syncedLyrics)) ||
+          bestSynced ||
           searchRes.data.find((item) => Boolean(item.plainLyrics)) ||
           searchRes.data[0];
         const mapped = payloadToResult(bestMatch, params, url.hostname);

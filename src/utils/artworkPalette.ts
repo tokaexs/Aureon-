@@ -1,13 +1,27 @@
 import { ArtworkPalette, ThemePreset } from '@/types/sonora';
 import { SongVibeProfile } from '@/utils/songVibe';
 
-export const PRESET_PALETTES: Record<Exclude<ThemePreset, 'dynamic'>, ArtworkPalette> = {
+export const PRESET_PALETTES: Record<Exclude<ThemePreset, 'dynamic' | 'auto'>, ArtworkPalette> = {
+  'red-black': {
+    primary: '#EF4444',
+    secondary: '#18050A',
+    accent: '#FF1E42',
+    background: '#050103',
+    glow: 'rgba(239, 68, 68, 0.58)',
+  },
   'crimson-noir': {
     primary: '#E11D48',
     secondary: '#7C3AED',
     accent: '#FB7185',
     background: '#090307',
     glow: 'rgba(225, 29, 72, 0.48)',
+  },
+  'watercolor-classic': {
+    primary: '#4F46E5',
+    secondary: '#BA2680',
+    accent: '#12A4C6',
+    background: '#080614',
+    glow: 'rgba(186, 38, 128, 0.45)',
   },
   'midnight-violet': {
     primary: '#8B5CF6',
@@ -53,7 +67,7 @@ export async function extractPaletteFromArtwork(
   imageUrl: string,
   preset: ThemePreset = 'dynamic'
 ): Promise<ArtworkPalette> {
-  if (preset !== 'dynamic') {
+  if (preset !== 'dynamic' && preset !== 'auto') {
     return PRESET_PALETTES[preset];
   }
 
