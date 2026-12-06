@@ -19,6 +19,51 @@ interface WatercolorWash {
   colorIdx: number;
   rotation: number;
   isBloomHole: boolean;
+  stamp?: HTMLCanvasElement;
+  stampSize?: number;
+}
+
+function createWashStamp(
+  baseR: number,
+  poly: Array<{ x: number; y: number }>,
+  rgb: readonly [number, number, number],
+  alpha: number,
+): { stamp: HTMLCanvasElement; stampSize: number } {
+  const stampSize = Math.max(64, Math.ceil(baseR * 2.7));
+  const pixelSize = Math.min(320, stampSize);
+  const scaleRatio = pixelSize / stampSize;
+  const stamp = document.createElement('canvas');
+  stamp.width = pixelSize;
+  stamp.height = pixelSize;
+  const sCtx = stamp.getContext('2d');
+  if (!sCtx) {
+    return { stamp, stampSize };
+  }
+
+  const [r, g, b] = rgb;
+  sCtx.save();
+  sCtx.translate(pixelSize * 0.5, pixelSize * 0.5);
+  sCtx.scale(scaleRatio, scaleRatio);
+
+  const radGrad = sCtx.createRadialGradient(0, 0, baseR * 0.12, 0, 0, baseR * 1.32);
+  radGrad.addColorStop(0, `rgba(${r},${g},${b},${Math.min(0.85, alpha * 0.95).toFixed(3)})`);
+  radGrad.addColorStop(0.55, `rgba(${r},${g},${b},${Math.min(0.6, alpha * 0.48).toFixed(3)})`);
+  radGrad.addColorStop(1, `rgba(${r},${g},${b},0)`);
+  sCtx.fillStyle = radGrad;
+  sCtx.beginPath();
+  sCtx.arc(0, 0, baseR * 1.32, 0, Math.PI * 2);
+  sCtx.fill();
+
+  for (let pass = 0; pass < 2; pass++) {
+    drawSmoothCloudPath(sCtx, poly);
+    sCtx.fillStyle = `rgba(${r},${g},${b},${(alpha * (pass === 0 ? 0.56 : 0.34)).toFixed(3)})`;
+    sCtx.fill();
+    sCtx.scale(0.9, 0.9);
+    sCtx.rotate(0.16);
+  }
+  sCtx.restore();
+
+  return { stamp, stampSize };
 }
 
 interface SplatterDot {
@@ -56,7 +101,7 @@ function buildOrganicCloud(seed: number, baseR: number): Array<{ x: number; y: n
     pts.push({ x: Math.cos(ang) * r, y: Math.sin(ang) * r, varR: 0.2 + rnd() * 0.26 });
   }
 
-  for (let pass = 0; pass < 3; pass++) {
+  for (let pass = 0; pass < 2; pass++) {
     const next: Array<{ x: number; y: number; varR: number }> = [];
     for (let i = 0; i < pts.length; i++) {
       const a = pts[i];
@@ -162,12 +207,12 @@ export const WatercolorSplashStage = memo(function WatercolorSplashStage() {
 
     let w = canvas.clientWidth || 1200;
     let h = canvas.clientHeight || 720;
-    let dpr = Math.min(window.devicePixelRatio || 1, 1.5);
+    let dpr = 0.65;
 
     const resize = () => {
       w = canvas.clientWidth || 1200;
       h = canvas.clientHeight || 720;
-      dpr = Math.min(window.devicePixelRatio || 1, 1.5);
+      dpr = 0.65;
       canvas.width = Math.round(w * dpr);
       canvas.height = Math.round(h * dpr);
     };
@@ -265,22 +310,28 @@ export const WatercolorSplashStage = memo(function WatercolorSplashStage() {
           // 4th color (obsidian contrast in red-black, touch of red in party-prism) appears ~20% of the time
           return (splashCounter + i) % 5 === 0 ? 3 : (splashCounter + i) % 3;
         };
+        const poly = buildOrganicCloud(splashCounter, r);
+        const colorIdx = pickColIdx();
+        const alpha = resolvedMood === 'pop-party' ? 0.32 : resolvedMood === 'party-prism' ? 0.28 : 0.24;
+        const { stamp, stampSize } = createWashStamp(r, poly, cols[colorIdx], alpha);
         washes.push({
           cx: w * 0.5 + spreadX,
           cy: h * 0.5 + spreadY,
           baseR: r,
-          poly: buildOrganicCloud(splashCounter, r),
+          poly,
           scale: reducedMotion ? 1 : 0.42,
           targetScale: 1.0 + Math.random() * 0.32,
           growSpeed: 0.72 + spd * 0.72,
-          alpha: resolvedMood === 'pop-party' ? 0.32 : resolvedMood === 'party-prism' ? 0.28 : 0.24,
-          colorIdx: pickColIdx(),
+          alpha,
+          colorIdx,
           rotation: Math.random() * Math.PI * 2,
           isBloomHole: i === 3 && Math.random() > 0.35,
+          stamp,
+          stampSize,
         });
       }
-      if (washes.length > 18) {
-        washes.splice(0, washes.length - 18);
+      if (washes.length > 12) {
+        washes.splice(0, washes.length - 12);
       }
 
       // Crisp radial paint droplets & fine mist reacting to lyric speed
@@ -296,8 +347,8 @@ export const WatercolorSplashStage = memo(function WatercolorSplashStage() {
           colorIdx: cols.length > 3 && k % 5 === 0 ? 3 : k % 3,
         });
       }
-      if (splatters.length > 130) {
-        splatters.splice(0, splatters.length - 130);
+      if (splatters.length > 65) {
+        splatters.splice(0, splatters.length - 65);
       }
 
       // Painterly bristle flicks whipping off edges of the wet wash
@@ -362,42 +413,27 @@ export const WatercolorSplashStage = memo(function WatercolorSplashStage() {
 
       ctx.globalCompositeOperation = isDarkMood ? 'screen' : 'multiply';
 
-      // Draw soft diffused wet watercolor clouds & organic blotches
+      // Draw soft diffused wet watercolor clouds & organic blotches (pre-rendered stamps)
       for (const wash of washes) {
         wash.scale += (wash.targetScale - wash.scale) * Math.min(1, dt * wash.growSpeed);
+        if (!wash.stamp || !wash.stampSize) {
+          continue;
+        }
         const s = wash.scale * (1 + bp * 0.055);
-        const [r, g, b] = cols[wash.colorIdx];
         const isBlackContrast = resolvedMood === 'pop-party' && wash.colorIdx === 3;
         const drawX = wash.cx + Math.sin(t + wash.rotation) * 5;
         const drawY = wash.cy + Math.cos(t * 0.8 + wash.rotation) * 4;
+        const half = wash.stampSize * 0.5;
 
         ctx.save();
         if (isBlackContrast) {
           ctx.globalCompositeOperation = 'source-over';
         }
+        ctx.globalAlpha = isDarkMood ? Math.min(1, 1 + bp * 0.28) : 1;
         ctx.translate(drawX, drawY);
         ctx.rotate(wash.rotation);
         ctx.scale(s, s * 0.84);
-
-        const beatBoost = isDarkMood ? 1 + bp * 0.28 : 1;
-        // Soft feathered pigment aura bleeding into cold-press paper fibers
-        const radGrad = ctx.createRadialGradient(0, 0, wash.baseR * 0.12, 0, 0, wash.baseR * 1.32);
-        radGrad.addColorStop(0, `rgba(${r},${g},${b},${Math.min(0.85, wash.alpha * 0.95 * beatBoost).toFixed(3)})`);
-        radGrad.addColorStop(0.55, `rgba(${r},${g},${b},${Math.min(0.6, wash.alpha * 0.48 * beatBoost).toFixed(3)})`);
-        radGrad.addColorStop(1, `rgba(${r},${g},${b},0)`);
-        ctx.fillStyle = radGrad;
-        ctx.beginPath();
-        ctx.arc(0, 0, wash.baseR * 1.32, 0, Math.PI * 2);
-        ctx.fill();
-
-        // Smooth quadratic organic wash blotches (no hard polygonal corners)
-        for (let pass = 0; pass < 2; pass++) {
-          drawSmoothCloudPath(ctx, wash.poly);
-          ctx.fillStyle = `rgba(${r},${g},${b},${(wash.alpha * (pass === 0 ? 0.56 : 0.34)).toFixed(3)})`;
-          ctx.fill();
-          ctx.scale(0.9, 0.9);
-          ctx.rotate(0.16);
-        }
+        ctx.drawImage(wash.stamp, -half, -half, wash.stampSize, wash.stampSize);
         ctx.restore();
       }
 
