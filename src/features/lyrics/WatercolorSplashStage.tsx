@@ -177,6 +177,37 @@ export const WatercolorSplashStage = memo(function WatercolorSplashStage() {
     [track?.id, vibeEnergy]
   );
 
+  const trackHasFastLyrics = useMemo(() => {
+    if (!lyrics?.isSynced || lyrics.lines.length < 6) return false;
+    let totalGap = 0;
+    let gapCount = 0;
+    for (let i = 1; i < Math.min(lyrics.lines.length, 28); i++) {
+      const prev = lyrics.lines[i - 1]?.timeMs;
+      const cur = lyrics.lines[i]?.timeMs;
+      if (prev != null && cur != null && cur > prev && cur - prev < 12000) {
+        totalGap += cur - prev;
+        gapCount++;
+      }
+    }
+    return gapCount >= 4 && totalGap / gapCount < 2700;
+  }, [lyrics]);
+
+  const resolvedMood = useMemo(() => {
+    if (themePreset === 'red-black') return 'pop-party' as const;
+    if (themePreset === 'party-prism') return 'party-prism' as const;
+    if (themePreset === 'watercolor-classic') return 'default' as const;
+    if (themePreset === 'auto') {
+      const isPartySong =
+        mood === 'pop-party' ||
+        (mood === 'default' && (vibeEnergy >= 0.96 || trackHasFastLyrics || profile.watercolorVariant === 'prism-wash'));
+      if (isPartySong) {
+        return profile.seed % 3 === 0 ? ('party-prism' as const) : ('pop-party' as const);
+      }
+      return mood;
+    }
+    return 'default' as const;
+  }, [themePreset, mood, vibeEnergy, trackHasFastLyrics, profile.watercolorVariant, profile.seed]);
+
   // Measure lyric pacing so faster lyrics trigger faster, wider paint splashes
   const lyricSpeed = useMemo(() => {
     if (!lyrics || !lyrics.isSynced) return Math.min(2.0, Math.max(0.75, vibeEnergy));
@@ -219,21 +250,6 @@ export const WatercolorSplashStage = memo(function WatercolorSplashStage() {
     resize();
     const ro = new ResizeObserver(resize);
     ro.observe(canvas);
-
-    const resolvedMood =
-      themePreset === 'red-black'
-        ? 'pop-party'
-        : themePreset === 'party-prism'
-          ? 'party-prism'
-          : themePreset === 'watercolor-classic'
-            ? 'default'
-            : themePreset === 'auto'
-              ? mood === 'pop-party'
-                ? vibeEnergy >= 1.15 || profile.seed % 10 < 7
-                  ? 'pop-party'
-                  : 'party-prism'
-                : mood
-              : 'default';
 
     const isDarkMood =
       resolvedMood === 'pop-party' || resolvedMood === 'party-prism' || resolvedMood === 'sad';
@@ -481,31 +497,16 @@ export const WatercolorSplashStage = memo(function WatercolorSplashStage() {
       if (rafId) cancelAnimationFrame(rafId);
       ro.disconnect();
     };
-  }, [palette.primary, palette.secondary, palette.accent, vibeEnergy, mood, themePreset, track?.id, isPlaying, beatSync, reducedMotion, profile]);
+  }, [palette.primary, palette.secondary, palette.accent, vibeEnergy, resolvedMood, track?.id, isPlaying, beatSync, reducedMotion, profile]);
 
   const activeLine = lyrics?.lines[activeIndex];
 
-  const resolvedContainerMood =
-    themePreset === 'red-black'
-      ? 'pop-party'
-      : themePreset === 'party-prism'
-        ? 'party-prism'
-        : themePreset === 'watercolor-classic'
-          ? 'default'
-          : themePreset === 'auto'
-            ? mood === 'pop-party'
-              ? vibeEnergy >= 1.15 || profile.seed % 10 < 7
-                ? 'pop-party'
-                : 'party-prism'
-              : mood
-            : 'default';
-
   const containerBgClass =
-    resolvedContainerMood === 'pop-party'
+    resolvedMood === 'pop-party'
       ? 'bg-[#060102]'
-      : resolvedContainerMood === 'party-prism'
+      : resolvedMood === 'party-prism'
         ? 'bg-[#06030d]'
-        : resolvedContainerMood === 'sad'
+        : resolvedMood === 'sad'
           ? 'bg-[#0b1120]'
           : 'bg-[#faf7f1]';
 

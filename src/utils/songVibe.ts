@@ -72,10 +72,10 @@ function classifyHueVibe(r: number, g: number, b: number, energy: number): strin
 
 function detectSongMood(text: string, energy: number): SongMood {
   if (
-    /\b(pop|party|dance|club|remix|dj|disco|pulse|rush|fire|burn|hyper|neon|bass|riot|groove|funk|banger|hype|edm|house|techno|trap|hip\s*hop)\b/.test(
+    /\b(pop|party|dance|club|remix|dj|disco|pulse|rush|fire|burn|hyper|neon|bass|riot|groove|funk|banger|hype|edm|house|techno|trap|hip\s*hop|nach|nacho|bhangra|swag|patola|badshah|diljit|honey\s*singh|raftaar|krsna|divine|karan\s*aujla|ap\s*dhillon|shubh|talwiinder|beats|beat|vibe|bounce|jump|rock|lit|turnt|shot|tequila|vodka|daaru|peg|saturday|weekend|thunder|electric|laser|phonk|afro|reggaeton|rap|drill)\b/.test(
       text
     ) ||
-    energy >= 1.15
+    energy >= 1.04
   ) {
     return 'pop-party';
   }
@@ -116,14 +116,18 @@ export function deriveSongVibe(
   const text = `${track.title} ${track.album} ${track.artist}`.toLowerCase();
   let energy = track.visualEnergyHint ?? 0.85;
 
-  if (/(remix|club|party|pulse|rush|fire|burn|dance|hyper|neon|bass|riot|pop|disco|edm)/.test(text)) {
+  if (
+    /(remix|club|party|pulse|rush|fire|burn|dance|hyper|neon|bass|riot|pop|disco|edm|bhangra|nach|badshah|diljit|rap|drill|phonk|beat|groove|funk|hype)/.test(
+      text
+    )
+  ) {
     energy = Math.max(energy, 1.2);
   } else if (/(acoustic|piano|lullaby|ambient|sleep|rain|slow|unplugged|ballad|horizon|sad|dard|tanha)/.test(text)) {
     energy = Math.min(energy, 0.65);
   } else if (track.durationMs > 0) {
     // Shorter upbeat tracks tend toward higher energy; longer tracks toward atmospheric
     const mins = track.durationMs / 60_000;
-    energy = mins < 3.2 ? 1.08 : mins > 5.0 ? 0.72 : 0.88;
+    energy = mins < 3.0 ? 1.16 : mins < 3.85 ? 1.05 : mins > 5.0 ? 0.72 : 0.92;
   }
 
   if (track.explicit) {
