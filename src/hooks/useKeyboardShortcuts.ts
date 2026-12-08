@@ -11,10 +11,21 @@ export async function toggleAppFullscreen(): Promise<void> {
   }
 
   if (typeof document !== 'undefined') {
-    if (!document.fullscreenElement) {
-      await document.documentElement.requestFullscreen?.().catch(() => {});
-    } else {
-      await document.exitFullscreen?.().catch(() => {});
+    const store = useSonoraStore.getState();
+    const currentlyFullScreen = Boolean(document.fullscreenElement) || store.windowState.isFullScreen;
+    const nextFullScreen = !currentlyFullScreen;
+
+    store.setWindowState({
+      ...store.windowState,
+      isFullScreen: nextFullScreen,
+    });
+
+    if (nextFullScreen) {
+      if (document.fullscreenEnabled && !document.fullscreenElement) {
+        void document.documentElement.requestFullscreen?.().catch(() => {});
+      }
+    } else if (document.fullscreenElement) {
+      void document.exitFullscreen?.().catch(() => {});
     }
   }
 }
@@ -32,12 +43,18 @@ export function useKeyboardShortcuts(
   useEffect(() => {
     const api = getElectronAPI();
     if (!api) {
+      let hadDomFullscreen = Boolean(document.fullscreenElement);
       const onFullscreenChange = () => {
-        const current = useSonoraStore.getState().windowState;
-        setWindowState({
-          ...current,
-          isFullScreen: Boolean(document.fullscreenElement),
-        });
+        const isDomFs = Boolean(document.fullscreenElement);
+        if (isDomFs) {
+          hadDomFullscreen = true;
+          const current = useSonoraStore.getState().windowState;
+          setWindowState({ ...current, isFullScreen: true });
+        } else if (hadDomFullscreen) {
+          hadDomFullscreen = false;
+          const current = useSonoraStore.getState().windowState;
+          setWindowState({ ...current, isFullScreen: false });
+        }
       };
       document.addEventListener('fullscreenchange', onFullscreenChange);
       return () => document.removeEventListener('fullscreenchange', onFullscreenChange);

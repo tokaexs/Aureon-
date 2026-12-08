@@ -112,6 +112,7 @@ export function setAppFullscreen(win: BrowserWindow | null, flag: boolean): bool
     isSpanningMonitors = false;
     win.setAlwaysOnTop(false);
     win.setFullScreen(true);
+    setTimeout(() => emitWindowStateTo(win), 80);
     return true;
   }
 

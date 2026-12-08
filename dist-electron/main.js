@@ -190,7 +190,7 @@ function createTray() {
                 click: () => {
                     if (mainWindow) {
                         mainWindow.show();
-                        mainWindow.setFullScreen(!mainWindow.isFullScreen());
+                        (0, fullscreen_1.setAppFullscreen)(mainWindow, !(0, fullscreen_1.isWindowFullscreenOrSpanning)(mainWindow));
                     }
                 },
             },

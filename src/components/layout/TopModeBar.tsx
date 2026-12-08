@@ -1,4 +1,4 @@
-import { useMemo, useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import {
   ArrowLeft,
   ArrowRight,
@@ -31,7 +31,7 @@ import {
 import { GlassTabs } from '@/components/liquid-glass/glass-tabs';
 import { toggleAppFullscreen } from '@/hooks/useKeyboardShortcuts';
 import { getElectronAPI } from '@/services/electronBridge';
-import { useSonoraStore } from '@/store/useSonoraStore';
+import { selectShouldHideFullscreenHud, useSonoraStore } from '@/store/useSonoraStore';
 import { ScreenRoute, VisualizerMode } from '@/types/sonora';
 import { THEME_BY_ID, THEME_REGISTRY } from '@/utils/themeRegistry';
 
@@ -52,7 +52,7 @@ export function TopModeBar() {
   const setVisualizer = useSonoraStore((s) => s.setVisualizer);
   const setRoute = useSonoraStore((s) => s.setRoute);
   const windowState = useSonoraStore((s) => s.windowState);
-  const hudVisible = useSonoraStore((s) => s.hudVisible);
+  const hideInFullscreen = useSonoraStore(selectShouldHideFullscreenHud);
   const connected = useSonoraStore(
     (s) => s.connectionStatus.connected || s.ytMusicStatus.connected
   );
@@ -65,11 +65,17 @@ export function TopModeBar() {
   const toggleTopBarTheme = useSonoraStore((s) => s.toggleTopBarTheme);
   const moveTopBarTheme = useSonoraStore((s) => s.moveTopBarTheme);
   const resetTopBarThemes = useSonoraStore((s) => s.resetTopBarThemes);
-  const hideControlsInFullscreen = useSonoraStore((s) => s.settings.hideControlsInFullscreen);
   const api = getElectronAPI();
 
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
   const [customizeOpen, setCustomizeOpen] = useState(false);
+
+  useEffect(() => {
+    if (hideInFullscreen) {
+      setCustomizeOpen(false);
+      setMobileMenuOpen(false);
+    }
+  }, [hideInFullscreen]);
 
   const isLightTheme = visualizer === 'watercolor' || visualizer === 'scrapbook';
 
@@ -84,7 +90,6 @@ export function TopModeBar() {
   );
 
   const isMac = windowState.platform === 'darwin';
-  const hideInFullscreen = windowState.isFullScreen && hideControlsInFullscreen && !hudVisible;
   const showModePills = route === 'now-playing';
   const isWelcome = route === 'welcome' && !connected;
 

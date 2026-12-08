@@ -28,7 +28,8 @@ export interface StoredSettings {
     | 'star'
     | 'particle-dissolve'
     | 'watercolor'
-    | 'scrapbook';
+    | 'scrapbook'
+    | 'kinetic-flow';
   animationIntensity: number;
   performanceMode: 'high' | 'balanced' | 'low';
   reducedMotion: boolean;

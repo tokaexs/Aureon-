@@ -15,7 +15,7 @@ import {
 import { GlassTabs } from '@/components/liquid-glass/glass-tabs';
 import { SmoothProgressBar } from '@/components/playback/SmoothProgressBar';
 import { toggleAppFullscreen } from '@/hooks/useKeyboardShortcuts';
-import { useSonoraStore } from '@/store/useSonoraStore';
+import { selectShouldHideFullscreenHud, useSonoraStore } from '@/store/useSonoraStore';
 import { VisualizerMode } from '@/types/sonora';
 import { THEME_BY_ID } from '@/utils/themeRegistry';
 
@@ -29,9 +29,8 @@ export function PlaybackDock({ onControl }: PlaybackDockProps) {
   const setVisualizer = useSonoraStore((s) => s.setVisualizer);
   const setRoute = useSonoraStore((s) => s.setRoute);
   const windowState = useSonoraStore((s) => s.windowState);
-  const hudVisible = useSonoraStore((s) => s.hudVisible);
   const topBarThemes = useSonoraStore((s) => s.topBarThemes);
-  const hideControlsInFullscreen = useSonoraStore((s) => s.settings.hideControlsInFullscreen);
+  const hideInFullscreen = useSonoraStore(selectShouldHideFullscreenHud);
 
   const dockOptions = useMemo(
     () =>
@@ -43,8 +42,6 @@ export function PlaybackDock({ onControl }: PlaybackDockProps) {
   );
 
   const track = playback.track;
-  const hideInFullscreen =
-    windowState.isFullScreen && hideControlsInFullscreen && !hudVisible;
 
   return (
     <motion.div

@@ -110,6 +110,18 @@ export const THEME_REGISTRY: ThemeDefinition[] = [
     tintClass: 'from-amber-500/20 via-rose-500/10 to-transparent',
     icon: BookOpen,
   },
+  {
+    id: 'kinetic-flow',
+    label: 'Kinetic Flow',
+    shortLabel: 'Kinetic',
+    title: 'KINETIC FLOW',
+    subtitle: 'Beat-Flowing Edge Light & Multi-Direction Kinetic Words',
+    description:
+      'Full-bleed album atmosphere framed by beat-reactive flowing perimeter light comets, directional warp streaks, and multi-direction emoji-shaped kinetic words.',
+    tags: ['Edge Light', 'Word Motion', 'Emoji Kinetics'],
+    tintClass: 'from-rose-500/20 via-amber-500/12 to-transparent',
+    icon: Flame,
+  },
 ];
 
 export const THEME_BY_ID: Record<VisualizerMode, ThemeDefinition> = Object.fromEntries(

@@ -114,6 +114,7 @@ function setAppFullscreen(win, flag) {
         isSpanningMonitors = false;
         win.setAlwaysOnTop(false);
         win.setFullScreen(true);
+        setTimeout(() => emitWindowStateTo(win), 80);
         return true;
     }
     if (isSpanningMonitors) {

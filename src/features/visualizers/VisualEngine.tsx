@@ -18,6 +18,9 @@ const WatercolorSplashStage = lazy(() =>
 const ScrapbookStage = lazy(() =>
   import('@/features/lyrics/ScrapbookStage').then((m) => ({ default: m.ScrapbookStage }))
 );
+const KineticFlowStage = lazy(() =>
+  import('@/features/lyrics/KineticFlowStage').then((m) => ({ default: m.KineticFlowStage }))
+);
 
 interface VisualEngineProps {
   modeOverride?: VisualizerMode;
@@ -91,7 +94,8 @@ export const VisualEngine = memo(function VisualEngine({
   const isCustomStageTheme =
     activeMode === 'particle-dissolve' ||
     activeMode === 'watercolor' ||
-    activeMode === 'scrapbook';
+    activeMode === 'scrapbook' ||
+    activeMode === 'kinetic-flow';
   const lowPerformance = performanceMode === 'low';
 
   const dpr: [number, number] = useMemo(() => {
@@ -136,6 +140,7 @@ export const VisualEngine = memo(function VisualEngine({
           {activeMode === 'particle-dissolve' && <ParticleDissolveStage />}
           {activeMode === 'watercolor' && <WatercolorSplashStage />}
           {activeMode === 'scrapbook' && <ScrapbookStage />}
+          {activeMode === 'kinetic-flow' && <KineticFlowStage />}
         </Suspense>
       ) : (
         <>

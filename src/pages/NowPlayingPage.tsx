@@ -42,7 +42,7 @@ import { LyricsStage } from '@/features/lyrics/LyricsStage';
 import { StarLyricsStage } from '@/features/lyrics/StarLyricsStage';
 import { toggleAppFullscreen } from '@/hooks/useKeyboardShortcuts';
 import { getElectronAPI } from '@/services/electronBridge';
-import { useSonoraStore } from '@/store/useSonoraStore';
+import { selectShouldHideFullscreenHud, useSonoraStore } from '@/store/useSonoraStore';
 import { formatDuration } from '@/utils/format';
 
 interface NowPlayingPageProps {
@@ -64,10 +64,9 @@ export function NowPlayingPage({ onControl }: NowPlayingPageProps) {
   const updateSettings = useSonoraStore((s) => s.updateSettings);
   const setRoute = useSonoraStore((s) => s.setRoute);
   const windowState = useSonoraStore((s) => s.windowState);
-  const hudVisible = useSonoraStore((s) => s.hudVisible);
+  const hideHud = useSonoraStore(selectShouldHideFullscreenHud);
   const miniPlayer = useSonoraStore((s) => s.miniPlayer);
   const themePreset = useSonoraStore((s) => s.settings.themePreset);
-  const hideControlsInFullscreen = useSonoraStore((s) => s.settings.hideControlsInFullscreen);
   const likedTrackIds = useSonoraStore((s) => s.likedTrackIds);
   const toggleLikeTrack = useSonoraStore((s) => s.toggleLikeTrack);
   const api = getElectronAPI();
@@ -75,6 +74,10 @@ export function NowPlayingPage({ onControl }: NowPlayingPageProps) {
   const [pure3D, setPure3D] = useState(false);
   const [rightTab, setRightTab] = useState<'lyrics' | 'details'>('lyrics');
   const [moreMenuOpen, setMoreMenuOpen] = useState(false);
+
+  useEffect(() => {
+    if (hideHud) setMoreMenuOpen(false);
+  }, [hideHud]);
   const [volume, setVolume] = useState(playback.device?.volumePercent ?? 85);
   const lastNonZeroVolumeRef = useRef(85);
   const volumeDraggingRef = useRef(false);
@@ -134,8 +137,6 @@ export function NowPlayingPage({ onControl }: NowPlayingPageProps) {
       }),
     []
   );
-
-  const hideHud = windowState.isFullScreen && hideControlsInFullscreen && !hudVisible;
 
   const progressGradient =
     visualizer === 'party'
@@ -238,7 +239,8 @@ export function NowPlayingPage({ onControl }: NowPlayingPageProps) {
             </motion.div>
           ) : visualizer === 'particle-dissolve' ||
             visualizer === 'watercolor' ||
-            visualizer === 'scrapbook' ? (
+            visualizer === 'scrapbook' ||
+            visualizer === 'kinetic-flow' ? (
             <div key="custom-theme-stage" className="h-full w-full pointer-events-none" />
           ) : (
             <motion.div

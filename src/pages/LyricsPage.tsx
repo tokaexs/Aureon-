@@ -8,7 +8,7 @@ import { toast } from '@/components/liquid-glass/glass-toast';
 import { LyricsStage } from '@/features/lyrics/LyricsStage';
 import { StarLyricsStage } from '@/features/lyrics/StarLyricsStage';
 import { useLyricsQuery } from '@/hooks/useLyricsQuery';
-import { useSonoraStore } from '@/store/useSonoraStore';
+import { selectShouldHideFullscreenHud, useSonoraStore } from '@/store/useSonoraStore';
 import { StarFormationOverride } from '@/types/sonora';
 
 const LYRICS_STYLE_OPTIONS = [
@@ -25,6 +25,7 @@ export function LyricsPage() {
   const setLyricOffsetMs = useSonoraStore((s) => s.setLyricOffsetMs);
   const starFormationOverride = useSonoraStore((s) => s.starFormationOverride);
   const setStarFormationOverride = useSonoraStore((s) => s.setStarFormationOverride);
+  const hideHud = useSonoraStore(selectShouldHideFullscreenHud);
   const { data: lyrics } = useLyricsQuery();
 
   const handleCopyLyrics = async () => {
@@ -83,7 +84,11 @@ export function LyricsPage() {
   return (
     <section className="relative z-10 flex flex-1 flex-col min-h-0 px-6 lg:px-12 pt-3 pb-28 overflow-hidden">
       {/* Lyrics Page Header */}
-      <div className="mx-auto mb-4 flex w-full max-w-5xl flex-wrap items-center justify-between gap-3">
+      <div
+        className={`mx-auto mb-4 flex w-full max-w-5xl flex-wrap items-center justify-between gap-3 transition-[opacity,transform] duration-300 ease-[cubic-bezier(0.22,1,0.36,1)] ${
+          hideHud ? '-translate-y-4 opacity-0 pointer-events-none' : 'translate-y-0 opacity-100'
+        }`}
+      >
         <div className="flex items-center gap-3 min-w-0">
           {track.albumArtUrl && (
             <img

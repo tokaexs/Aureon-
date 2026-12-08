@@ -13,7 +13,7 @@ import {
 } from 'lucide-react';
 import { GlassButton } from '@/components/liquid-glass/glass-button';
 import { getElectronAPI } from '@/services/electronBridge';
-import { useSonoraStore } from '@/store/useSonoraStore';
+import { selectShouldHideFullscreenHud, useSonoraStore } from '@/store/useSonoraStore';
 import { ScreenRoute } from '@/types/sonora';
 
 const PRIMARY_NAV: Array<{
@@ -41,15 +41,14 @@ export function Sidebar() {
   const connectionStatus = useSonoraStore((s) => s.connectionStatus);
   const ytMusicStatus = useSonoraStore((s) => s.ytMusicStatus);
   const windowState = useSonoraStore((s) => s.windowState);
-  const hudVisible = useSonoraStore((s) => s.hudVisible);
   const sidebarCollapsed = useSonoraStore((s) => s.sidebarCollapsed);
   const toggleSidebarCollapsed = useSonoraStore((s) => s.toggleSidebarCollapsed);
-  const hideControlsInFullscreen = useSonoraStore((s) => s.settings.hideControlsInFullscreen);
+  const shouldHideFullscreenHud = useSonoraStore(selectShouldHideFullscreenHud);
 
   const connected = connectionStatus.connected || ytMusicStatus.connected;
   const hidden =
     (route === 'welcome' && !connected) ||
-    (windowState.isFullScreen && hideControlsInFullscreen && !hudVisible);
+    shouldHideFullscreenHud;
 
   const isMac = windowState.platform === 'darwin';
 

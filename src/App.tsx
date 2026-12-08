@@ -17,7 +17,7 @@ import { NowPlayingPage } from '@/pages/NowPlayingPage';
 import { PlaylistsPage } from '@/pages/PlaylistsPage';
 import { WelcomePage } from '@/pages/WelcomePage';
 import { getElectronAPI } from '@/services/electronBridge';
-import { useSonoraStore } from '@/store/useSonoraStore';
+import { selectShouldHideFullscreenHud, useSonoraStore } from '@/store/useSonoraStore';
 import { RecentlyPlayedItem } from '@/types/sonora';
 import { getLiveProgressMs, syncPlaybackClock } from '@/utils/playbackClock';
 
@@ -69,12 +69,16 @@ function SonoraShell() {
   const isFullScreen = useSonoraStore((s) => s.windowState.isFullScreen);
   const windowState = useSonoraStore((s) => s.windowState);
   const miniPlayer = useSonoraStore((s) => s.miniPlayer);
+  const searchOpen = useSonoraStore((s) => s.searchOpen);
+  const queueOpen = useSonoraStore((s) => s.queueOpen);
+  const shouldHideHud = useSonoraStore(selectShouldHideFullscreenHud);
   const connected = useSonoraStore(
     (s) => s.connectionStatus.connected || s.ytMusicStatus.connected
   );
   const setHudVisible = useSonoraStore((s) => s.setHudVisible);
 
   const idleTimerRef = useRef<number | null>(null);
+  const lastPointerRef = useRef<{ x: number; y: number } | null>(null);
   const volumeTimerRef = useRef<number | null>(null);
   const refreshTimerRef = useRef<number | null>(null);
 
@@ -203,28 +207,62 @@ function SonoraShell() {
   useKeyboardShortcuts(handlePlaybackControl);
 
   useEffect(() => {
+    if (idleTimerRef.current) {
+      window.clearTimeout(idleTimerRef.current);
+      idleTimerRef.current = null;
+    }
+
     if (!isFullScreen || !autoHideHudInFullscreen) {
+      lastPointerRef.current = null;
       setHudVisible(true);
       return;
     }
 
-    const resetIdle = () => {
+    if (searchOpen || queueOpen) {
       setHudVisible(true);
+      return;
+    }
+
+    const scheduleHide = () => {
       if (idleTimerRef.current) window.clearTimeout(idleTimerRef.current);
       idleTimerRef.current = window.setTimeout(() => {
+        idleTimerRef.current = null;
         setHudVisible(false);
       }, 3000);
     };
 
-    resetIdle();
-    window.addEventListener('mousemove', resetIdle, { passive: true });
-    window.addEventListener('mousedown', resetIdle, { passive: true });
-    return () => {
-      window.removeEventListener('mousemove', resetIdle);
-      window.removeEventListener('mousedown', resetIdle);
-      if (idleTimerRef.current) window.clearTimeout(idleTimerRef.current);
+    const wakeHud = () => {
+      setHudVisible(true);
+      scheduleHide();
     };
-  }, [isFullScreen, autoHideHudInFullscreen, setHudVisible]);
+
+    const onPointerMove = (e: PointerEvent) => {
+      const prev = lastPointerRef.current;
+      if (prev && Math.hypot(e.clientX - prev.x, e.clientY - prev.y) < 6) {
+        return;
+      }
+      lastPointerRef.current = { x: e.clientX, y: e.clientY };
+      wakeHud();
+    };
+
+    wakeHud();
+    window.addEventListener('pointermove', onPointerMove, { passive: true });
+    window.addEventListener('pointerdown', wakeHud, { passive: true });
+    window.addEventListener('keydown', wakeHud, { passive: true });
+    window.addEventListener('wheel', wakeHud, { passive: true });
+    window.addEventListener('touchstart', wakeHud, { passive: true });
+    return () => {
+      window.removeEventListener('pointermove', onPointerMove);
+      window.removeEventListener('pointerdown', wakeHud);
+      window.removeEventListener('keydown', wakeHud);
+      window.removeEventListener('wheel', wakeHud);
+      window.removeEventListener('touchstart', wakeHud);
+      if (idleTimerRef.current) {
+        window.clearTimeout(idleTimerRef.current);
+        idleTimerRef.current = null;
+      }
+    };
+  }, [isFullScreen, autoHideHudInFullscreen, searchOpen, queueOpen, setHudVisible]);
 
   const handlePlayRecent = useCallback(
     async (item: RecentlyPlayedItem) => {
@@ -263,7 +301,8 @@ function SonoraShell() {
         ? visualizer === 'star' ||
           visualizer === 'particle-dissolve' ||
           visualizer === 'watercolor' ||
-          visualizer === 'scrapbook'
+          visualizer === 'scrapbook' ||
+          visualizer === 'kinetic-flow'
           ? visualizer
           : 'lyrics'
         : undefined;
@@ -275,7 +314,11 @@ function SonoraShell() {
 
   return (
     <MotionConfig reducedMotion={reducedMotion ? 'always' : 'user'}>
-      <main className="relative flex h-screen w-screen overflow-hidden bg-void text-white select-none">
+      <main
+        className={`relative flex h-screen w-screen overflow-hidden bg-void text-white select-none ${
+          shouldHideHud ? 'cursor-none' : ''
+        }`}
+      >
         {/* Full-Bleed Persistent 3D Visual Engine across entire window / all monitors */}
         <div className="fixed inset-0 z-0">
           <VisualEngine modeOverride={modeOverride} />
@@ -303,7 +346,11 @@ function SonoraShell() {
         >
           {/* Floating Left Sidebar */}
           {(route !== 'welcome' || connected) && !miniPlayer && (
-            <div className="relative z-40 hidden md:flex h-full p-3.5 pr-0 shrink-0">
+            <div
+              className={`relative z-40 hidden md:flex h-full shrink-0 ${
+                shouldHideHud ? 'p-0' : 'p-3.5 pr-0'
+              }`}
+            >
               <Sidebar />
             </div>
           )}

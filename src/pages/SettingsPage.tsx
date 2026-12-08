@@ -9,6 +9,7 @@ import { GlassSlider, GlassSwitch } from '@/components/ui/GlassControls';
 import { getElectronAPI } from '@/services/electronBridge';
 import { useSonoraStore } from '@/store/useSonoraStore';
 import { PerformanceMode, ThemePreset, VisualizerMode } from '@/types/sonora';
+import { THEME_REGISTRY } from '@/utils/themeRegistry';
 
 const THEME_OPTIONS = [
   { value: 'auto', label: 'Auto (Match Song Genre & Mood)' },
@@ -28,13 +29,9 @@ const PERFORMANCE_OPTIONS = [
   { value: 'low', label: 'Low Power (Reduced Particles • 0.8x DPR)' },
 ];
 
-const VISUALIZER_OPTIONS: Array<{ value: VisualizerMode; label: string }> = [
-  { value: 'ambient', label: 'Ambient' },
-  { value: 'party', label: 'Party' },
-  { value: 'lyrics', label: 'Lyrics' },
-  { value: 'star', label: 'Star' },
-  { value: 'universe', label: '3D Universe' },
-];
+const VISUALIZER_OPTIONS: Array<{ value: VisualizerMode; label: string }> = THEME_REGISTRY.map(
+  (theme) => ({ value: theme.id, label: theme.label })
+);
 
 const REACTIVITY_OPTIONS = [
   { value: 'dynamic', label: 'Dynamic' },

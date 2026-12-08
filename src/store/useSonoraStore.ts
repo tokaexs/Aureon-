@@ -51,6 +51,7 @@ const ALL_VALID_THEMES = new Set<VisualizerMode>([
   'particle-dissolve',
   'watercolor',
   'scrapbook',
+  'kinetic-flow',
 ]);
 
 function loadStoredTopBarThemes(): VisualizerMode[] {
@@ -590,3 +591,12 @@ export const useSonoraStore = create<SonoraStoreState>((set, get) => ({
     }
   },
 }));
+
+export function selectShouldHideFullscreenHud(s: SonoraStoreState): boolean {
+  if (!s.windowState.isFullScreen) return false;
+  if (s.searchOpen || s.queueOpen) return false;
+  if (s.settings.autoHideHudInFullscreen) {
+    return !s.hudVisible;
+  }
+  return s.settings.hideControlsInFullscreen;
+}

@@ -6,7 +6,8 @@ export type VisualizerMode =
   | 'star'
   | 'particle-dissolve'
   | 'watercolor'
-  | 'scrapbook';
+  | 'scrapbook'
+  | 'kinetic-flow';
 
 export type MusicProvider = 'spotify' | 'ytmusic';
 
