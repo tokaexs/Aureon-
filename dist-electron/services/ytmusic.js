@@ -303,11 +303,68 @@ async function disconnectYtMusic() {
     }
     return getYtMusicStatus();
 }
+const MAC_JS_READ = `(function(){
+  var host = location.hostname || '';
+  var isYtm = host.indexOf('music.youtube.com') !== -1;
+  var v = document.querySelector('video.html5-main-video') || document.querySelector('video');
+  if (isYtm) {
+    var t = document.querySelector('ytmusic-player-bar .title');
+    var b = document.querySelector('ytmusic-player-bar .byline');
+    var img = document.querySelector('ytmusic-player-bar img.image');
+    return JSON.stringify({
+      isYtm: true,
+      title: t ? t.textContent.trim() : '',
+      byline: b ? b.textContent.trim() : '',
+      art: img ? img.src : '',
+      url: location.href,
+      isPlaying: v ? !v.paused : false,
+      posMs: v ? Math.round((v.currentTime || 0) * 1000) : 0,
+      endMs: v && isFinite(v.duration) ? Math.round(v.duration * 1000) : 180000
+    });
+  }
+  var ytTitleEl = document.querySelector('h1.ytd-watch-metadata yt-formatted-string, #title h1 yt-formatted-string, ytd-reel-video-renderer[is-active] h2');
+  var ytTitle = (ytTitleEl ? ytTitleEl.textContent : '').trim() || document.title.replace(/^\\(\\d+\\)\\s*/, '').replace(/\\s*-\\s*YouTube$/i, '').trim();
+  var chEl = document.querySelector('#owner #channel-name a, ytd-channel-name#channel-name a, #upload-info #channel-name a, ytd-reel-video-renderer[is-active] ytd-channel-name a');
+  var ch = (chEl ? chEl.textContent : '').trim() || 'YouTube';
+  var vid = '';
+  try {
+    var u = new URL(location.href);
+    vid = u.searchParams.get('v') || '';
+    if (!vid) {
+      var m = u.pathname.match(/\\/shorts\\/([^/?]+)/);
+      if (m) vid = m[1];
+    }
+  } catch (e) {}
+  var og = document.querySelector('meta[property="og:image"]');
+  var art = vid ? ('https://i.ytimg.com/vi/' + vid + '/hqdefault.jpg') : (og ? (og.getAttribute('content') || '') : '');
+  return JSON.stringify({
+    isYtm: false,
+    title: ytTitle,
+    artist: ch,
+    byline: '',
+    art: art,
+    url: location.href,
+    isPlaying: v ? !v.paused : false,
+    posMs: v ? Math.round((v.currentTime || 0) * 1000) : 0,
+    endMs: v && isFinite(v.duration) ? Math.round(v.duration * 1000) : 180000
+  });
+})()`;
 const MAC_POLL_JXA = `
-const se = Application("System Events");
-const running = new Set(se.processes.name());
 const chromiumApps = ["Google Chrome", "Brave Browser", "Microsoft Edge", "Arc"];
-const JS_READ = "(function(){var t=document.querySelector('ytmusic-player-bar .title');var b=document.querySelector('ytmusic-player-bar .byline');var img=document.querySelector('ytmusic-player-bar img.image');var v=document.querySelector('video');return JSON.stringify({title:t?t.textContent.trim():'',byline:b?b.textContent.trim():'',art:img?img.src:'',isPlaying:v?!v.paused:false,posMs:v?Math.round((v.currentTime||0)*1000):0,endMs:v&&isFinite(v.duration)?Math.round(v.duration*1000):180000});})()";
+const JS_READ = ${JSON.stringify(MAC_JS_READ)};
+
+function isSupportedYtUrl(url) {
+  return (
+    url.indexOf("music.youtube.com") !== -1 ||
+    url.indexOf("youtube.com/watch") !== -1 ||
+    url.indexOf("youtube.com/shorts") !== -1
+  );
+}
+
+function extractYtThumb(url) {
+  const m = String(url || "").match(/[?&]v=([^&#]+)/) || String(url || "").match(/\\/shorts\\/([^/?#]+)/);
+  return m ? ("https://i.ytimg.com/vi/" + m[1] + "/hqdefault.jpg") : "";
+}
 
 function parseByline(raw) {
   const parts = String(raw || "").split(/[•·]/).map(s => s.trim()).filter(Boolean);
@@ -318,98 +375,137 @@ function parseByline(raw) {
   return { artist, album };
 }
 
+function buildPayload(appName, raw, fallbackTitle, url) {
+  if (raw) {
+    const parsed = JSON.parse(raw);
+    if (parsed.title) {
+      if (parsed.isYtm) {
+        const meta = parseByline(parsed.byline);
+        return {
+          score: parsed.isPlaying ? 4 : 2,
+          payload: {
+            hasSession: true,
+            app: appName,
+            title: parsed.title,
+            artist: meta.artist,
+            album: meta.album,
+            art: parsed.art || "",
+            url: parsed.url || url,
+            isPlaying: Boolean(parsed.isPlaying),
+            posMs: parsed.posMs || 0,
+            endMs: parsed.endMs || 180000
+          }
+        };
+      }
+      return {
+        score: parsed.isPlaying ? 3 : 1,
+        payload: {
+          hasSession: true,
+          app: appName,
+          title: parsed.title,
+          artist: String(parsed.artist || "YouTube").replace(/\\s*-\\s*Topic$/i, "").trim() || "YouTube",
+          album: "YouTube",
+          art: parsed.art || "",
+          url: parsed.url || url,
+          isPlaying: Boolean(parsed.isPlaying),
+          posMs: parsed.posMs || 0,
+          endMs: parsed.endMs || 180000
+        }
+      };
+    }
+  }
+  const cleanFallback = String(fallbackTitle || "")
+    .replace(/^\\(\\d+\\)\\s*/, "")
+    .replace(/\\s*-\\s*YouTube Music$/i, "")
+    .replace(/\\s*-\\s*YouTube$/i, "")
+    .trim();
+  if (cleanFallback && cleanFallback !== "YouTube Music" && cleanFallback !== "YouTube") {
+    const isYtm = url.indexOf("music.youtube.com") !== -1;
+    return {
+      score: isYtm ? 2 : 1,
+      payload: {
+        hasSession: true,
+        app: appName,
+        title: cleanFallback,
+        artist: isYtm ? "YouTube Music" : "YouTube",
+        album: isYtm ? "" : "YouTube",
+        art: isYtm ? "" : extractYtThumb(url),
+        url: url,
+        isPlaying: true,
+        posMs: 0,
+        endMs: 180000
+      }
+    };
+  }
+  return null;
+}
+
 function pollResult() {
+  let best = null;
   for (const name of chromiumApps) {
-    if (!running.has(name)) continue;
     try {
       const app = Application(name);
-      const wins = app.windows();
-      for (let wi = 0; wi < wins.length; wi++) {
-        const tabs = wins[wi].tabs();
-        for (let ti = 0; ti < tabs.length; ti++) {
-          const url = String(tabs[ti].url() || "");
-          if (url.indexOf("music.youtube.com") === -1) continue;
+      if (!app.running()) continue;
+      const winUrls = app.windows.tabs.url();
+      for (let wi = 0; wi < winUrls.length; wi++) {
+        const urls = winUrls[wi] || [];
+        for (let ti = 0; ti < urls.length; ti++) {
+          const url = String(urls[ti] || "");
+          if (!isSupportedYtUrl(url)) continue;
+          const tab = app.windows[wi].tabs[ti];
           try {
-            const raw = tabs[ti].execute({ javascript: JS_READ });
-            if (raw) {
-              const parsed = JSON.parse(raw);
-              if (parsed.title) {
-                const meta = parseByline(parsed.byline);
-                return JSON.stringify({
-                  hasSession: true,
-                  app: name,
-                  title: parsed.title,
-                  artist: meta.artist,
-                  album: meta.album,
-                  art: parsed.art || "",
-                  isPlaying: Boolean(parsed.isPlaying),
-                  posMs: parsed.posMs || 0,
-                  endMs: parsed.endMs || 180000
-                });
-              }
+            const raw = tab.execute({ javascript: JS_READ });
+            const candidate = buildPayload(name, raw, tab.title(), url);
+            if (candidate && (!best || candidate.score > best.score)) {
+              best = candidate;
+              if (best.score === 4) return JSON.stringify(best.payload);
             }
           } catch (jsErr) {
-            const tabTitle = String(tabs[ti].title() || "").replace(/\\s*-\\s*YouTube Music$/i, "").trim();
-            if (tabTitle && tabTitle !== "YouTube Music") {
-              return JSON.stringify({
-                hasSession: true,
-                app: name,
-                title: tabTitle,
-                artist: "YouTube Music",
-                album: "",
-                art: "",
-                isPlaying: true,
-                posMs: 0,
-                endMs: 180000
-              });
+            const candidate = buildPayload(name, null, tab.title(), url);
+            if (candidate && (!best || candidate.score > best.score)) {
+              best = candidate;
             }
           }
         }
       }
     } catch (e) {}
   }
-  if (running.has("Safari")) {
-    try {
-      const safari = Application("Safari");
-      const wins = safari.windows();
-      for (let wi = 0; wi < wins.length; wi++) {
-        const tabs = wins[wi].tabs();
-        for (let ti = 0; ti < tabs.length; ti++) {
-          const url = String(tabs[ti].url() || "");
-          if (url.indexOf("music.youtube.com") === -1) continue;
+  try {
+    const safari = Application("Safari");
+    if (safari.running()) {
+      const winUrls = safari.windows.tabs.url();
+      for (let wi = 0; wi < winUrls.length; wi++) {
+        const urls = winUrls[wi] || [];
+        for (let ti = 0; ti < urls.length; ti++) {
+          const url = String(urls[ti] || "");
+          if (!isSupportedYtUrl(url)) continue;
+          const tab = safari.windows[wi].tabs[ti];
           try {
-            const raw = safari.doJavaScript(JS_READ, { in: tabs[ti] });
-            if (raw) {
-              const parsed = JSON.parse(raw);
-              if (parsed.title) {
-                const meta = parseByline(parsed.byline);
-                return JSON.stringify({
-                  hasSession: true,
-                  app: "Safari",
-                  title: parsed.title,
-                  artist: meta.artist,
-                  album: meta.album,
-                  art: parsed.art || "",
-                  isPlaying: Boolean(parsed.isPlaying),
-                  posMs: parsed.posMs || 0,
-                  endMs: parsed.endMs || 180000
-                });
-              }
+            const raw = safari.doJavaScript(JS_READ, { in: tab });
+            const candidate = buildPayload("Safari", raw, tab.name(), url);
+            if (candidate && (!best || candidate.score > best.score)) {
+              best = candidate;
+              if (best.score === 4) return JSON.stringify(best.payload);
             }
-          } catch (e) {}
+          } catch (e) {
+            const candidate = buildPayload("Safari", null, tab.name(), url);
+            if (candidate && (!best || candidate.score > best.score)) {
+              best = candidate;
+            }
+          }
         }
       }
-    } catch (e) {}
-  }
-  return JSON.stringify({ hasSession: false });
+    }
+  } catch (e) {}
+  return JSON.stringify(best ? best.payload : { hasSession: false });
 }
 pollResult();
 `;
-function runJxa(script, timeoutMs = 2500) {
+function runJxa(script, timeoutMs = 5000) {
     return new Promise((resolve, reject) => {
-        (0, node_child_process_1.execFile)('osascript', ['-l', 'JavaScript', '-e', script], { timeout: timeoutMs }, (err, stdout) => {
+        (0, node_child_process_1.execFile)('osascript', ['-l', 'JavaScript', '-e', script], { timeout: timeoutMs }, (err, stdout, stderr) => {
             if (err) {
-                reject(err);
+                reject(new Error(stderr?.trim() || 'macOS browser media sync timed out.'));
                 return;
             }
             resolve(stdout.trim());
@@ -422,51 +518,56 @@ function buildMacControlJxa(action, value) {
         : action === 'pause'
             ? "var v=document.querySelector('video');if(v)v.pause();"
             : action === 'next'
-                ? "var b=document.querySelector('ytmusic-player-bar .next-button');if(b)b.click();"
+                ? "var b=document.querySelector('ytmusic-player-bar .next-button, .ytp-next-button');if(b)b.click();"
                 : action === 'previous'
-                    ? "var b=document.querySelector('ytmusic-player-bar .previous-button');if(b)b.click();"
+                    ? "var b=document.querySelector('ytmusic-player-bar .previous-button, .ytp-prev-button');if(b){b.click();}else{history.back();}"
                     : action === 'seek'
                         ? `var v=document.querySelector('video');if(v)v.currentTime=${Math.max(0, value / 1000).toFixed(3)};`
                         : '';
     return `
-const se = Application("System Events");
-const running = new Set(se.processes.name());
 const chromiumApps = ["Google Chrome", "Brave Browser", "Microsoft Edge", "Arc"];
 const JS_CMD = ${JSON.stringify(jsCmd)};
+function isSupportedYtUrl(url) {
+  return (
+    url.indexOf("music.youtube.com") !== -1 ||
+    url.indexOf("youtube.com/watch") !== -1 ||
+    url.indexOf("youtube.com/shorts") !== -1
+  );
+}
 function runCtrl() {
   if (!JS_CMD) return JSON.stringify({ ok: false, error: "Action not supported on macOS browser sync." });
   for (const name of chromiumApps) {
-    if (!running.has(name)) continue;
     try {
       const app = Application(name);
-      const wins = app.windows();
-      for (let wi = 0; wi < wins.length; wi++) {
-        const tabs = wins[wi].tabs();
-        for (let ti = 0; ti < tabs.length; ti++) {
-          const url = String(tabs[ti].url() || "");
-          if (url.indexOf("music.youtube.com") === -1) continue;
-          tabs[ti].execute({ javascript: JS_CMD });
+      if (!app.running()) continue;
+      const winUrls = app.windows.tabs.url();
+      for (let wi = 0; wi < winUrls.length; wi++) {
+        const urls = winUrls[wi] || [];
+        for (let ti = 0; ti < urls.length; ti++) {
+          const url = String(urls[ti] || "");
+          if (!isSupportedYtUrl(url)) continue;
+          app.windows[wi].tabs[ti].execute({ javascript: JS_CMD });
           return JSON.stringify({ ok: true });
         }
       }
     } catch (e) {}
   }
-  if (running.has("Safari")) {
-    try {
-      const safari = Application("Safari");
-      const wins = safari.windows();
-      for (let wi = 0; wi < wins.length; wi++) {
-        const tabs = wins[wi].tabs();
-        for (let ti = 0; ti < tabs.length; ti++) {
-          const url = String(tabs[ti].url() || "");
-          if (url.indexOf("music.youtube.com") === -1) continue;
-          safari.doJavaScript(JS_CMD, { in: tabs[ti] });
+  try {
+    const safari = Application("Safari");
+    if (safari.running()) {
+      const winUrls = safari.windows.tabs.url();
+      for (let wi = 0; wi < winUrls.length; wi++) {
+        const urls = winUrls[wi] || [];
+        for (let ti = 0; ti < urls.length; ti++) {
+          const url = String(urls[ti] || "");
+          if (!isSupportedYtUrl(url)) continue;
+          safari.doJavaScript(JS_CMD, { in: safari.windows[wi].tabs[ti] });
           return JSON.stringify({ ok: true });
         }
       }
-    } catch (e) {}
-  }
-  return JSON.stringify({ ok: false, error: "No active YouTube Music browser tab found." });
+    }
+  } catch (e) {}
+  return JSON.stringify({ ok: false, error: "No active YouTube or YouTube Music browser tab found." });
 }
 runCtrl();
 `;
@@ -535,7 +636,7 @@ async function getYtMusicPlayback() {
         const idSeed = `${title}::${artist}`.toLowerCase().replace(/[^a-z0-9]+/g, '-');
         const track = {
             id: `ytm:${idSeed}`,
-            uri: YT_MUSIC_URL,
+            uri: data.url || YT_MUSIC_URL,
             title,
             artist,
             artists: artist.split(/,|&/).map((s) => s.trim()).filter(Boolean),
@@ -543,7 +644,7 @@ async function getYtMusicPlayback() {
             albumArtUrl: data.art || '',
             durationMs: Math.max(1000, data.endMs ?? 180_000),
             explicit: false,
-            externalUrl: YT_MUSIC_URL,
+            externalUrl: data.url || YT_MUSIC_URL,
         };
         if (track.id !== lastRecordedTrackId) {
             lastRecordedTrackId = track.id;
