@@ -377,60 +377,76 @@ export const NeonCardsStage = memo(function NeonCardsStage() {
         ctx.restore();
       }
 
-      // Layer 1C: Rounded-rectangle OLED Neon Bezel
-      const inset = 14;
-      const rw = Math.max(40, w - inset * 2);
-      const rh = Math.max(40, h - inset * 2);
-      const rx = 16;
+      // Layer 1C: Soft Diffused Screen-Edge Ambilight (zero hard lines)
+      const offInset = -10;
+      const rw = Math.max(40, w - offInset * 2);
+      const rh = Math.max(40, h - offInset * 2);
+      const rx = 28;
 
       ctx.save();
-      ctx.beginPath();
-      ctx.roundRect(inset, inset, rw, rh, rx);
-      ctx.shadowColor = `rgba(${pr}, ${pg}, ${pb}, ${(0.72 + bp * 0.28).toFixed(3)})`;
-      ctx.shadowBlur = 24 + bp * 26 * lineBoost;
-      ctx.strokeStyle = `rgba(${pr}, ${pg}, ${pb}, ${(0.34 + bp * 0.25).toFixed(3)})`;
-      ctx.lineWidth = 4.5 + bp * 2.5;
-      ctx.stroke();
+      ctx.globalCompositeOperation = 'screen';
 
+      // Subtle continuous soft edge glow spilling inward from outside the viewport
       ctx.beginPath();
-      ctx.roundRect(inset, inset, rw, rh, rx);
-      ctx.shadowColor = `rgba(${ar}, ${ag}, ${ab}, 0.9)`;
-      ctx.shadowBlur = 10 + bp * 12;
-      ctx.strokeStyle = `rgba(${Math.min(255, pr + 38)}, ${Math.min(255, pg + 28)}, ${Math.min(255, pb + 34)}, ${(0.82 + bp * 0.18).toFixed(3)})`;
-      ctx.lineWidth = 2.2 + bp * 1.4;
+      ctx.roundRect(offInset, offInset, rw, rh, rx);
+      ctx.shadowColor = `rgba(${pr}, ${pg}, ${pb}, ${(0.48 + bp * 0.28).toFixed(3)})`;
+      ctx.shadowBlur = 42 + bp * 34 * lineBoost;
+      ctx.strokeStyle = `rgba(${pr}, ${pg}, ${pb}, 0.28)`;
+      ctx.lineWidth = 10;
       ctx.stroke();
 
       if (!reducedMotion) {
         const perim = getRoundedRectPerimeter(rw, rh, rx);
-        const surgeLen = perim * (0.095 + bp * 0.05 * lineBoost);
+        const surgeLen = perim * (0.2 + bp * 0.08 * lineBoost);
 
-        for (let si = 0; si < 2; si++) {
-          const headDist = ((surgePhase + si * 0.5) % 1) * perim;
+        for (let si = 0; si < 3; si++) {
+          const headDist = ((surgePhase + si / 3) % 1) * perim;
           const tailDist = headDist - surgeLen;
-          const [sr, sg, sb] = si === 0 ? [pr, pg, pb] : [ar, ag, ab];
+          const [sr, sg, sb] = si % 2 === 0 ? [pr, pg, pb] : [ar, ag, ab];
 
+          // Smooth tapered radial glow pools hugging the edge (5 overlapping steps)
+          const washSteps = 5;
+          for (let wi = 0; wi < washSteps; wi++) {
+            const frac = wi / (washSteps - 1); // 0 = tail, 1 = head
+            const envelope = Math.sin(frac * Math.PI);
+            const pt = pointOnRoundedRect(tailDist + surgeLen * frac, 0, 0, w, h, 0);
+            const bloomR = (140 + envelope * 90) * (1 + bp * 0.35);
+            const alpha = (0.04 + envelope * (0.12 + bp * 0.14)) * Math.min(1.2, lineBoost);
+
+            const grad = ctx.createRadialGradient(pt.x, pt.y, 0, pt.x, pt.y, bloomR);
+            grad.addColorStop(0, `rgba(${sr}, ${sg}, ${sb}, ${alpha.toFixed(3)})`);
+            grad.addColorStop(0.45, `rgba(${sr}, ${sg}, ${sb}, ${(alpha * 0.42).toFixed(3)})`);
+            grad.addColorStop(1, `rgba(${sr}, ${sg}, ${sb}, 0)`);
+            ctx.fillStyle = grad;
+            ctx.beginPath();
+            ctx.arc(pt.x, pt.y, bloomR, 0, Math.PI * 2);
+            ctx.fill();
+          }
+
+          // Off-screen soft Gaussian shadow surge spilling gently across the edge
           ctx.lineCap = 'round';
-          traceRoundedRectSegment(ctx, tailDist, headDist, inset, inset, rw, rh, rx);
-          ctx.shadowColor = `rgba(${sr}, ${sg}, ${sb}, 0.95)`;
-          ctx.shadowBlur = 22 + bp * 18;
-          ctx.strokeStyle = `rgba(${sr}, ${sg}, ${sb}, ${(0.65 + bp * 0.3).toFixed(3)})`;
-          ctx.lineWidth = 5 + bp * 3;
+          traceRoundedRectSegment(ctx, tailDist, headDist, offInset, offInset, rw, rh, rx);
+          ctx.shadowColor = `rgba(${sr}, ${sg}, ${sb}, ${(0.72 + bp * 0.28).toFixed(3)})`;
+          ctx.shadowBlur = 48 + bp * 36;
+          ctx.strokeStyle = `rgba(${sr}, ${sg}, ${sb}, 0.45)`;
+          ctx.lineWidth = 12;
           ctx.stroke();
 
+          // Warm luminous core bloom (strictly off-screen so only soft aura enters the frame)
           traceRoundedRectSegment(
             ctx,
-            headDist - surgeLen * 0.55,
+            headDist - surgeLen * 0.45,
             headDist,
-            inset,
-            inset,
+            offInset,
+            offInset,
             rw,
             rh,
             rx
           );
-          ctx.shadowColor = 'rgba(255, 255, 255, 0.95)';
-          ctx.shadowBlur = 14 + bp * 12;
-          ctx.strokeStyle = `rgba(255, 255, 255, ${(0.88 + bp * 0.12).toFixed(3)})`;
-          ctx.lineWidth = 2.1 + bp * 1.3;
+          ctx.shadowColor = `rgba(255, 255, 255, ${(0.5 + bp * 0.3).toFixed(3)})`;
+          ctx.shadowBlur = 28 + bp * 20;
+          ctx.strokeStyle = 'rgba(255, 255, 255, 0.35)';
+          ctx.lineWidth = 8;
           ctx.stroke();
         }
       }

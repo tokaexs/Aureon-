@@ -612,57 +612,68 @@ export const KineticFlowStage = memo(function KineticFlowStage() {
         ctx.stroke();
       }
 
-      // 2. Beat-Flowing Screen-Edge Perimeter Comets & Inward Light Washes
-      const inset = 2;
-      const rw = Math.max(10, w - inset * 2);
-      const rh = Math.max(10, h - inset * 2);
+      // 2. Soft Diffused Screen-Edge Ambilight Washes (zero hard lines)
+      const offInset = -10;
+      const rw = Math.max(10, w - offInset * 2);
+      const rh = Math.max(10, h - offInset * 2);
       const perim = 2 * (rw + rh);
 
       ctx.save();
-      // Subtle ambient base perimeter rim
-      ctx.strokeStyle = `rgba(255, 255, 255, ${(0.16 + bp * 0.22).toFixed(3)})`;
-      ctx.lineWidth = 1.5;
-      ctx.strokeRect(inset, inset, rw, rh);
+      ctx.globalCompositeOperation = 'screen';
+
+      // Subtle continuous ambient edge glow spilling softly inward from off-screen
+      const [pr, pg, pb] = primaryRgb;
+      const [ar, ag, ab] = accentRgb;
+      ctx.shadowColor = `rgba(${pr}, ${pg}, ${pb}, ${(0.42 + bp * 0.28).toFixed(3)})`;
+      ctx.shadowBlur = 44 + bp * 34;
+      ctx.strokeStyle = `rgba(${pr}, ${pg}, ${pb}, 0.24)`;
+      ctx.lineWidth = 10;
+      ctx.strokeRect(offInset, offInset, rw, rh);
 
       if (!reducedMotion) {
         const cometCount = 3;
-        const tailLen = perim * (0.14 + bp * 0.08);
-        const [pr, pg, pb] = primaryRgb;
-        const [ar, ag, ab] = accentRgb;
+        const tailLen = perim * (0.2 + bp * 0.08);
 
         for (let ci = 0; ci < cometCount; ci++) {
           const headDist = ((edgePhase + ci / cometCount) % 1) * perim;
           const tailDist = headDist - tailLen;
-          const headPt = pointOnPerimeter(headDist, w, h, inset);
           const [cr, cg, cb] = ci % 2 === 0 ? [pr, pg, pb] : [ar, ag, ab];
 
-          // Inward soft glow wash from the moving light head
-          const bloomR = 135 + bp * 95;
-          const grad = ctx.createRadialGradient(headPt.x, headPt.y, 0, headPt.x, headPt.y, bloomR);
-          grad.addColorStop(0, `rgba(255, 255, 255, ${(0.24 + bp * 0.28).toFixed(3)})`);
-          grad.addColorStop(0.28, `rgba(${cr}, ${cg}, ${cb}, ${(0.22 + bp * 0.24).toFixed(3)})`);
-          grad.addColorStop(1, `rgba(${cr}, ${cg}, ${cb}, 0)`);
-          ctx.fillStyle = grad;
-          ctx.beginPath();
-          ctx.arc(headPt.x, headPt.y, bloomR, 0, Math.PI * 2);
-          ctx.fill();
+          // Tapered multi-step radial glow pools gliding smoothly along the edge
+          const washSteps = 5;
+          for (let wi = 0; wi < washSteps; wi++) {
+            const frac = wi / (washSteps - 1);
+            const envelope = Math.sin(frac * Math.PI);
+            const pt = pointOnPerimeter(tailDist + tailLen * frac, w, h, 0);
+            const bloomR = (150 + envelope * 95) * (1 + bp * 0.35);
+            const alpha = 0.04 + envelope * (0.14 + bp * 0.16);
 
-          // Wide colored neon comet trail hugging the edge corners
+            const grad = ctx.createRadialGradient(pt.x, pt.y, 0, pt.x, pt.y, bloomR);
+            grad.addColorStop(0, `rgba(${cr}, ${cg}, ${cb}, ${alpha.toFixed(3)})`);
+            grad.addColorStop(0.45, `rgba(${cr}, ${cg}, ${cb}, ${(alpha * 0.42).toFixed(3)})`);
+            grad.addColorStop(1, `rgba(${cr}, ${cg}, ${cb}, 0)`);
+            ctx.fillStyle = grad;
+            ctx.beginPath();
+            ctx.arc(pt.x, pt.y, bloomR, 0, Math.PI * 2);
+            ctx.fill();
+          }
+
+          // Off-screen soft Gaussian shadow surge spilling gently inward
           ctx.lineJoin = 'round';
           ctx.lineCap = 'round';
-          tracePerimeterSegment(ctx, tailDist, headDist, w, h, inset);
-          ctx.shadowColor = `rgba(${cr}, ${cg}, ${cb}, ${(0.65 + bp * 0.35).toFixed(3)})`;
-          ctx.shadowBlur = 22 + bp * 26;
-          ctx.strokeStyle = `rgba(${cr}, ${cg}, ${cb}, ${(0.48 + bp * 0.36).toFixed(3)})`;
-          ctx.lineWidth = 7 + bp * 8;
+          tracePerimeterSegment(ctx, tailDist, headDist, w, h, offInset);
+          ctx.shadowColor = `rgba(${cr}, ${cg}, ${cb}, ${(0.7 + bp * 0.3).toFixed(3)})`;
+          ctx.shadowBlur = 48 + bp * 36;
+          ctx.strokeStyle = `rgba(${cr}, ${cg}, ${cb}, 0.42)`;
+          ctx.lineWidth = 12;
           ctx.stroke();
 
-          // Crisp white-hot core near the comet head
-          tracePerimeterSegment(ctx, headDist - tailLen * 0.58, headDist, w, h, inset);
-          ctx.shadowColor = 'rgba(255, 255, 255, 0.9)';
-          ctx.shadowBlur = 12 + bp * 12;
-          ctx.strokeStyle = `rgba(255, 255, 255, ${(0.88 + bp * 0.12).toFixed(3)})`;
-          ctx.lineWidth = 2.2 + bp * 2.4;
+          // Warm luminous core aura (off-screen so only feathered light enters)
+          tracePerimeterSegment(ctx, headDist - tailLen * 0.45, headDist, w, h, offInset);
+          ctx.shadowColor = `rgba(255, 255, 255, ${(0.48 + bp * 0.28).toFixed(3)})`;
+          ctx.shadowBlur = 28 + bp * 20;
+          ctx.strokeStyle = 'rgba(255, 255, 255, 0.34)';
+          ctx.lineWidth = 8;
           ctx.stroke();
           ctx.shadowBlur = 0;
         }
