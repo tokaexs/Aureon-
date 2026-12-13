@@ -29,7 +29,13 @@ export interface StoredSettings {
     | 'particle-dissolve'
     | 'watercolor'
     | 'scrapbook'
-    | 'kinetic-flow';
+    | 'kinetic-flow'
+    | 'neon-cards'
+    | 'desktop-editorial'
+    | 'studio-ui'
+    | 'code-ide'
+    | 'crt-code'
+    | 'orbit-kinetic';
   animationIntensity: number;
   performanceMode: 'high' | 'balanced' | 'low';
   reducedMotion: boolean;

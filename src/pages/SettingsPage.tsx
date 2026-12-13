@@ -8,20 +8,8 @@ import { toast } from '@/components/liquid-glass/glass-toast';
 import { GlassSlider, GlassSwitch } from '@/components/ui/GlassControls';
 import { getElectronAPI } from '@/services/electronBridge';
 import { useSonoraStore } from '@/store/useSonoraStore';
-import { PerformanceMode, ThemePreset, VisualizerMode } from '@/types/sonora';
+import { PerformanceMode, VisualizerMode } from '@/types/sonora';
 import { THEME_REGISTRY } from '@/utils/themeRegistry';
-
-const THEME_OPTIONS = [
-  { value: 'auto', label: 'Auto (Match Song Genre & Mood)' },
-  { value: 'red-black', label: 'Red & Black Noir (Shiny Crimson)' },
-  { value: 'party-prism', label: 'Party Prism (Sky Blue, Pink, Purple & Red)' },
-  { value: 'watercolor-classic', label: 'Original Watercolor (Warm Paper)' },
-  { value: 'crimson-noir', label: 'Ambient Red & Crimson' },
-  { value: 'dynamic', label: 'Dynamic (From Album Artwork)' },
-  { value: 'midnight-violet', label: 'Midnight Violet' },
-  { value: 'deep-obsidian', label: 'Deep Obsidian' },
-  { value: 'aurora-blue', label: 'Aurora Blue' },
-];
 
 const PERFORMANCE_OPTIONS = [
   { value: 'high', label: 'High (Full Detail • 1.25x DPR)' },
@@ -166,22 +154,11 @@ export function SettingsPage() {
             <h3 className="font-display text-lg font-semibold">Visual &amp; Theme Engine</h3>
           </div>
 
-          <div className="grid grid-cols-1 sm:grid-cols-2 gap-5">
-            <GlassSelect
-              label="Theme Palette"
-              placeholder="Select palette"
-              className="w-full"
-              options={THEME_OPTIONS}
-              value={settings.themePreset}
-              onValueChange={(val) => {
-                if (val) void updateSettings({ themePreset: val as ThemePreset });
-              }}
-            />
-
+          <div>
             <GlassSelect
               label="Performance Mode"
               placeholder="Select performance"
-              className="w-full"
+              className="w-full sm:max-w-sm"
               options={PERFORMANCE_OPTIONS}
               value={settings.performanceMode}
               onValueChange={(val) => {

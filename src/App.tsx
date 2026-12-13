@@ -302,7 +302,13 @@ function SonoraShell() {
           visualizer === 'particle-dissolve' ||
           visualizer === 'watercolor' ||
           visualizer === 'scrapbook' ||
-          visualizer === 'kinetic-flow'
+          visualizer === 'kinetic-flow' ||
+          visualizer === 'neon-cards' ||
+          visualizer === 'desktop-editorial' ||
+          visualizer === 'studio-ui' ||
+          visualizer === 'code-ide' ||
+          visualizer === 'crt-code' ||
+          visualizer === 'orbit-kinetic'
           ? visualizer
           : 'lyrics'
         : undefined;

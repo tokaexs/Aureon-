@@ -52,6 +52,12 @@ const ALL_VALID_THEMES = new Set<VisualizerMode>([
   'watercolor',
   'scrapbook',
   'kinetic-flow',
+  'neon-cards',
+  'desktop-editorial',
+  'studio-ui',
+  'code-ide',
+  'crt-code',
+  'orbit-kinetic',
 ]);
 
 function loadStoredTopBarThemes(): VisualizerMode[] {

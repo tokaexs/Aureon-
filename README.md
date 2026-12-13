@@ -1,126 +1,158 @@
-# SONORA — The Immersive Music Experience
+# AUREON
 
-**YOUR MUSIC. YOUR VISUAL UNIVERSE.**
+**Your music. Your visual universe.**
 
-SONORA is a cross-platform desktop music visualization application for **macOS** (Apple Silicon & Intel) and **Windows** (10/11) built with Electron, React, TypeScript, Vite, Tailwind CSS, Framer Motion, Three.js / React Three Fiber, Zustand, and React Query.
+AUREON is an immersive desktop music experience built with Electron, React, TypeScript, Vite, and Three.js. It combines live music playback with reactive visualizers, synchronized lyrics, dynamic artwork palettes, and a polished liquid-glass interface.
 
----
+## Features
 
-## Architecture
+- **Spotify integration** with OAuth 2.0 PKCE, playlist browsing, recently played tracks, and playback controls.
+- **YouTube Music system-media sync** on Windows and macOS, with browser/PWA playback metadata and transport controls.
+- **Twelve visual modes**, including Ambient, Party, Lyrics, Star, 3D Universe, Particle Dissolve, Watercolor, Scrapbook, Kinetic Flow, Neon Cards, Editorial OS, and Studio UI.
+- **Synced lyric rendering** through an optional licensed lyrics provider, with clearly separated demo lyrics.
+- **Artwork-driven themes** that extract colors from the current track and adapt the interface and visualizer palette.
+- **Playback tools** including queue, search, favorites, custom playlists, shuffle, repeat, seeking, volume, and mini-player mode.
+- **Performance controls** for high, balanced, or low-power rendering, reduced motion, and metadata reactivity.
+- **Native desktop UX** with a frameless window, system tray, fullscreen controls, keyboard shortcuts, and macOS/Windows packaging.
 
+## Supported Platforms
+
+- Windows 10/11, x64
+- macOS on Apple Silicon and Intel
+
+YouTube Music sync is provided through the operating system media session. Spotify playback requires a Spotify account with an active device; Premium is generally required for remote playback controls.
+
+## Tech Stack
+
+- Electron 33
+- React 19
+- TypeScript
+- Vite 6
+- Tailwind CSS 4
+- Zustand
+- TanStack React Query
+- React Three Fiber and Three.js
+- Framer Motion
+- electron-builder
+
+## Project Structure
+
+```text
+electron/
+  main.ts                 # Application window, menus, tray, and lifecycle
+  preload.ts              # Restricted contextBridge API
+  ipc/handlers.ts         # Validated IPC handlers
+  services/
+    spotify.ts            # Spotify OAuth, API, playback, and playlists
+    ytmusic.ts            # Windows/macOS system-media session sync
+    lyrics.ts             # Licensed and demo lyrics providers
+    store.ts              # Settings and encrypted Spotify token storage
+
+src/
+  components/             # Layout, liquid-glass controls, and playback UI
+  features/               # Lyrics stages and Three.js visualizers
+  hooks/                  # Playback sync and keyboard shortcuts
+  pages/                  # App screens
+  services/               # Electron renderer bridge
+  store/                  # Zustand application state
+  utils/                  # Artwork palettes, themes, formatting, and timing
 ```
-sonora/
-  electron/
-    main.ts                 # Electron BrowserWindow, menu, tray, single-instance lock
-    preload.ts              # Strict contextBridge API (contextIsolation: true, sandbox: true)
-    ipc/handlers.ts         # Validated IPC handlers & sender verification
-    services/
-      spotify.ts            # OAuth 2.0 PKCE loopback server, token refresh, Spotify Web API
-      lyrics.ts             # Modular licensed lyrics client + clearly labeled Demo mock lyrics
-      store.ts              # Encrypted token storage (safeStorage) & JSON settings
-  src/
-    components/
-      layout/               # Custom frameless TitleBar & floating NavigationRail
-      playback/             # PlaybackDock with scrubber, transport controls, mode switcher
-    features/
-      lyrics/               # LyricsStage (cinematic centered typography & synced highlights)
-      visualizers/          # VisualEngine + 4 lazy-loaded Three.js/R3F scenes (Ambient, Party, Lyrics, 3D Universe)
-    hooks/                  # useSpotifySync, useLyricsQuery, useKeyboardShortcuts
-    pages/                  # Welcome, ConnectSpotify, NowPlaying, Visualizers, RecentlyPlayed, Settings
-    services/               # electronBridge & offline Studio Demo track catalog
-    store/                  # Zustand state store
-    utils/                  # Dynamic album artwork color extractor & formatters
-  assets/                   # System tray icon
-  build/                    # App icon for electron-builder
-  electron-builder.yml      # macOS DMG (arm64/x64) & Windows NSIS EXE packaging config
+
+## Getting Started
+
+### Prerequisites
+
+- Node.js 18 or newer
+- npm
+- Windows or macOS
+
+### Install
+
+```bash
+npm install
 ```
 
----
+### Run in Development
 
-## Spotify Developer Dashboard Configuration
+```bash
+npm run dev
+```
 
-1. Open the [Spotify Developer Dashboard](https://developer.spotify.com/dashboard) and create a new application.
-2. Under **Redirect URIs**, add:
-   ```
+This starts the Vite renderer and Electron process with live development output.
+
+### Configure Spotify
+
+1. Create an application in the [Spotify Developer Dashboard](https://developer.spotify.com/dashboard).
+2. Add this redirect URI:
+
+   ```text
    http://127.0.0.1:43821/callback
    ```
-3. Under **APIs used**, select **Web API**.
-4. Copy your **Client ID** (SONORA uses **OAuth 2.0 PKCE**, so no Client Secret is needed or stored).
-5. Either:
-   - Copy `.env.example` to `.env` and set `SPOTIFY_CLIENT_ID=your_client_id`, **or**
-   - Enter your Client ID directly on the **Spotify Connection** or **Settings** screen inside SONORA.
 
----
+3. Copy `.env.example` to `.env` and set `SPOTIFY_CLIENT_ID`, or enter the Client ID in AUREON's connection/settings screen.
 
-## Environment Variables
+AUREON uses OAuth 2.0 PKCE and does not require or store a Spotify client secret.
 
-See `.env.example`:
+### Environment Variables
 
 | Variable | Description | Default |
 | --- | --- | --- |
-| `SPOTIFY_CLIENT_ID` | Spotify OAuth 2.0 Client ID (PKCE) | *(optional if entered in Settings)* |
-| `SONORA_OAUTH_PORT` | Local loopback port for OAuth callback | `43821` |
-| `LYRICS_API_URL` | Optional licensed lyrics REST endpoint | *(empty — disabled by default)* |
+| `SPOTIFY_CLIENT_ID` | Spotify OAuth application Client ID | Optional; can be stored in Settings |
+| `SONORA_OAUTH_PORT` | Local loopback port for Spotify OAuth | `43821` |
+| `LYRICS_API_URL` | Licensed lyrics API endpoint | `https://lrclib.net/api/get` |
 
----
+Never commit `.env` or Spotify tokens to source control.
 
-## Development Commands
+## Commands
 
-```bash
-# Install dependencies
-npm install
+| Command | Description |
+| --- | --- |
+| `npm run dev` | Run Electron and Vite in development mode |
+| `npm run typecheck` | Type-check renderer and Electron code |
+| `npm run lint` | Lint TypeScript and TSX source |
+| `npm run build` | Build renderer and Electron bundles |
+| `npm run preview` | Build and launch the Electron app |
+| `npm run dist:win` | Create a Windows NSIS installer |
+| `npm run dist:mac` | Create macOS DMG and ZIP packages |
+| `npm run dist:all` | Build Windows and macOS packages |
 
-# Run Electron + Vite in development mode
-npm run dev
-
-# Run TypeScript checks (renderer + electron main)
-npm run typecheck
-
-# Run ESLint
-npm run lint
-
-# Build production bundles (dist/ and dist-electron/)
-npm run build
-
-# Preview production Electron build locally
-npm run preview
-```
-
----
-
-## Building Desktop Installers
-
-### macOS (DMG & ZIP for Apple Silicon `arm64` + Intel `x64`)
-
-```bash
-npm run dist:mac
-```
-
-Outputs are written to `release/`.
-
-### Windows (NSIS `.exe` installer for Windows 10/11 `x64`)
-
-```bash
-npm run dist:win
-```
-
-Outputs are written to `release/`. (Can be built natively on Windows or via Wine/Docker on macOS/Linux.)
-
----
+Build artifacts are written to `release/`.
 
 ## Keyboard Shortcuts
 
-- `F` or `Ctrl+Cmd+F` (macOS) / `F11` (Windows): Toggle Fullscreen
-- `1` / `2` / `3` / `4` (or `Cmd/Ctrl + 1..4`): Switch between **Ambient**, **Party**, **Lyrics**, and **3D Universe**
-- `Space` or `Cmd/Ctrl + Shift + Space`: Play / Pause
-- `Cmd/Ctrl + Left` / `Cmd/Ctrl + Right`: Previous / Next Track
-- `Cmd/Ctrl + ,`: Open Settings
+| Shortcut | Action |
+| --- | --- |
+| `F` or `F11` | Toggle fullscreen |
+| `Esc` | Exit fullscreen |
+| `1` | Ambient |
+| `2` | Party |
+| `3` | Lyrics |
+| `4` | 3D Universe |
+| `5` | Star |
+| `Space` | Play or pause |
+| `Cmd/Ctrl + Shift + Space` | Play or pause |
+| `Cmd/Ctrl + Left` | Previous track |
+| `Cmd/Ctrl + Right` | Next track |
+| `Cmd/Ctrl + K` or `/` | Open global search |
+| `Q` | Toggle queue |
+| `Cmd/Ctrl + ,` | Open Settings |
 
----
+## Lyrics
 
-## External API Requirements & Known Limitations
+The lyrics service supports a licensed REST provider and demo-only mock lyrics.
 
-- **Spotify Web API Compliance**: SONORA never captures, records, or extracts Spotify audio streams. Visuals are driven by permitted playback metadata, playback state, and dynamic color palettes extracted from album artwork.
-- **Active Device & Premium**: Playback transport controls (`play`, `pause`, `next`, `previous`, `seek`, `volume`) require a **Spotify Premium** account and an active Spotify playback device (Desktop, Web Player, or Mobile). If no device is active, SONORA gracefully displays a missing-device state or lets you explore **Studio Demo Mode**.
-- **Lyrics**: SONORA never scrapes copyrighted lyrics. Demo Mode includes clearly labeled mock lyrics for previewing the Lyrics experience; live Spotify tracks require enabling a properly licensed lyrics API endpoint in **Settings**.
-- **Auto-Updates**: `electron-builder.yml` and IPC update checks are structured for `electron-updater` once a release distribution feed (`publish` block) is configured.
+- Demo tracks use mock lyrics for previewing the visualizer.
+- Live tracks are looked up through LRCLIB by default.
+- A custom provider endpoint can be configured in Settings or with `LYRICS_API_URL`.
+- AUREON does not scrape or extract copyrighted lyrics.
+
+## Privacy and Security
+
+- Spotify tokens are stored locally using Electron `safeStorage` when OS encryption is available.
+- IPC requests are validated and limited to trusted local renderer origins.
+- AUREON does not record or extract audio streams.
+- Visuals use playback metadata and album artwork, not captured audio.
+
+## License
+
+MIT, as declared in `package.json`.

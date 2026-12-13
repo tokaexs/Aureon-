@@ -240,7 +240,13 @@ export function NowPlayingPage({ onControl }: NowPlayingPageProps) {
           ) : visualizer === 'particle-dissolve' ||
             visualizer === 'watercolor' ||
             visualizer === 'scrapbook' ||
-            visualizer === 'kinetic-flow' ? (
+            visualizer === 'kinetic-flow' ||
+            visualizer === 'neon-cards' ||
+            visualizer === 'desktop-editorial' ||
+            visualizer === 'studio-ui' ||
+            visualizer === 'code-ide' ||
+            visualizer === 'crt-code' ||
+            visualizer === 'orbit-kinetic' ? (
             <div key="custom-theme-stage" className="h-full w-full pointer-events-none" />
           ) : (
             <motion.div

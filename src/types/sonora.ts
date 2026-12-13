@@ -7,7 +7,13 @@ export type VisualizerMode =
   | 'particle-dissolve'
   | 'watercolor'
   | 'scrapbook'
-  | 'kinetic-flow';
+  | 'kinetic-flow'
+  | 'neon-cards'
+  | 'desktop-editorial'
+  | 'studio-ui'
+  | 'code-ide'
+  | 'crt-code'
+  | 'orbit-kinetic';
 
 export type MusicProvider = 'spotify' | 'ytmusic';
 

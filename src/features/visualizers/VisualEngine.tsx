@@ -21,6 +21,24 @@ const ScrapbookStage = lazy(() =>
 const KineticFlowStage = lazy(() =>
   import('@/features/lyrics/KineticFlowStage').then((m) => ({ default: m.KineticFlowStage }))
 );
+const NeonCardsStage = lazy(() =>
+  import('@/features/lyrics/NeonCardsStage').then((m) => ({ default: m.NeonCardsStage }))
+);
+const EditorialOSStage = lazy(() =>
+  import('@/features/lyrics/EditorialOSStage').then((m) => ({ default: m.EditorialOSStage }))
+);
+const StudioUIStage = lazy(() =>
+  import('@/features/lyrics/StudioUIStage').then((m) => ({ default: m.StudioUIStage }))
+);
+const CodeIDEStage = lazy(() =>
+  import('@/features/lyrics/CodeIDEStage').then((m) => ({ default: m.CodeIDEStage }))
+);
+const CRTCodeStage = lazy(() =>
+  import('@/features/lyrics/CRTCodeStage').then((m) => ({ default: m.CRTCodeStage }))
+);
+const OrbitKineticStage = lazy(() =>
+  import('@/features/lyrics/OrbitKineticStage').then((m) => ({ default: m.OrbitKineticStage }))
+);
 
 interface VisualEngineProps {
   modeOverride?: VisualizerMode;
@@ -95,7 +113,13 @@ export const VisualEngine = memo(function VisualEngine({
     activeMode === 'particle-dissolve' ||
     activeMode === 'watercolor' ||
     activeMode === 'scrapbook' ||
-    activeMode === 'kinetic-flow';
+    activeMode === 'kinetic-flow' ||
+    activeMode === 'neon-cards' ||
+    activeMode === 'desktop-editorial' ||
+    activeMode === 'studio-ui' ||
+    activeMode === 'code-ide' ||
+    activeMode === 'crt-code' ||
+    activeMode === 'orbit-kinetic';
   const lowPerformance = performanceMode === 'low';
 
   const dpr: [number, number] = useMemo(() => {
@@ -141,6 +165,12 @@ export const VisualEngine = memo(function VisualEngine({
           {activeMode === 'watercolor' && <WatercolorSplashStage />}
           {activeMode === 'scrapbook' && <ScrapbookStage />}
           {activeMode === 'kinetic-flow' && <KineticFlowStage />}
+          {activeMode === 'neon-cards' && <NeonCardsStage />}
+          {activeMode === 'desktop-editorial' && <EditorialOSStage />}
+          {activeMode === 'studio-ui' && <StudioUIStage />}
+          {activeMode === 'code-ide' && <CodeIDEStage />}
+          {activeMode === 'crt-code' && <CRTCodeStage />}
+          {activeMode === 'orbit-kinetic' && <OrbitKineticStage />}
         </Suspense>
       ) : (
         <>

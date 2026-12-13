@@ -1,4 +1,4 @@
-import { BookOpen, Box, Droplets, Flame, Globe2, Leaf, MicVocal, Sparkles, Star, Zap } from 'lucide-react';
+import { AppWindow, BookOpen, Box, Code2, CreditCard, Droplets, Flame, Globe2, Leaf, MicVocal, Newspaper, Orbit, Sparkles, Star, Terminal, Zap } from 'lucide-react';
 import type { VisualizerMode } from '@/types/sonora';
 
 export interface ThemeDefinition {
@@ -121,6 +121,78 @@ export const THEME_REGISTRY: ThemeDefinition[] = [
     tags: ['Edge Light', 'Word Motion', 'Emoji Kinetics'],
     tintClass: 'from-rose-500/20 via-amber-500/12 to-transparent',
     icon: Flame,
+  },
+  {
+    id: 'neon-cards',
+    label: 'Neon Cards',
+    shortLabel: 'Neon Cards',
+    title: 'NEON CARDS',
+    subtitle: 'OLED Perimeter Bezel & Dark iOS Lyric Cards',
+    description:
+      'Pitch-black OLED void framed by a beat-reactive neon bezel, cycling lyrics through glowing Apple Pay, iMessage, and reaction cards.',
+    tags: ['OLED Neon', 'iOS Cards', 'Beat Bezel'],
+    tintClass: 'from-violet-600/24 via-fuchsia-600/14 to-transparent',
+    icon: CreditCard,
+  },
+  {
+    id: 'desktop-editorial',
+    label: 'Editorial OS',
+    shortLabel: 'Editorial OS',
+    title: 'EDITORIAL OS',
+    subtitle: '3D Desktop Windows, Broadsheet & Route Maps',
+    description:
+      'Fast-cutting 3D camera gliding through calendar popups, browser lyrics, social notes, newsprint spreads, and live street maps.',
+    tags: ['Desktop UI', 'Daily Drop', '3D Camera'],
+    tintClass: 'from-sky-500/20 via-amber-500/12 to-transparent',
+    icon: Newspaper,
+  },
+  {
+    id: 'studio-ui',
+    label: 'Studio UI',
+    shortLabel: 'Studio UI',
+    title: 'STUDIO UI',
+    subtitle: 'Figma Selection, Freeform Canvas & Kinetic Montages',
+    description:
+      'High-contrast studio light and obsidian UI scenes featuring Figma bounding boxes, GPS navigation, camera viewfinders, and word drums.',
+    tags: ['Figma Kinetic', 'Freeform', 'Apple UI'],
+    tintClass: 'from-indigo-500/20 via-violet-500/15 to-transparent',
+    icon: AppWindow,
+  },
+  {
+    id: 'code-ide',
+    label: 'Code IDE',
+    shortLabel: 'Code IDE',
+    title: 'CODE IDE',
+    subtitle: '3D Tilted Python & TypeScript Lyric Workspace',
+    description:
+      'Turns every song into live-typed Python or TypeScript code with light-to-dark transitions, autocomplete popups, diagnostics, and an active terminal.',
+    tags: ['Python / TS', 'Live Typing', 'Light to Dark'],
+    tintClass: 'from-sky-500/20 via-violet-600/15 to-transparent',
+    icon: Code2,
+  },
+  {
+    id: 'crt-code',
+    label: 'Noir Terminal',
+    shortLabel: 'Terminal',
+    title: 'NOIR TERMINAL',
+    subtitle: 'CRT Phosphor Code, Crash Alerts & Block Cursor',
+    description:
+      'Moody analog CRT code canvas with phosphor bloom, glowing block cursor, autocorrect squiggles, OS crash dialogs, and drifting motif sprites.',
+    tags: ['CRT Glow', 'JS Noir', 'System Alerts'],
+    tintClass: 'from-rose-600/22 via-neutral-900/20 to-transparent',
+    icon: Terminal,
+  },
+  {
+    id: 'orbit-kinetic',
+    label: 'Orbit Kinetic',
+    shortLabel: 'Orbit',
+    title: 'ORBIT KINETIC',
+    subtitle: '3D Orbital Rings, Poster Type & Metro Track',
+    description:
+      'Full-bleed atmospheric artwork behind oversized condensed poster lyrics, rotating 3D elliptical word rings, and horizontal station tracks.',
+    tags: ['Orbital Rings', 'Metro Track', 'Poster Type'],
+    tintClass: 'from-red-600/22 via-rose-500/12 to-transparent',
+    icon: Orbit,
   },
 ];
 

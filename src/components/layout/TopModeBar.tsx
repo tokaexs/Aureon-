@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import {
   ArrowLeft,
   ArrowRight,
@@ -69,6 +69,8 @@ export function TopModeBar() {
 
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
   const [customizeOpen, setCustomizeOpen] = useState(false);
+  const mobileMenuRef = useRef<HTMLDivElement | null>(null);
+  const customizeMenuRef = useRef<HTMLDivElement | null>(null);
 
   useEffect(() => {
     if (hideInFullscreen) {
@@ -77,7 +79,37 @@ export function TopModeBar() {
     }
   }, [hideInFullscreen]);
 
-  const isLightTheme = visualizer === 'watercolor' || visualizer === 'scrapbook';
+  useEffect(() => {
+    if (!customizeOpen && !mobileMenuOpen) return;
+    const onPointerDown = (e: PointerEvent) => {
+      const target = e.target as Node;
+      if (customizeOpen && customizeMenuRef.current && !customizeMenuRef.current.contains(target)) {
+        setCustomizeOpen(false);
+      }
+      if (mobileMenuOpen && mobileMenuRef.current && !mobileMenuRef.current.contains(target)) {
+        setMobileMenuOpen(false);
+      }
+    };
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') {
+        setCustomizeOpen(false);
+        setMobileMenuOpen(false);
+      }
+    };
+    window.addEventListener('pointerdown', onPointerDown);
+    window.addEventListener('keydown', onKeyDown);
+    return () => {
+      window.removeEventListener('pointerdown', onPointerDown);
+      window.removeEventListener('keydown', onKeyDown);
+    };
+  }, [customizeOpen, mobileMenuOpen]);
+
+  const isLightTheme =
+    visualizer === 'watercolor' ||
+    visualizer === 'scrapbook' ||
+    visualizer === 'desktop-editorial' ||
+    visualizer === 'studio-ui' ||
+    visualizer === 'code-ide';
 
   const modeOptions = useMemo(
     () =>
@@ -117,7 +149,7 @@ export function TopModeBar() {
         {/* Left Slot: Narrow-Viewport Navigation Drawer Button */}
         <div className="app-no-drag flex items-center gap-2 min-w-0 shrink-0">
           {!isWelcome && (
-            <div className="relative md:hidden">
+            <div ref={mobileMenuRef} className="relative md:hidden">
               <button
                 type="button"
                 aria-label="Open navigation menu"
@@ -177,24 +209,26 @@ export function TopModeBar() {
                   options={modeOptions}
                 />
               </div>
-              <button
-                type="button"
-                aria-label="Customize upper theme bar"
-                title="Customize upper theme bar"
-                onClick={() => setCustomizeOpen((v) => !v)}
-                className={`flex h-9 w-9 shrink-0 items-center justify-center rounded-full border transition-colors ${
-                  customizeOpen
-                    ? 'border-violet-400/60 bg-violet-600/30 text-white'
-                    : isLightTheme
-                      ? 'border-white/15 bg-[#0d0d16]/75 text-white/90 hover:bg-[#0d0d16]/90 backdrop-blur-md'
-                      : 'border-white/12 bg-white/[0.06] text-white/70 hover:bg-white/[0.12] hover:text-white'
-                }`}
-              >
-                <SlidersHorizontal className="h-3.5 w-3.5" />
-              </button>
+              <div ref={customizeMenuRef} className="relative">
+                <button
+                  type="button"
+                  aria-label="Customize upper theme bar"
+                  aria-expanded={customizeOpen}
+                  title="Customize upper theme bar"
+                  onClick={() => setCustomizeOpen((v) => !v)}
+                  className={`flex h-9 w-9 shrink-0 items-center justify-center rounded-full border transition-colors ${
+                    customizeOpen
+                      ? 'border-violet-400/60 bg-violet-600/30 text-white'
+                      : isLightTheme
+                        ? 'border-white/15 bg-[#0d0d16]/75 text-white/90 hover:bg-[#0d0d16]/90 backdrop-blur-md'
+                        : 'border-white/12 bg-white/[0.06] text-white/70 hover:bg-white/[0.12] hover:text-white'
+                  }`}
+                >
+                  <SlidersHorizontal className="h-3.5 w-3.5" />
+                </button>
 
-              {customizeOpen && (
-                <div className="absolute top-12 z-50 w-80 rounded-2xl border border-white/12 bg-[#12121d]/95 p-3 shadow-2xl backdrop-blur-xl">
+                {customizeOpen && (
+                  <div className="absolute right-0 top-12 z-50 w-80 rounded-2xl border border-white/12 bg-[#12121d]/95 p-3 shadow-2xl backdrop-blur-xl">
                   <div className="mb-2 flex items-center justify-between">
                     <span className="text-xs font-semibold text-white">Customize Upper Bar</span>
                     <div className="flex items-center gap-1">
@@ -270,7 +304,8 @@ export function TopModeBar() {
                     })}
                   </div>
                 </div>
-              )}
+                )}
+              </div>
             </>
           )}
         </div>
