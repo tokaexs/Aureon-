@@ -10,6 +10,10 @@ import {
   subscribePlaybackClock,
   syncPlaybackClock,
 } from '@/utils/playbackClock';
+import {
+  extractYouTubeVideoId,
+  YouTubeVideoBackdrop,
+} from '@/components/visuals/YouTubeVideoBackdrop';
 import { hexToRgb } from '@/utils/starBeat';
 
 interface TimedWord {
@@ -374,6 +378,11 @@ export const KineticFlowStage = memo(function KineticFlowStage() {
   const wordPulseRef = useRef(0);
   const originBiasRef = useRef<{ x: number; y: number }>({ x: 0, y: 0 });
   const trackSeed = useMemo(() => hashTextSeed(track?.id || 'kinetic-flow'), [track?.id]);
+  const ytVideoId = useMemo(
+    () => extractYouTubeVideoId(track?.externalUrl || track?.uri),
+    [track?.externalUrl, track?.uri]
+  );
+  const [ytEmbedReady, setYtEmbedReady] = useState(false);
 
   // Build weighted word-by-word timeline across all synced lyric lines
   const wordTimeline = useMemo<TimedWord[]>(() => {
@@ -517,12 +526,12 @@ export const KineticFlowStage = memo(function KineticFlowStage() {
 
     let w = canvas.clientWidth || 1200;
     let h = canvas.clientHeight || 720;
-    let dpr = Math.min(window.devicePixelRatio || 1, 1.5);
+    let dpr = 1;
 
     const resize = () => {
       w = canvas.clientWidth || 1200;
       h = canvas.clientHeight || 720;
-      dpr = Math.min(window.devicePixelRatio || 1, 1.5);
+      dpr = 1;
       canvas.width = Math.round(w * dpr);
       canvas.height = Math.round(h * dpr);
     };
@@ -531,7 +540,7 @@ export const KineticFlowStage = memo(function KineticFlowStage() {
     ro.observe(canvas);
 
     const maxR = Math.hypot(w, h) * 0.65;
-    const streaks: WarpStreak[] = Array.from({ length: 95 }, (_, i) => ({
+    const streaks: WarpStreak[] = Array.from({ length: 55 }, (_, i) => ({
       angle: ((i * 137.508) % 360) * (Math.PI / 180) + (Math.random() - 0.5) * 0.08,
       dist: 40 + Math.random() * maxR,
       speed: 85 + Math.random() * 195,
@@ -685,47 +694,56 @@ export const KineticFlowStage = memo(function KineticFlowStage() {
 
   return (
     <div className="relative h-full w-full overflow-hidden bg-[#06050a] select-none">
-      {/* Layer 1: Atmospheric Blurred Album Art / Palette Portrait Backdrop */}
-      <AnimatePresence mode="sync">
-        {track?.albumArtUrl ? (
-          <motion.img
-            key={track.albumArtUrl}
-            src={track.albumArtUrl}
-            alt=""
-            aria-hidden="true"
-            initial={{ opacity: 0 }}
-            animate={
-              reducedMotion
-                ? { opacity: 0.72, scale: 1.08 }
-                : { opacity: 0.78, scale: [1.14, 1.2, 1.14] }
-            }
-            exit={{ opacity: 0 }}
-            transition={
-              reducedMotion
-                ? { duration: 0.6 }
-                : {
-                    opacity: { duration: 0.9 },
-                    scale: { duration: 16, repeat: Infinity, ease: 'easeInOut' },
-                  }
-            }
-            style={{ filter: 'blur(7px) saturate(1.22) brightness(0.6) contrast(1.12)' }}
-            className="pointer-events-none absolute inset-0 h-full w-full object-cover"
-          />
-        ) : (
-          <div
-            aria-hidden="true"
-            style={{
-              background: [
-                `radial-gradient(circle at 46% 36%, ${palette.primary}68 0%, transparent 54%)`,
-                `radial-gradient(circle at 58% 64%, ${palette.secondary}54 0%, transparent 56%)`,
-                `radial-gradient(circle at 30% 72%, ${palette.accent}36 0%, transparent 52%)`,
-                '#06050a',
-              ].join(', '),
-            }}
-            className="pointer-events-none absolute inset-0"
-          />
-        )}
-      </AnimatePresence>
+      {/* Layer 1: Live YouTube Video (when playing YT) or Atmospheric Album Art Backdrop */}
+      {!(ytVideoId && ytEmbedReady) && (
+        <AnimatePresence mode="sync">
+          {track?.albumArtUrl ? (
+            <motion.img
+              key={track.albumArtUrl}
+              src={track.albumArtUrl}
+              alt=""
+              aria-hidden="true"
+              initial={{ opacity: 0 }}
+              animate={
+                reducedMotion
+                  ? { opacity: 0.72, scale: 1.08 }
+                  : { opacity: 0.78, scale: [1.14, 1.2, 1.14] }
+              }
+              exit={{ opacity: 0 }}
+              transition={
+                reducedMotion
+                  ? { duration: 0.6 }
+                  : {
+                      opacity: { duration: 0.9 },
+                      scale: { duration: 16, repeat: Infinity, ease: 'easeInOut' },
+                    }
+              }
+              style={{ filter: 'blur(7px) saturate(1.22) brightness(0.6) contrast(1.12)' }}
+              className="pointer-events-none absolute inset-0 h-full w-full object-cover"
+            />
+          ) : (
+            <div
+              aria-hidden="true"
+              style={{
+                background: [
+                  `radial-gradient(circle at 46% 36%, ${palette.primary}68 0%, transparent 54%)`,
+                  `radial-gradient(circle at 58% 64%, ${palette.secondary}54 0%, transparent 56%)`,
+                  `radial-gradient(circle at 30% 72%, ${palette.accent}36 0%, transparent 52%)`,
+                  '#06050a',
+                ].join(', '),
+              }}
+              className="pointer-events-none absolute inset-0"
+            />
+          )}
+        </AnimatePresence>
+      )}
+
+      <YouTubeVideoBackdrop
+        videoId={ytVideoId}
+        isPlaying={isPlaying}
+        appearance="kinetic"
+        onReadyChange={setYtEmbedReady}
+      />
 
       {/* Deep cinematic spotlight vignette keeping center glowing behind text */}
       <div
@@ -868,19 +886,7 @@ export const KineticFlowStage = memo(function KineticFlowStage() {
                 })}
               </AnimatePresence>
             </div>
-          ) : (
-            <div className="text-center">
-              <h2
-                style={{ fontSize: 'clamp(2.4rem, 6vw, 4.6rem)' }}
-                className="font-extrabold leading-tight tracking-[-0.04em] text-white drop-shadow-[0_8px_28px_rgba(0,0,0,0.8)]"
-              >
-                {track.title}
-              </h2>
-              <p className="mt-2 text-sm font-medium uppercase tracking-[0.22em] text-white/65">
-                {track.artist}
-              </p>
-            </div>
-          )}
+          ) : null}
         </div>
       )}
     </div>

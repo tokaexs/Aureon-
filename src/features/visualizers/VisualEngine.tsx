@@ -1,6 +1,10 @@
 import { Suspense, lazy, memo, useEffect, useMemo, useState } from 'react';
 import { Canvas, useThree } from '@react-three/fiber';
 import * as THREE from 'three';
+import {
+  extractYouTubeVideoId,
+  YouTubeVideoBackdrop,
+} from '@/components/visuals/YouTubeVideoBackdrop';
 import { useSonoraStore } from '@/store/useSonoraStore';
 import { VisualizerMode } from '@/types/sonora';
 import UniverseScene from './scenes/UniverseScene';
@@ -87,6 +91,7 @@ export const VisualEngine = memo(function VisualEngine({
   const palette = useSonoraStore((s) => s.palette);
   const vibeEnergy = useSonoraStore((s) => s.vibe.energy);
   const trackId = useSonoraStore((s) => s.playback.track?.id);
+  const trackUrl = useSonoraStore((s) => s.playback.track?.externalUrl || s.playback.track?.uri);
   const starFormationOverride = useSonoraStore((s) => s.starFormationOverride);
   const particleDensity = useSonoraStore((s) => s.particleDensity);
   const beatSync = useSonoraStore((s) => s.beatSync);
@@ -109,6 +114,11 @@ export const VisualEngine = memo(function VisualEngine({
   }, []);
 
   const activeMode = modeOverride ?? visualizer;
+  const ambientVideoId = useMemo(
+    () => (activeMode === 'ambient' ? extractYouTubeVideoId(trackUrl) : null),
+    [activeMode, trackUrl]
+  );
+  const [ambientVideoReady, setAmbientVideoReady] = useState(false);
   const isCustomStageTheme =
     activeMode === 'particle-dissolve' ||
     activeMode === 'watercolor' ||
@@ -180,6 +190,15 @@ export const VisualEngine = memo(function VisualEngine({
             style={{ background: backdropGradient }}
           />
 
+          {activeMode === 'ambient' && (
+            <YouTubeVideoBackdrop
+              videoId={ambientVideoId}
+              isPlaying={isPlaying}
+              appearance="ambient"
+              onReadyChange={setAmbientVideoReady}
+            />
+          )}
+
           <Canvas
             dpr={dpr}
             frameloop={isVisible ? 'always' : 'never'}
@@ -189,7 +208,12 @@ export const VisualEngine = memo(function VisualEngine({
           >
             <CameraModeReset activeMode={activeMode} />
             <Suspense fallback={null}>
-              {activeMode === 'ambient' && <AmbientScene {...sceneProps} />}
+              {activeMode === 'ambient' && (
+                <AmbientScene
+                  {...sceneProps}
+                  hasVideoBackdrop={Boolean(ambientVideoId && ambientVideoReady)}
+                />
+              )}
               {activeMode === 'party' && <PartyScene {...sceneProps} />}
               {activeMode === 'lyrics' && <LyricsBackdropScene {...sceneProps} />}
               {activeMode === 'star' && (

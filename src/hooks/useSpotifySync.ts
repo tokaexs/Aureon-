@@ -78,19 +78,24 @@ export function useSpotifySync() {
         : api.spotify.getCurrentPlayback();
     },
     enabled: Boolean(api && isProviderConnected),
-    refetchInterval: activeProvider === 'ytmusic' ? 2000 : 3000,
+    refetchInterval: activeProvider === 'ytmusic' ? 1400 : 3000,
     retry: 1,
   });
 
   useEffect(() => {
     if (playbackQuery.data) {
+      const incomingTrackId = playbackQuery.data.track?.id ?? null;
+      const shouldSkipZeroSnap =
+        activeProvider === 'ytmusic' &&
+        playbackQuery.data.isPlaying &&
+        playbackQuery.data.progressMs === 0;
       syncPlaybackClock({
         progressMs: playbackQuery.data.progressMs,
         durationMs: playbackQuery.data.track?.durationMs ?? 1,
         isPlaying: playbackQuery.data.isPlaying,
-        trackId: playbackQuery.data.track?.id ?? null,
+        trackId: incomingTrackId,
         forceSnap: false,
-        maxDriftMs: activeProvider === 'ytmusic' ? 350 : 1400,
+        maxDriftMs: activeProvider === 'ytmusic' ? (shouldSkipZeroSnap ? 600_000 : 750) : 1400,
       });
       setPlayback(playbackQuery.data);
     }

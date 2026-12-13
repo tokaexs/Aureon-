@@ -76,8 +76,8 @@ export function ConnectSpotifyPage({ onConnected }: ConnectSpotifyPageProps) {
     if (status.connected) {
       setActiveProvider('ytmusic');
       onConnected();
-      toast.success('YouTube Music sync enabled', {
-        description: 'Play YouTube Music in Chrome, Edge, or Brave and AUREON will sync automatically.',
+      toast.success('YouTube & YouTube Music sync enabled', {
+        description: 'Play any video on YouTube or YouTube Music in Chrome, Edge, Brave, Arc, or Safari and AUREON will sync automatically.',
       });
       setRoute('now-playing');
     } else {
