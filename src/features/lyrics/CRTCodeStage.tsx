@@ -406,18 +406,6 @@ export const CRTCodeStage = memo(function CRTCodeStage() {
           )}
         </AnimatePresence>
       </div>
-
-      {activeLine && (
-        <div
-          className={`pointer-events-none absolute left-1/2 z-20 -translate-x-1/2 max-w-lg px-4 text-center ${
-            hideHud ? 'bottom-4' : 'bottom-28'
-          }`}
-        >
-          <span className="inline-block rounded-full border border-white/10 bg-black/70 px-3 py-0.5 font-mono text-[11px] text-white/75">
-            {activeLine.text}
-          </span>
-        </div>
-      )}
     </div>
   );
 });

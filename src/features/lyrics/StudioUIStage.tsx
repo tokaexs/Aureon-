@@ -704,24 +704,6 @@ export const StudioUIStage = memo(function StudioUIStage() {
           )}
         </motion.div>
       </AnimatePresence>
-
-      {activeLine && (
-        <div
-          className={`pointer-events-none absolute left-1/2 z-30 -translate-x-1/2 max-w-lg px-4 text-center transition-[bottom] duration-300 ${
-            hideHud ? 'bottom-4' : 'bottom-28'
-          }`}
-        >
-          <span
-            className={`inline-block rounded-full px-3 py-0.5 text-[11px] font-medium tracking-wide backdrop-blur-md ${
-              darkMode
-                ? 'bg-white/10 text-white/75'
-                : 'bg-black/[0.06] text-neutral-700'
-            }`}
-          >
-            {activeLine.text}
-          </span>
-        </div>
-      )}
     </div>
   );
 });

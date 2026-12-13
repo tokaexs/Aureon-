@@ -12,6 +12,7 @@ import {
   Settings,
 } from 'lucide-react';
 import { GlassButton } from '@/components/liquid-glass/glass-button';
+import { AureonLogo } from '@/components/ui/AureonLogo';
 import { getElectronAPI } from '@/services/electronBridge';
 import { selectShouldHideFullscreenHud, useSonoraStore } from '@/store/useSonoraStore';
 import { ScreenRoute } from '@/types/sonora';
@@ -83,29 +84,8 @@ export function Sidebar() {
               }`}
             >
               <div className={`flex items-center ${sidebarCollapsed ? 'flex-col gap-2' : 'justify-between gap-2'}`}>
-                <div className="flex items-center gap-1.5 min-w-0">
-                  <svg viewBox="0 0 48 24" className="h-5 w-8 shrink-0" fill="none" aria-hidden="true">
-                    <defs>
-                      <linearGradient id="sonoraWave" x1="0" y1="0" x2="48" y2="24" gradientUnits="userSpaceOnUse">
-                        <stop offset="0%" stopColor="#38BDF8" />
-                        <stop offset="50%" stopColor="#A78BFA" />
-                        <stop offset="100%" stopColor="#EC4899" />
-                      </linearGradient>
-                    </defs>
-                    <path
-                      d="M3 16C9 16 12 4 18 4C24 4 25 20 31 20C37 20 40 7 45 7"
-                      stroke="url(#sonoraWave)"
-                      strokeWidth="2.8"
-                      strokeLinecap="round"
-                    />
-                    <path
-                      d="M3 12C8 12 11 19 17 19C23 19 25 6 31 6C37 6 40 15 45 15"
-                      stroke="url(#sonoraWave)"
-                      strokeWidth="1.4"
-                      strokeOpacity="0.6"
-                      strokeLinecap="round"
-                    />
-                  </svg>
+                <div className="flex items-center gap-2 min-w-0">
+                  <AureonLogo className="h-6 w-6 shrink-0" />
                   {!sidebarCollapsed && (
                     <span className="font-display text-sm font-bold tracking-[0.2em] text-white">
                       AUREON

@@ -1,4 +1,5 @@
 import { Maximize2, Minimize2, Minus, Square, X } from 'lucide-react';
+import { AureonLogo } from '@/components/ui/AureonLogo';
 import { getElectronAPI } from '@/services/electronBridge';
 import { useSonoraStore } from '@/store/useSonoraStore';
 
@@ -19,9 +20,12 @@ export function TitleBar() {
       }`}
     >
       <div className={`flex items-center gap-3 ${isMac && !windowState.isFullScreen ? 'pl-16' : ''}`}>
-        <span className="font-display text-xs font-bold tracking-[0.35em] text-white/80">
-          AUREON
-        </span>
+        <div className="flex items-center gap-2">
+          <AureonLogo className="h-4 w-4 shrink-0" />
+          <span className="font-display text-xs font-bold tracking-[0.35em] text-white/80">
+            AUREON
+          </span>
+        </div>
         {connectionStatus.connected && (
           <span className="flex items-center gap-1.5 rounded-full border border-emerald-400/25 bg-emerald-400/10 px-2.5 py-0.5 text-[10px] font-medium text-emerald-300">
             <span className="h-1.5 w-1.5 rounded-full bg-emerald-400 animate-pulse" />

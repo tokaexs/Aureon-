@@ -1,6 +1,7 @@
 import { motion } from 'framer-motion';
 import { ArrowRight, Disc3, Flame, Globe2, ListMusic, MicVocal, Sparkles, Star } from 'lucide-react';
 import { GlassButton } from '@/components/liquid-glass/glass-button';
+import { AureonLogo } from '@/components/ui/AureonLogo';
 import { useSonoraStore } from '@/store/useSonoraStore';
 import { VisualizerMode } from '@/types/sonora';
 
@@ -40,6 +41,10 @@ export function WelcomePage() {
           transition={{ duration: 0.5, ease: [0.22, 1, 0.36, 1] }}
           className="relative z-10 max-w-3xl will-change-[transform,opacity]"
         >
+          <div className="mx-auto mb-5 flex h-16 w-16 items-center justify-center rounded-2xl border border-white/15 bg-[#0d0c16]/80 shadow-[0_0_40px_rgba(139,92,246,0.25)] backdrop-blur-md">
+            <AureonLogo className="h-10 w-10" label="AUREON logo" />
+          </div>
+
           <div className="mb-6 inline-flex items-center gap-2 rounded-full border border-white/15 bg-[#0d0c16]/80 px-4 py-1.5 text-xs font-medium tracking-[0.22em] uppercase text-violet-glow backdrop-blur-md">
             <Sparkles className="h-3.5 w-3.5" />
             Immersive Desktop Music Universe
