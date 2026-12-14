@@ -11,6 +11,7 @@ interface SceneProps {
   reducedMotion: boolean;
   lowPerformance: boolean;
   beatSync?: boolean;
+  hasVideoBackdrop?: boolean;
 }
 
 // Full-screen organic flowing aurora mist sky synced to the track palette
@@ -24,7 +25,7 @@ const AURORA_VERT = /* glsl */ `
 
 const AURORA_FRAG = /* glsl */ `
   precision highp float;
-  uniform float uTime, uAspect, uIntensity, uBeat;
+  uniform float uTime, uAspect, uIntensity, uBeat, uSkyOpacity;
   uniform vec3 uPrimary, uSecondary, uAccent;
   varying vec2 vUv;
 
@@ -75,7 +76,8 @@ const AURORA_FRAG = /* glsl */ `
     float edge = smoothstep(1.35, 0.2, length(uv * vec2(0.75, 1.0)));
     col = mix(deep, col, 0.35 + 0.65 * edge);
 
-    gl_FragColor = vec4(col, 1.0);
+    float alpha = mix(clamp(mist * 0.45 + shimmer * 0.35 + 0.16, 0.16, 0.62), 1.0, uSkyOpacity);
+    gl_FragColor = vec4(col, alpha);
     #include <colorspace_fragment>
   }
 `;
@@ -176,6 +178,7 @@ export default function AmbientScene({
   reducedMotion,
   lowPerformance,
   beatSync = true,
+  hasVideoBackdrop = false,
 }: SceneProps) {
   const { camera, size } = useThree();
   const phaseRef = useRef(0);
@@ -195,7 +198,7 @@ export default function AmbientScene({
       uAccent: { value: new THREE.Color(palette.accent) },
     };
     return {
-      sky: { ...shared, uAspect: { value: 1 }, uIntensity: { value: 1 } },
+      sky: { ...shared, uAspect: { value: 1 }, uIntensity: { value: 1 }, uSkyOpacity: { value: hasVideoBackdrop ? 0 : 1 } },
       ribbon: shared,
       bokeh: { ...shared, uPixelRatio: { value: 1 }, uAlphaScale: { value: 0.32 } },
       dust: { ...shared, uPixelRatio: { value: 1 }, uAlphaScale: { value: 0.65 } },
@@ -207,7 +210,8 @@ export default function AmbientScene({
     U.sky.uPrimary.value.copy(primaryCol);
     U.sky.uSecondary.value.copy(secondaryCol);
     U.sky.uAccent.value.copy(accentCol);
-  }, [primaryCol, secondaryCol, accentCol, U]);
+    U.sky.uSkyOpacity.value = hasVideoBackdrop ? 0 : 1;
+  }, [primaryCol, secondaryCol, accentCol, hasVideoBackdrop, U]);
 
   const orbCount = lowPerformance ? 16 : 36;
   const dustCount = lowPerformance ? 90 : 220;
@@ -290,6 +294,7 @@ export default function AmbientScene({
           vertexShader={AURORA_VERT}
           fragmentShader={AURORA_FRAG}
           uniforms={U.sky}
+          transparent
           depthTest={false}
           depthWrite={false}
         />

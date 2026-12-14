@@ -737,9 +737,11 @@ export async function getYtMusicPlayback(): Promise<YtPlaybackState> {
       ].slice(0, 30);
     }
 
+    const compensatedPosMs = Math.max(0, data.posMs ?? 0);
+
     return {
       isPlaying: Boolean(data.isPlaying),
-      progressMs: Math.max(0, data.posMs ?? 0),
+      progressMs: compensatedPosMs,
       timestamp: Date.now(),
       track,
       device: {

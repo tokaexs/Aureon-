@@ -39,6 +39,7 @@ import { GlassTabs } from '@/components/liquid-glass/glass-tabs';
 import { toast } from '@/components/liquid-glass/glass-toast';
 import { SmoothProgressBar } from '@/components/playback/SmoothProgressBar';
 import { LyricsStage } from '@/features/lyrics/LyricsStage';
+import { PartyLyricsStage } from '@/features/lyrics/PartyLyricsStage';
 import { StarLyricsStage } from '@/features/lyrics/StarLyricsStage';
 import { toggleAppFullscreen } from '@/hooks/useKeyboardShortcuts';
 import { getElectronAPI } from '@/services/electronBridge';
@@ -225,6 +226,17 @@ export function NowPlayingPage({ onControl }: NowPlayingPageProps) {
               <span className="rounded-full border border-white/10 bg-black/45 px-3.5 py-1 text-[11px] font-medium text-white/65 backdrop-blur-md">
                 Pure 3D Focus Active
               </span>
+            </motion.div>
+          ) : visualizer === 'party' ? (
+            <motion.div
+              key="party-center"
+              initial={{ opacity: 0, y: 8 }}
+              animate={{ opacity: 1, y: 0 }}
+              exit={{ opacity: 0, y: -8 }}
+              transition={{ duration: 0.28, ease: [0.22, 1, 0.36, 1] }}
+              className="relative z-10 flex h-full w-full flex-col min-h-0"
+            >
+              <PartyLyricsStage />
             </motion.div>
           ) : visualizer === 'star' ? (
             <motion.div
@@ -425,10 +437,7 @@ export function NowPlayingPage({ onControl }: NowPlayingPageProps) {
                             '--eq-scale': scale,
                             transform: `scaleY(${playback.isPlaying ? scale : Math.max(0.14, scale * 0.35)})`,
                             animationDelay: `${(i % 12) * 85}ms`,
-                            background:
-                              visualizer === 'party'
-                                ? 'linear-gradient(to top, rgba(236,72,153,0.35), rgba(34,211,238,0.9))'
-                                : 'linear-gradient(to top, rgba(139,92,246,0.25), rgba(167,139,250,0.85))',
+                            background: 'linear-gradient(to top, rgba(139,92,246,0.25), rgba(167,139,250,0.85))',
                           } as React.CSSProperties
                         }
                       />

@@ -27,6 +27,9 @@ export const YouTubeVideoBackdrop = memo(function YouTubeVideoBackdrop({
   const iframeRef = useRef<HTMLIFrameElement | null>(null);
   const iframeTimeRef = useRef<number>(0);
   const lastSeekAtRef = useRef<number>(0);
+  const activeRateRef = useRef<number>(1);
+  const isPlayingRef = useRef<boolean>(isPlaying);
+  isPlayingRef.current = isPlaying;
   const [embedFailed, setEmbedFailed] = useState(false);
   const [embedReady, setEmbedReady] = useState(false);
 
@@ -34,6 +37,7 @@ export const YouTubeVideoBackdrop = memo(function YouTubeVideoBackdrop({
     setEmbedFailed(false);
     setEmbedReady(false);
     onReadyChange?.(false);
+    activeRateRef.current = 1;
     iframeTimeRef.current = getLiveProgressMs() / 1000;
   }, [videoId, onReadyChange]);
 
@@ -61,9 +65,12 @@ export const YouTubeVideoBackdrop = memo(function YouTubeVideoBackdrop({
         if (msg.event === 'onReady') {
           setEmbedReady(true);
           onReadyChange?.(true);
+          sendCommand('unloadModule', ['captions']);
+          sendCommand('unloadModule', ['cc']);
+          sendCommand('setOption', ['captions', 'track', {}]);
           const sec = Math.max(0, getLiveProgressMs() / 1000);
           sendCommand('seekTo', [sec, true]);
-          sendCommand(isPlaying ? 'playVideo' : 'pauseVideo');
+          sendCommand(isPlayingRef.current ? 'playVideo' : 'pauseVideo');
           return;
         }
         if (msg.event === 'infoDelivery' && msg.info && typeof msg.info === 'object') {
@@ -77,21 +84,46 @@ export const YouTubeVideoBackdrop = memo(function YouTubeVideoBackdrop({
     };
     window.addEventListener('message', onMessage);
     return () => window.removeEventListener('message', onMessage);
-  }, [videoId, isPlaying, sendCommand, onReadyChange]);
+  }, [videoId, sendCommand, onReadyChange]);
 
   useEffect(() => {
     if (!videoId || !embedReady || embedFailed) return;
     sendCommand(isPlaying ? 'playVideo' : 'pauseVideo');
+    if (!isPlaying && activeRateRef.current !== 1) {
+      sendCommand('setPlaybackRate', [1]);
+      activeRateRef.current = 1;
+    }
     const syncTimer = window.setInterval(() => {
+      if (!isPlayingRef.current) return;
       const now = Date.now();
-      if (now - lastSeekAtRef.current < 4500) return;
       const targetSec = Math.max(0, getLiveProgressMs() / 1000);
-      if (Math.abs(targetSec - iframeTimeRef.current) > 4.0) {
+      const diff = targetSec - iframeTimeRef.current;
+      const absDiff = Math.abs(diff);
+
+      // Large jump (e.g. user scrubbed): hard seek with cooldown
+      if (absDiff > 4.5 && now - lastSeekAtRef.current >= 4000) {
+        if (activeRateRef.current !== 1) {
+          sendCommand('setPlaybackRate', [1]);
+          activeRateRef.current = 1;
+        }
         sendCommand('seekTo', [targetSec, true]);
         iframeTimeRef.current = targetSec;
         lastSeekAtRef.current = now;
+        return;
       }
-    }, 2500);
+
+      // Medium drift (0.9s - 4.5s): smoothly catch up via playbackRate without re-buffering
+      if (absDiff > 0.9 && now - lastSeekAtRef.current >= 2500) {
+        const desiredRate = diff > 0 ? 1.25 : 0.75;
+        if (activeRateRef.current !== desiredRate) {
+          sendCommand('setPlaybackRate', [desiredRate]);
+          activeRateRef.current = desiredRate;
+        }
+      } else if (absDiff <= 0.35 && activeRateRef.current !== 1) {
+        sendCommand('setPlaybackRate', [1]);
+        activeRateRef.current = 1;
+      }
+    }, 1000);
     return () => window.clearInterval(syncTimer);
   }, [videoId, embedReady, embedFailed, isPlaying, sendCommand]);
 
@@ -113,7 +145,7 @@ export const YouTubeVideoBackdrop = memo(function YouTubeVideoBackdrop({
         ref={iframeRef}
         key={videoId}
         title="YouTube Video Backdrop"
-        src={`https://www.youtube.com/embed/${videoId}?autoplay=1&mute=1&controls=0&rel=0&playsinline=1&enablejsapi=1&modestbranding=1&iv_load_policy=3&disablekb=1&loop=1&playlist=${videoId}&start=${Math.floor(Math.max(0, getLiveProgressMs() / 1000))}`}
+        src={`https://www.youtube.com/embed/${videoId}?autoplay=1&mute=1&controls=0&cc_load_policy=0&rel=0&playsinline=1&enablejsapi=1&modestbranding=1&iv_load_policy=3&disablekb=1&loop=1&playlist=${videoId}&start=${Math.floor(Math.max(0, getLiveProgressMs() / 1000))}`}
         allow="autoplay; encrypted-media; picture-in-picture"
         referrerPolicy="strict-origin-when-cross-origin"
         onLoad={() => {
@@ -121,13 +153,15 @@ export const YouTubeVideoBackdrop = memo(function YouTubeVideoBackdrop({
           if (win) {
             win.postMessage(JSON.stringify({ event: 'listening', id: 1 }), '*');
             window.setTimeout(() => {
+              sendCommand('unloadModule', ['captions']);
+              sendCommand('unloadModule', ['cc']);
               setEmbedReady(true);
               onReadyChange?.(true);
             }, 700);
           }
         }}
         style={{ filter: filterStyle }}
-        className="pointer-events-none absolute left-1/2 top-1/2 h-[max(100%,56.25vw)] w-[max(100%,177.78vh)] -translate-x-1/2 -translate-y-1/2 scale-110 border-0"
+        className="pointer-events-none absolute left-1/2 top-1/2 h-[max(100%,56.25vw)] w-[max(100%,177.78vh)] -translate-x-1/2 -translate-y-1/2 scale-[1.15] border-0"
       />
     </div>
   );

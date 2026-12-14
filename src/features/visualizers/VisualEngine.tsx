@@ -50,7 +50,7 @@ interface VisualEngineProps {
 }
 
 const GL_CONFIG = {
-  antialias: false,
+  antialias: true,
   powerPreference: 'high-performance' as const,
   alpha: true,
   stencil: false,

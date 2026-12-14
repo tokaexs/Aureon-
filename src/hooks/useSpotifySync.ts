@@ -95,7 +95,7 @@ export function useSpotifySync() {
         isPlaying: playbackQuery.data.isPlaying,
         trackId: incomingTrackId,
         forceSnap: false,
-        maxDriftMs: activeProvider === 'ytmusic' ? (shouldSkipZeroSnap ? 600_000 : 750) : 1400,
+        maxDriftMs: activeProvider === 'ytmusic' ? (shouldSkipZeroSnap ? 600_000 : 350) : 1000,
       });
       setPlayback(playbackQuery.data);
     }

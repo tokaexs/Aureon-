@@ -15,6 +15,7 @@ import {
   type NeonCardArchetype,
 } from '@/utils/lyricDirector';
 import { useSyncedLyricProgress } from '@/utils/lyricTimeline';
+import { AlbumAtmosphere, KineticWords as WordHighlightText, LuxeCard } from '@/features/lyrics/neonPremium';
 
 interface AmbientParticle {
   x: number;
@@ -99,37 +100,6 @@ function getMotifPillColor(motif: LyricMotif): string {
   if (motif === 'rain-storm' || motif === 'moon-eclipse') return '#38BDF8';
   if (motif === 'fire-flame' || motif === 'money-action') return '#F59E0B';
   return '#22C55E';
-}
-
-function WordHighlightText({
-  words,
-  activeWordIndex,
-  className = '',
-  inactiveClassName = 'text-white/50',
-  activeClassName = 'text-white',
-}: {
-  words: string[];
-  activeWordIndex: number;
-  className?: string;
-  inactiveClassName?: string;
-  activeClassName?: string;
-}) {
-  return (
-    <span className={className}>
-      {words.map((word, idx) => {
-        const lit = idx <= activeWordIndex;
-        return (
-          <span
-            key={`${idx}-${word}`}
-            className={`transition-colors duration-150 ${lit ? activeClassName : inactiveClassName}`}
-          >
-            {word}
-            {idx < words.length - 1 ? ' ' : ''}
-          </span>
-        );
-      })}
-    </span>
-  );
 }
 
 export const NeonCardsStage = memo(function NeonCardsStage() {
@@ -489,7 +459,9 @@ export const NeonCardsStage = memo(function NeonCardsStage() {
   const heartHex = getMotifPillColor(lineSem.motif);
 
   return (
-    <div className="relative h-full w-full overflow-hidden bg-[#020204] select-none">
+    <div className="relative h-full w-full overflow-hidden bg-black select-none antialiased">
+      <AlbumAtmosphere src={track?.albumArtUrl} accent={identity.accentHex} />
+
       {/* Layer 1: Beat-Reactive Ambient Lyric Graphics + OLED Neon Bezel */}
       <canvas
         ref={canvasRef}
@@ -515,9 +487,9 @@ export const NeonCardsStage = memo(function NeonCardsStage() {
             initial={reducedMotion ? { opacity: 0 } : { opacity: 0, scale: 0.94, y: 14 }}
             animate={{ opacity: 1, scale: 1, y: 0 }}
             transition={{ type: 'spring', stiffness: 280, damping: 26 }}
-            className="w-full max-w-[360px] rounded-[28px] border border-white/12 bg-[#111116]/95 p-6 shadow-[0_30px_90px_rgba(0,0,0,0.92)] backdrop-blur-2xl"
+            className="w-full max-w-[360px] rounded-[32px] border border-white/15 bg-white/[0.06] p-6 shadow-[0_50px_120px_-30px_rgba(0,0,0,0.95)] backdrop-blur-3xl"
           >
-            <div className="mb-5 flex items-center justify-between text-[10px] font-semibold uppercase tracking-[0.2em] text-white/45">
+            <div className="mb-5 flex items-center justify-between text-xs font-medium text-white/55">
               <span>Now Playing</span>
               <span
                 className="inline-flex items-center gap-1"
@@ -576,7 +548,7 @@ export const NeonCardsStage = memo(function NeonCardsStage() {
             </div>
           </motion.div>
         ) : (
-          <div className="relative flex w-full max-w-[540px] flex-col items-center justify-center">
+          <div className="relative flex w-full max-w-[640px] flex-col items-center justify-center">
             <AnimatePresence>
               {shouldShowStackedPrev && prevLine && (
                 <motion.div
@@ -620,9 +592,10 @@ export const NeonCardsStage = memo(function NeonCardsStage() {
                 aria-label={`Jump to lyric: ${activeLine.text}`}
                 className="w-full cursor-pointer rounded-[28px] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-white/70"
               >
+                <LuxeCard accent={identity.accentHex} still={reducedMotion} bare={archetype === 'mesh-card'}>
                 {archetype === 'transit-pass' && (
-                  <div className="overflow-hidden rounded-[26px] border border-white/12 bg-[#131318]/95 shadow-[0_28px_80px_rgba(0,0,0,0.9)] backdrop-blur-2xl">
-                    <div className="relative h-30 w-full overflow-hidden border-b border-white/10 bg-[#0d0e14]">
+                  <div className="overflow-hidden">
+                    <div className="relative h-44 w-full overflow-hidden border-b border-white/10 bg-[#0d0e14]">
                       <MapTopologySvg
                         topology={identity.mapTopology}
                         bgColor="#0d0e14"
@@ -664,7 +637,7 @@ export const NeonCardsStage = memo(function NeonCardsStage() {
 
                     <div className="flex items-end justify-between gap-4 px-6 py-5">
                       <div className="min-w-0 flex-1">
-                        <p className="text-xl sm:text-2xl font-bold leading-snug tracking-tight text-white">
+                        <p className="text-[clamp(1.5rem,3.2vw,2.125rem)] font-bold leading-[1.12] tracking-[-0.02em] text-white">
                           <WordHighlightText
                             words={activeLine.words}
                             activeWordIndex={activeWordIndex}
@@ -684,7 +657,7 @@ export const NeonCardsStage = memo(function NeonCardsStage() {
                 )}
 
                 {archetype === 'confirm-sheet' && (
-                  <div className="rounded-[26px] border border-white/12 bg-[#16161c]/95 p-6 shadow-[0_28px_80px_rgba(0,0,0,0.92)] backdrop-blur-2xl">
+                  <div className="p-8 sm:p-10">
                     <div className="mb-3 flex items-center justify-between gap-2 text-xs text-white/55">
                       <div className="flex items-center gap-2.5 min-w-0">
                         <LyricMotifArt
@@ -706,7 +679,7 @@ export const NeonCardsStage = memo(function NeonCardsStage() {
                     </div>
 
                     <div className="flex items-center justify-between gap-5">
-                      <p className="flex-1 text-2xl sm:text-3xl font-bold leading-tight tracking-tight text-white">
+                      <p className="flex-1 text-[clamp(1.75rem,4vw,2.75rem)] font-bold leading-[1.08] tracking-[-0.025em] text-white">
                         <WordHighlightText
                           words={activeLine.words}
                           activeWordIndex={activeWordIndex}
@@ -750,7 +723,7 @@ export const NeonCardsStage = memo(function NeonCardsStage() {
                 )}
 
                 {archetype === 'imessage-stack' && (
-                  <div className="flex flex-col gap-3 rounded-[26px] border border-white/10 bg-[#0d0d12]/90 p-6 shadow-[0_28px_80px_rgba(0,0,0,0.9)] backdrop-blur-2xl">
+                  <div className="flex flex-col gap-4 p-7 sm:p-8">
                     {prevLine && (
                       <div className="self-start max-w-[82%] rounded-[20px] rounded-bl-[6px] bg-[#26262a] px-4 py-2.5 text-sm font-medium text-white/80">
                         {prevLine.text}
@@ -795,7 +768,7 @@ export const NeonCardsStage = memo(function NeonCardsStage() {
                 )}
 
                 {archetype === 'heart-pill' && (
-                  <div className="flex flex-col items-center gap-4 rounded-[28px] border border-white/12 bg-[#111216]/95 px-7 py-6 text-center shadow-[0_28px_80px_rgba(0,0,0,0.9)] backdrop-blur-2xl">
+                  <div className="flex flex-col items-center gap-7 px-8 py-10 text-center">
                     <div className="flex items-center gap-4">
                       <motion.div
                         animate={reducedMotion ? undefined : { scale: [1, 1.12, 1] }}
@@ -815,7 +788,7 @@ export const NeonCardsStage = memo(function NeonCardsStage() {
                           className="h-full w-full"
                         />
                       </motion.div>
-                      <p className="text-left text-2xl sm:text-3xl font-bold leading-tight tracking-tight text-white">
+                      <p className="text-left text-[clamp(1.75rem,4vw,2.75rem)] font-bold leading-[1.08] tracking-[-0.025em] text-white">
                         <WordHighlightText
                           words={activeLine.words}
                           activeWordIndex={activeWordIndex}
@@ -870,7 +843,7 @@ export const NeonCardsStage = memo(function NeonCardsStage() {
                         }}
                       />
                       <div className="relative z-10 flex min-h-[140px] flex-col items-center justify-center text-center">
-                        <p className="text-2xl sm:text-3xl font-bold leading-snug tracking-tight text-white drop-shadow-[0_4px_16px_rgba(0,0,0,0.75)]">
+                        <p className="text-[clamp(1.75rem,4vw,2.75rem)] font-bold leading-[1.08] tracking-[-0.025em] text-white drop-shadow-[0_4px_16px_rgba(0,0,0,0.75)]">
                           <WordHighlightText
                             words={activeLine.words}
                             activeWordIndex={activeWordIndex}
@@ -878,8 +851,8 @@ export const NeonCardsStage = memo(function NeonCardsStage() {
                             activeClassName="text-white"
                           />
                         </p>
-                        <p className="mt-3 text-[11px] font-medium uppercase tracking-[0.22em] text-white/85">
-                          {lineSem.subjectLabel} &bull; {track.artist}
+                        <p className="mt-3 text-sm font-medium text-white/70">
+                          {track.artist}
                         </p>
                       </div>
                     </div>
@@ -898,13 +871,25 @@ export const NeonCardsStage = memo(function NeonCardsStage() {
                     </motion.div>
                   </div>
                 )}
+                              </LuxeCard>
               </motion.div>
             </AnimatePresence>
+
+                        <div className="mt-6 flex w-full max-w-[420px] items-center gap-3 text-[11px] tabular-nums text-white/45">
+              <span>{formatDuration(liveMs)}</span>
+              <div className="h-[3px] flex-1 overflow-hidden rounded-full bg-white/10">
+                <div
+                  className="h-full origin-left rounded-full"
+                  style={{ transform: `scaleX(${progressRatio})`, background: `linear-gradient(90deg, ${identity.accentHex}, #fff)` }}
+                />
+              </div>
+              <span>{formatDuration(track.durationMs)}</span>
+            </div>
 
             {lines[activeLineIndex + 1] && (
               <p
                 onClick={() => seekToLine(lines[activeLineIndex + 1].startMs)}
-                className="mt-5 max-w-[440px] cursor-pointer truncate text-center text-xs font-medium text-white/30 transition-colors hover:text-white/60"
+                className="mt-8 max-w-full cursor-pointer truncate text-center text-lg font-semibold tracking-tight text-white/25 blur-[0.6px] transition-all hover:text-white/70 hover:blur-none"
               >
                 {lines[activeLineIndex + 1].text}
               </p>

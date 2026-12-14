@@ -657,9 +657,10 @@ async function getYtMusicPlayback() {
                 ...recentTracks.filter((item) => item.track.id !== track.id),
             ].slice(0, 30);
         }
+        const compensatedPosMs = Math.max(0, data.posMs ?? 0);
         return {
             isPlaying: Boolean(data.isPlaying),
-            progressMs: Math.max(0, data.posMs ?? 0),
+            progressMs: compensatedPosMs,
             timestamp: Date.now(),
             track,
             device: {
