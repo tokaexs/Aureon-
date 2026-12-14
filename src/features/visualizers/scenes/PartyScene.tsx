@@ -186,30 +186,35 @@ export default function PartyScene({
 
   useFrame(({ clock }, delta) => {
     const dt = Math.min(delta, 0.05);
-    const a = audioEngine.sample(dt, intensity, undefined, isPlaying);
+    const a = audioEngine.sample(dt, intensity, trackId, isPlaying);
     const active = isPlaying && !reducedMotion;
     const pulse = active ? a.beatPulse : 0;
-    const level = a.bands.reduce((sum, v) => sum + v, 0) / (a.bands.length || 1);
+    const level = a.bands.reduce((sum, v) => sum + v, 0) / ((a.bands.length || 1) * 255);
     const cue = direct(dt, level, pulse, !audioEngine.isLiveActive());
     const dim = active ? cue.dim : 0;
     const burst = active ? cue.burst : 0;
     const rush = active ? cue.rush : 0;
 
-    if (active && cue.drop) {
-      flicker.current = 1.35;
+    if (active && (cue.drop || (a.beatHit && a.isBarDownbeat && dim < 0.35))) {
+      flicker.current = cue.drop ? 1.35 : 1.0;
       [corridorTheme.tunnel.core, corridorTheme.tunnel.barB, corridorTheme.tunnel.barA].forEach((c, i) =>
-        setTimeout(() => rings.fire(c, 3), i * 110)
+        setTimeout(() => rings.fire(c, cue.drop ? 3 : 2.1), i * 110)
       );
-    } else if (active && cue.kick && dim < 0.5) {
+    } else if (active && (a.beatHit || cue.kick) && dim < 0.5) {
       flicker.current = 0.85;
       rings.fire(corridorTheme.tunnel.barB, 1.6);
     }
     flicker.current *= Math.exp(-dt * 16);
     rings.update(dt);
 
-    const target = reducedMotion ? 2 : isPlaying ? (11 + a.bass * 14 + rush * 16 + burst * 30) * (1 - dim * 0.7) : 3;
+    const bpmScale = Math.max(0.7, Math.min(1.45, a.bpm / 115));
+    const target = reducedMotion
+      ? 2
+      : isPlaying
+        ? ((10 + a.bass * 15) * bpmScale + rush * 16 + burst * 30) * (1 - dim * 0.65)
+        : 2.5;
     speed.current += (target - speed.current) * (1 - Math.exp(-dt * 4));
-    tunnel.update(dt, speed.current, pulse + flicker.current + burst * 1.4 - dim * 1.2);
+    tunnel.update(dt, speed.current, pulse + flicker.current + burst * 1.4 - dim * 1.0);
     journey.update(dt, reducedMotion ? 2 : speed.current, portalColor, streakColor);
     camera.fov = 76 + pulse * 4 + rush * 6 + burst * 10;
     camera.updateProjectionMatrix();

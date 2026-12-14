@@ -379,8 +379,8 @@ export const KineticFlowStage = memo(function KineticFlowStage() {
   const originBiasRef = useRef<{ x: number; y: number }>({ x: 0, y: 0 });
   const trackSeed = useMemo(() => hashTextSeed(track?.id || 'kinetic-flow'), [track?.id]);
   const ytVideoId = useMemo(
-    () => extractYouTubeVideoId(track?.externalUrl || track?.uri),
-    [track?.externalUrl, track?.uri]
+    () => extractYouTubeVideoId(track?.externalUrl || track?.uri, track?.albumArtUrl),
+    [track?.externalUrl, track?.uri, track?.albumArtUrl]
   );
   const [ytEmbedReady, setYtEmbedReady] = useState(false);
 

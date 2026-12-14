@@ -76,7 +76,7 @@ const AURORA_FRAG = /* glsl */ `
     float edge = smoothstep(1.35, 0.2, length(uv * vec2(0.75, 1.0)));
     col = mix(deep, col, 0.35 + 0.65 * edge);
 
-    float alpha = mix(clamp(mist * 0.45 + shimmer * 0.35 + 0.16, 0.16, 0.62), 1.0, uSkyOpacity);
+    float alpha = mix(clamp(mist * 0.28 + shimmer * 0.22, 0.06, 0.36), 1.0, uSkyOpacity);
     gl_FragColor = vec4(col, alpha);
     #include <colorspace_fragment>
   }
@@ -287,18 +287,20 @@ export default function AmbientScene({
 
   return (
     <>
-      {/* Full-bleed Organic Aurora Mist Sky */}
-      <mesh frustumCulled={false} renderOrder={-1000}>
-        <planeGeometry args={[2, 2]} />
-        <shaderMaterial
-          vertexShader={AURORA_VERT}
-          fragmentShader={AURORA_FRAG}
-          uniforms={U.sky}
-          transparent
-          depthTest={false}
-          depthWrite={false}
-        />
-      </mesh>
+      {/* Full-bleed Organic Aurora Mist Sky (hidden when live video backdrop is active) */}
+      {!hasVideoBackdrop && (
+        <mesh frustumCulled={false} renderOrder={-1000}>
+          <planeGeometry args={[2, 2]} />
+          <shaderMaterial
+            vertexShader={AURORA_VERT}
+            fragmentShader={AURORA_FRAG}
+            uniforms={U.sky}
+            transparent
+            depthTest={false}
+            depthWrite={false}
+          />
+        </mesh>
+      )}
 
       {/* Two Translucent Silk Aurora Ribbons */}
       <mesh position={[0, 0.35, -1.6]} rotation={[-0.35, 0.08, -0.14]}>

@@ -92,6 +92,7 @@ export const VisualEngine = memo(function VisualEngine({
   const vibeEnergy = useSonoraStore((s) => s.vibe.energy);
   const trackId = useSonoraStore((s) => s.playback.track?.id);
   const trackUrl = useSonoraStore((s) => s.playback.track?.externalUrl || s.playback.track?.uri);
+  const trackArtUrl = useSonoraStore((s) => s.playback.track?.albumArtUrl);
   const starFormationOverride = useSonoraStore((s) => s.starFormationOverride);
   const particleDensity = useSonoraStore((s) => s.particleDensity);
   const beatSync = useSonoraStore((s) => s.beatSync);
@@ -115,8 +116,8 @@ export const VisualEngine = memo(function VisualEngine({
 
   const activeMode = modeOverride ?? visualizer;
   const ambientVideoId = useMemo(
-    () => (activeMode === 'ambient' ? extractYouTubeVideoId(trackUrl) : null),
-    [activeMode, trackUrl]
+    () => (activeMode === 'ambient' ? extractYouTubeVideoId(trackUrl, trackArtUrl) : null),
+    [activeMode, trackUrl, trackArtUrl]
   );
   const [ambientVideoReady, setAmbientVideoReady] = useState(false);
   const isCustomStageTheme =

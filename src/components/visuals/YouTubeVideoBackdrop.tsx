@@ -1,14 +1,19 @@
 import { memo, useCallback, useEffect, useRef, useState } from 'react';
 import { getLiveProgressMs } from '@/utils/playbackClock';
 
-export function extractYouTubeVideoId(url?: string): string | null {
-  if (!url) return null;
-  const watchMatch = url.match(/[?&]v=([^&#]+)/);
-  if (watchMatch?.[1]) return watchMatch[1];
-  const shortsMatch = url.match(/\/shorts\/([^/?#]+)/);
-  if (shortsMatch?.[1]) return shortsMatch[1];
-  const shortUrlMatch = url.match(/youtu\.be\/([^/?#]+)/);
-  return shortUrlMatch?.[1] ?? null;
+export function extractYouTubeVideoId(url?: string, artUrl?: string): string | null {
+  for (const candidate of [url, artUrl]) {
+    if (!candidate) continue;
+    const watchMatch = candidate.match(/[?&]v=([^&#]+)/);
+    if (watchMatch?.[1]) return watchMatch[1];
+    const shortsMatch = candidate.match(/\/shorts\/([^/?#]+)/);
+    if (shortsMatch?.[1]) return shortsMatch[1];
+    const shortUrlMatch = candidate.match(/youtu\.be\/([^/?#]+)/);
+    if (shortUrlMatch?.[1]) return shortUrlMatch[1];
+    const thumbMatch = candidate.match(/i\.ytimg\.com\/vi(?:_webp)?\/([^/?#]+)/);
+    if (thumbMatch?.[1]) return thumbMatch[1];
+  }
+  return null;
 }
 
 interface YouTubeVideoBackdropProps {
@@ -131,14 +136,14 @@ export const YouTubeVideoBackdrop = memo(function YouTubeVideoBackdrop({
 
   const filterStyle =
     appearance === 'ambient'
-      ? 'blur(14px) saturate(1.26) brightness(0.46) contrast(1.06)'
+      ? 'blur(3px) saturate(1.24) brightness(0.62) contrast(1.08)'
       : 'saturate(1.18) brightness(0.56) contrast(1.08)';
 
   return (
     <div
       aria-hidden="true"
       className={`pointer-events-none absolute inset-0 overflow-hidden transition-opacity duration-700 ${
-        embedReady ? (appearance === 'ambient' ? 'opacity-80' : 'opacity-100') : 'opacity-0'
+        embedReady ? (appearance === 'ambient' ? 'opacity-90' : 'opacity-100') : 'opacity-0'
       }`}
     >
       <iframe
