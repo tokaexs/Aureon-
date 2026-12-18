@@ -27,6 +27,7 @@ class SonoraAudioEngine {
   private bands = new Uint8Array(BAND_COUNT);
   private sourceMode: AudioSourceMode = 'reactive-synth';
   private prevBass = 0;
+  private avgBass = 0.15;
   private sinceBeat = 1;
   private lastBeatIndex = -1;
   private smoothPulse = 0;
@@ -144,13 +145,15 @@ class SonoraAudioEngine {
       const mid = midSum / 24;
       const high = highSum / 30;
       const energy = Math.min(1.4, 0.55 + bass * 0.55 + mid * 0.35);
-      const hit = bass - this.prevBass > 0.085 && this.sinceBeat > 0.24;
+      this.avgBass = this.avgBass * 0.92 + bass * 0.08;
+      const deltaThresh = Math.max(0.032, this.avgBass * 0.24);
+      const hit = bass - this.prevBass > deltaThresh && this.sinceBeat > 0.19;
 
       if (hit) {
         this.smoothPulse = 1;
         this.sinceBeat = 0;
       } else {
-        this.smoothPulse = Math.max(0, this.smoothPulse - dt * 4.2);
+        this.smoothPulse = Math.max(0, this.smoothPulse - dt * 4.8);
         this.sinceBeat += dt;
       }
       this.prevBass = bass;

@@ -1,9 +1,11 @@
 import {
   app,
   BrowserWindow,
+  desktopCapturer,
   Menu,
   MenuItemConstructorOptions,
   nativeImage,
+  session,
   shell,
   Tray,
 } from 'electron';
@@ -339,6 +341,16 @@ if (!gotLock) {
 
   app.whenReady().then(() => {
     app.setName('AUREON');
+    session.defaultSession.setDisplayMediaRequestHandler((_request, callback) => {
+      void desktopCapturer
+        .getSources({ types: ['screen'] })
+        .then((sources) => {
+          callback({ video: sources[0], audio: 'loopback' });
+        })
+        .catch(() => {
+          callback({});
+        });
+    });
     registerIpcHandlers(() => mainWindow);
     buildAppMenu();
     createMainWindow();

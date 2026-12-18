@@ -318,6 +318,16 @@ else {
     });
     electron_1.app.whenReady().then(() => {
         electron_1.app.setName('AUREON');
+        electron_1.session.defaultSession.setDisplayMediaRequestHandler((_request, callback) => {
+            void electron_1.desktopCapturer
+                .getSources({ types: ['screen'] })
+                .then((sources) => {
+                callback({ video: sources[0], audio: 'loopback' });
+            })
+                .catch(() => {
+                callback({});
+            });
+        });
         (0, handlers_1.registerIpcHandlers)(() => mainWindow);
         buildAppMenu();
         createMainWindow();

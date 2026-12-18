@@ -1,7 +1,9 @@
 import { memo, useEffect, useMemo, useState } from 'react';
 import { AnimatePresence, motion } from 'framer-motion';
+import { Radio } from 'lucide-react';
 import { useSyncedLyricIndex } from '@/hooks/useSyncedLyricIndex';
 import { useSonoraStore } from '@/store/useSonoraStore';
+import { audioEngine } from '@/utils/audioAnalyser';
 import { getLiveProgressMs, getPlaybackClockSnapshot, subscribePlaybackClock } from '@/utils/playbackClock';
 import { getSongThemeProfile } from '@/utils/songThemeProfile';
 
@@ -97,6 +99,21 @@ export const PartyLyricsStage = memo(function PartyLyricsStage() {
     };
   }, [lyrics?.isSynced, activeLine, nextLine?.timeMs, track?.durationMs, words.length, lyricOffsetMs]);
 
+  const [liveAudio, setLiveAudio] = useState(() => audioEngine.isLiveActive());
+
+  useEffect(() => audioEngine.subscribe(() => setLiveAudio(audioEngine.isLiveActive())), []);
+
+  const toggleLiveAudio = async () => {
+    if (audioEngine.isLiveActive()) {
+      audioEngine.disableLive();
+      return;
+    }
+    const ok = await audioEngine.enableSystemAudio();
+    if (!ok) {
+      await audioEngine.enableMicrophone();
+    }
+  };
+
   if (!track) return null;
 
   if (isLoading) {
@@ -124,6 +141,20 @@ export const PartyLyricsStage = memo(function PartyLyricsStage() {
 
   return (
     <div className="pointer-events-none relative flex h-full w-full flex-col items-center justify-end px-4 pb-6 text-center select-none">
+      {/* One-click Real-Time Audio Beat Sync toggle */}
+      <button
+        type="button"
+        onClick={() => void toggleLiveAudio()}
+        title={liveAudio ? 'Using live audio FFT beat sync (click to switch to clock sync)' : 'Enable real-time System Audio / Mic beat sync'}
+        className={`pointer-events-auto absolute right-5 top-3 z-20 flex items-center gap-1.5 rounded-full border px-3 py-1 text-[11px] font-medium backdrop-blur-md transition-all ${
+          liveAudio
+            ? 'border-emerald-400/40 bg-emerald-500/20 text-emerald-200'
+            : 'border-white/12 bg-black/45 text-white/60 hover:border-white/25 hover:text-white'
+        }`}
+      >
+        <Radio className={`h-3 w-3 ${liveAudio ? 'animate-pulse text-emerald-300' : ''}`} />
+        <span>{liveAudio ? 'Live Audio Sync' : 'Sync Live Audio'}</span>
+      </button>
       <AnimatePresence mode="wait">
         <motion.div
           key={`${track.id}-${activeIndex}`}

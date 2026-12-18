@@ -190,13 +190,15 @@ export default function PartyScene({
     const active = isPlaying && !reducedMotion;
     const pulse = active ? a.beatPulse : 0;
     const level = a.bands.reduce((sum, v) => sum + v, 0) / ((a.bands.length || 1) * 255);
-    const cue = direct(dt, level, pulse, !audioEngine.isLiveActive());
+    const cue = a.isLiveAudio
+      ? direct(dt, level, pulse, false)
+      : { kick: a.beatHit, drop: false, dim: 0, burst: 0, rush: 0 };
     const dim = active ? cue.dim : 0;
     const burst = active ? cue.burst : 0;
     const rush = active ? cue.rush : 0;
 
     if (active && (cue.drop || (a.beatHit && a.isBarDownbeat && dim < 0.35))) {
-      flicker.current = cue.drop ? 1.35 : 1.0;
+      flicker.current = cue.drop ? 1.35 : 1.05;
       [corridorTheme.tunnel.core, corridorTheme.tunnel.barB, corridorTheme.tunnel.barA].forEach((c, i) =>
         setTimeout(() => rings.fire(c, cue.drop ? 3 : 2.1), i * 110)
       );
@@ -211,12 +213,12 @@ export default function PartyScene({
     const target = reducedMotion
       ? 2
       : isPlaying
-        ? ((10 + a.bass * 15) * bpmScale + rush * 16 + burst * 30) * (1 - dim * 0.65)
+        ? ((10 + a.bass * (a.isLiveAudio ? 24 : 15)) * bpmScale + rush * 16 + burst * 30) * (1 - dim * 0.65)
         : 2.5;
-    speed.current += (target - speed.current) * (1 - Math.exp(-dt * 4));
+    speed.current += (target - speed.current) * (1 - Math.exp(-dt * (a.isLiveAudio ? 8 : 5)));
     tunnel.update(dt, speed.current, pulse + flicker.current + burst * 1.4 - dim * 1.0);
     journey.update(dt, reducedMotion ? 2 : speed.current, portalColor, streakColor);
-    camera.fov = 76 + pulse * 4 + rush * 6 + burst * 10;
+    camera.fov = 76 + pulse * 4.5 + rush * 6 + burst * 10;
     camera.updateProjectionMatrix();
     camera.position.set(0, 0, 0);
     camera.rotation.z = reducedMotion ? 0 : Math.sin(clock.elapsedTime * 0.25) * 0.05;
