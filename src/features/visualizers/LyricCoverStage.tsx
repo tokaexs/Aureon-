@@ -3,6 +3,7 @@ import { useSyncedLyricIndex } from '@/hooks/useSyncedLyricIndex';
 import { getElectronAPI } from '@/services/electronBridge';
 import { selectShouldHideFullscreenHud, useSonoraStore } from '@/store/useSonoraStore';
 import { audioEngine } from '@/utils/audioAnalyser';
+import { formatDuration } from '@/utils/format';
 import { getLiveProgressMs } from '@/utils/playbackClock';
 
 type BuildMode = 'swarm' | 'vortex' | 'bloom';
@@ -262,6 +263,14 @@ export function LyricCoverStage() {
 
   const buildMode = 'swarm' as BuildMode;
   const [grid, setGrid] = useState<MosaicGrid | null>(null);
+  const [progressMs, setProgressMs] = useState(() => getLiveProgressMs());
+
+  useEffect(() => {
+    const id = window.setInterval(() => {
+      setProgressMs(getLiveProgressMs());
+    }, 250);
+    return () => window.clearInterval(id);
+  }, []);
 
   const dims = useMemo(() => {
     if (performanceMode === 'low') return { cols: 40, rows: 30 };
@@ -1137,7 +1146,7 @@ export function LyricCoverStage() {
           hideHud ? 'opacity-0 translate-y-3' : 'opacity-100 translate-y-0'
         }`}
       >
-        <div className="flex min-h-[28px] max-w-2xl items-center justify-center text-center">
+        <div className="flex min-h-[28px] max-w-2xl flex-col items-center justify-center gap-1 text-center">
           {activeLyricText ? (
             <p
               className="truncate font-display text-sm sm:text-base font-semibold tracking-wide text-white"
@@ -1151,6 +1160,21 @@ export function LyricCoverStage() {
             <p className="text-xs uppercase tracking-[0.22em] text-white/45">
               {track ? `${track.title} • ${track.artist}` : 'Play a track to assemble its floating cover'}
             </p>
+          )}
+          {track && (
+            <div className="flex items-center gap-2 font-mono text-[9.5px] tabular-nums tracking-[0.12em] text-white/45">
+              <span className="text-white/70">{formatDuration(progressMs)}</span>
+              <span className="h-[1.5px] w-14 overflow-hidden rounded-full bg-white/15">
+                <span
+                  className="block h-full rounded-full transition-[width] duration-200 ease-linear"
+                  style={{
+                    width: `${Math.min(100, Math.max(0, (progressMs / Math.max(1, track.durationMs)) * 100))}%`,
+                    backgroundColor: palette.primary || '#a78bfa',
+                  }}
+                />
+              </span>
+              <span>{formatDuration(track.durationMs)}</span>
+            </div>
           )}
         </div>
       </div>
