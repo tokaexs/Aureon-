@@ -1,4 +1,4 @@
-import { AppWindow, BookOpen, Box, Code2, CreditCard, Disc3, Droplets, Flame, Globe2, Image, Leaf, MicVocal, Newspaper, Orbit, Sparkles, Star, Terminal, WandSparkles, Waves, Zap } from 'lucide-react';
+import { AppWindow, Atom, BookOpen, Box, Code2, CreditCard, Disc3, Droplets, Flame, Globe2, Image, Leaf, MicVocal, Newspaper, Orbit, Sparkles, Star, Terminal, WandSparkles, Waves, Zap } from 'lucide-react';
 import type { VisualizerMode } from '@/types/sonora';
 
 export interface ThemeDefinition {
@@ -241,6 +241,18 @@ export const THEME_REGISTRY: ThemeDefinition[] = [
     tags: ['3D Castle', '4 Houses', 'Spell Energy'],
     tintClass: 'from-amber-500/22 via-red-800/14 to-emerald-900/10',
     icon: WandSparkles,
+  },
+  {
+    id: 'periodic-table',
+    label: 'Periodic Table',
+    shortLabel: 'Elements',
+    title: 'ELEMENTAL',
+    subtitle: 'Atomic Orbitals, Audio Spectrum Matrix & Element-Fused Lyrics',
+    description:
+      'A live 118-element audio-reactive matrix and 3D Bohr orbital visualizer where the playing lyric fuses with real periodic table tiles.',
+    tags: ['Element Lyrics', '118-Tile Matrix', 'Bohr Orbitals'],
+    tintClass: 'from-cyan-400/20 via-emerald-500/10 to-transparent',
+    icon: Atom,
   },
 ];
 

@@ -39,6 +39,7 @@ export interface StoredSettings {
     | 'dj'
     | 'plasma-wave'
     | 'lyric-cover'
+    | 'periodic-table'
     | 'hogwarts';
   animationIntensity: number;
   performanceMode: 'high' | 'balanced' | 'low';

@@ -321,6 +321,7 @@ function SonoraShell() {
           visualizer === 'code-ide' ||
           visualizer === 'crt-code' ||
           visualizer === 'orbit-kinetic' ||
+          visualizer === 'periodic-table' ||
           visualizer === 'hogwarts'
           ? visualizer
           : 'lyrics'

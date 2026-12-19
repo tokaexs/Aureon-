@@ -54,6 +54,9 @@ const PlasmaWaveStage = lazy(() =>
 const LyricCoverStage = lazy(() =>
   import('./LyricCoverStage').then((m) => ({ default: m.LyricCoverStage }))
 );
+const PeriodicTableStage = lazy(() =>
+  import('./PeriodicTableStage').then((m) => ({ default: m.PeriodicTableStage }))
+);
 
 interface VisualEngineProps {
   modeOverride?: VisualizerMode;
@@ -151,7 +154,8 @@ export const VisualEngine = memo(function VisualEngine({
     activeMode === 'studio-ui' ||
     activeMode === 'code-ide' ||
     activeMode === 'crt-code' ||
-    activeMode === 'orbit-kinetic';
+    activeMode === 'orbit-kinetic' ||
+    activeMode === 'periodic-table';
   const lowPerformance = performanceMode === 'low';
 
   const dpr: [number, number] = useMemo(() => {
@@ -214,6 +218,7 @@ export const VisualEngine = memo(function VisualEngine({
           {activeMode === 'code-ide' && <CodeIDEStage />}
           {activeMode === 'crt-code' && <CRTCodeStage />}
           {activeMode === 'orbit-kinetic' && <OrbitKineticStage />}
+          {activeMode === 'periodic-table' && <PeriodicTableStage />}
         </Suspense>
       ) : (
         <>

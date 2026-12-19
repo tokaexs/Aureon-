@@ -17,7 +17,8 @@ export type VisualizerMode =
   | 'dj'
   | 'plasma-wave'
   | 'lyric-cover'
-  | 'hogwarts';
+  | 'hogwarts'
+  | 'periodic-table';
 
 export type HogwartsHouseId = 'gryffindor' | 'slytherin' | 'ravenclaw' | 'hufflepuff';
 export type HogwartsHouseOverride = 'auto' | HogwartsHouseId;

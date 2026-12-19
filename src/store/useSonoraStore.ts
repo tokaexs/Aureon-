@@ -63,6 +63,7 @@ const ALL_VALID_THEMES = new Set<VisualizerMode>([
   'crt-code',
   'orbit-kinetic',
   'hogwarts',
+  'periodic-table',
 ]);
 
 function loadStoredTopBarThemes(): VisualizerMode[] {
