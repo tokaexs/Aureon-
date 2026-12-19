@@ -1,4 +1,4 @@
-import { AppWindow, BookOpen, Box, Code2, CreditCard, Disc3, Droplets, Flame, Globe2, Leaf, MicVocal, Newspaper, Orbit, Sparkles, Star, Terminal, WandSparkles, Waves, Zap } from 'lucide-react';
+import { AppWindow, BookOpen, Box, Code2, CreditCard, Disc3, Droplets, Flame, Globe2, Image, Leaf, MicVocal, Newspaper, Orbit, Sparkles, Star, Terminal, WandSparkles, Waves, Zap } from 'lucide-react';
 import type { VisualizerMode } from '@/types/sonora';
 
 export interface ThemeDefinition {
@@ -157,6 +157,18 @@ export const THEME_REGISTRY: ThemeDefinition[] = [
     tags: ['WebGL Shader', 'Smoke Wave', 'Audio Reactive'],
     tintClass: 'from-cyan-500/24 via-fuchsia-500/18 to-transparent',
     icon: Waves,
+  },
+  {
+    id: 'lyric-cover',
+    label: 'Lyric Cover',
+    shortLabel: 'Lyric Art',
+    title: 'LYRIC COVER',
+    subtitle: 'Floating Album Cover Formed by Flying Lyrics',
+    description:
+      'A levitating album cover in deep space assembled live as lyrics fly in from every direction and lock into the artwork from 0% to 100%.',
+    tags: ['360° Fly-In', 'Floating Cover', 'Lyric Mosaic'],
+    tintClass: 'from-amber-500/20 via-fuchsia-600/16 to-cyan-500/12',
+    icon: Image,
   },
   {
     id: 'desktop-editorial',

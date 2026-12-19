@@ -274,24 +274,14 @@ export function PlasmaWaveStage() {
   }, [themePreset, mood, profile.seed, palette]);
 
   const { lyrics, activeIndex: activeIdx } = useSyncedLyricIndex();
-  const lyricWindow = useMemo(() => {
-    if (!lyrics?.isSynced || !lyrics.lines.length) {
-      return { prev: null, current: null, next: null };
-    }
-    const lines = lyrics.lines;
-    return {
-      prev: activeIdx > 0 ? lines[activeIdx - 1]?.text?.trim() || null : null,
-      current: activeIdx >= 0 ? lines[activeIdx]?.text?.trim() || null : null,
-      next:
-        activeIdx >= 0 && activeIdx + 1 < lines.length
-          ? lines[activeIdx + 1]?.text?.trim() || null
-          : null,
-    };
+  const currentLyric = useMemo(() => {
+    if (!lyrics || !lyrics.lines.length || activeIdx < 0) return null;
+    return lyrics.lines[activeIdx]?.text?.trim() || null;
   }, [lyrics, activeIdx]);
 
   const currentWords = useMemo(
-    () => (lyricWindow.current ? lyricWindow.current.split(/\s+/).filter(Boolean) : []),
-    [lyricWindow]
+    () => (currentLyric ? currentLyric.split(/\s+/).filter(Boolean) : []),
+    [currentLyric]
   );
 
   const liveRef = useRef({
@@ -462,99 +452,50 @@ export function PlasmaWaveStage() {
     <div className="relative h-full w-full overflow-hidden bg-[#020105] select-none">
       <canvas ref={canvasRef} className="absolute inset-0 h-full w-full block" />
 
-      {/* Minimal top-center glass track identity pill */}
-      {track && (
-        <div className="pointer-events-none absolute inset-x-0 top-16 sm:top-[72px] flex justify-center px-6">
-          <div className="inline-flex items-center gap-2.5 rounded-full border border-white/12 bg-black/40 px-3.5 py-1.5 backdrop-blur-xl shadow-[0_8px_32px_rgba(0,0,0,0.45)]">
-            {track.albumArtUrl && (
-              <img
-                src={track.albumArtUrl}
-                alt={track.album}
-                className="h-5 w-5 rounded-full object-cover ring-1 ring-white/25"
-              />
-            )}
-            <span className="max-w-[200px] truncate text-[11px] font-semibold text-white/90">
-              {track.title}
-            </span>
-            <span className="text-white/30">•</span>
-            <span className="max-w-[160px] truncate text-[11px] text-white/55">
-              {track.artist}
-            </span>
-          </div>
-        </div>
-      )}
+      {/* Soft dark atmospheric contrast scrim behind the active lyric */}
+      <div
+        className="pointer-events-none absolute inset-0"
+        style={{
+          background:
+            'radial-gradient(ellipse 74% 36% at 50% 37%, rgba(2,1,8,0.62) 0%, rgba(2,1,8,0.22) 56%, transparent 100%)',
+        }}
+      />
 
-      {/* Premium kinetic synced lyrics floating above the plasma spine */}
-      {lyricWindow.current && (
-        <div className="pointer-events-none absolute inset-x-0 top-[14%] bottom-[52%] flex flex-col items-center justify-end gap-3 px-6 sm:px-12 text-center">
-          <AnimatePresence mode="wait">
-            {lyricWindow.prev && (
-              <motion.p
-                key={`prev-${activeIdx}`}
-                initial={{ opacity: 0, y: 12 }}
-                animate={{ opacity: 0.34, y: 0 }}
-                exit={{ opacity: 0, y: -12 }}
-                transition={{ duration: 0.35, ease: [0.22, 1, 0.36, 1] }}
-                className="max-w-2xl truncate text-sm sm:text-base font-medium tracking-wide text-cyan-100/80 blur-[0.4px]"
-              >
-                {lyricWindow.prev}
-              </motion.p>
-            )}
-          </AnimatePresence>
-
+      {/* Currently playing lyric ONLY floating above the plasma spine */}
+      {currentLyric && (
+        <div className="pointer-events-none absolute inset-x-0 top-[16%] bottom-[52%] flex items-center justify-center px-6 sm:px-12 text-center">
           <AnimatePresence mode="wait">
             <motion.div
               key={`curr-${activeIdx}`}
-              initial={{ opacity: 0, y: 16, scale: 0.96 }}
+              initial={{ opacity: 0, y: 14, scale: 0.96 }}
               animate={{ opacity: 1, y: 0, scale: 1 }}
-              exit={{ opacity: 0, y: -18, scale: 0.97, filter: 'blur(6px)' }}
-              transition={{ duration: 0.36, ease: [0.22, 1, 0.36, 1] }}
-              className="flex max-w-4xl flex-wrap items-center justify-center gap-x-[0.3em] gap-y-1 font-display text-2xl sm:text-4xl md:text-[2.75rem] font-bold leading-[1.15] tracking-tight"
+              exit={{ opacity: 0, y: -12, scale: 0.98 }}
+              transition={{ duration: 0.22, ease: [0.22, 1, 0.36, 1] }}
+              className="flex max-w-4xl flex-wrap items-center justify-center gap-x-[0.3em] gap-y-1 font-display text-3xl sm:text-5xl md:text-[3.1rem] font-bold leading-[1.15] tracking-tight text-white"
               style={{
-                filter: `drop-shadow(0 0 ${18 + beatGlow * 26}px rgba(${activeTheme.glowA},${
-                  0.45 + beatGlow * 0.35
-                })) drop-shadow(0 0 ${28 + beatGlow * 20}px rgba(${activeTheme.glowB},${
-                  0.25 + beatGlow * 0.25
-                }))`,
+                textShadow: `0 2px 6px rgba(0,0,0,0.96), 0 6px 26px rgba(0,0,0,0.88), 0 0 ${
+                  18 + beatGlow * 24
+                }px rgba(${activeTheme.glowA}, ${0.55 + beatGlow * 0.3}), 0 0 ${
+                  32 + beatGlow * 20
+                }px rgba(${activeTheme.glowB}, 0.35)`,
               }}
             >
               {currentWords.map((word, idx) => (
                 <motion.span
                   key={`${activeIdx}-${idx}`}
-                  initial={{ opacity: 0, y: 12, filter: 'blur(6px)' }}
-                  animate={{ opacity: 1, y: 0, filter: 'blur(0px)' }}
+                  initial={{ opacity: 0, y: 10 }}
+                  animate={{ opacity: 1, y: 0 }}
                   transition={{
-                    duration: 0.32,
-                    delay: Math.min(idx * 0.045, 0.32),
+                    duration: 0.22,
+                    delay: Math.min(idx * 0.032, 0.22),
                     ease: [0.22, 1, 0.36, 1],
                   }}
-                  style={{
-                    backgroundImage: `linear-gradient(90deg, ${activeTheme.cssFrom}, #ffffff, ${activeTheme.cssTo})`,
-                  }}
-                  className="bg-clip-text text-transparent"
+                  className="text-white"
                 >
                   {word}
                 </motion.span>
               ))}
             </motion.div>
-          </AnimatePresence>
-        </div>
-      )}
-
-      {/* Upcoming preview line gracefully positioned just below the plasma spine */}
-      {lyricWindow.next && (
-        <div className="pointer-events-none absolute inset-x-0 top-[63%] flex justify-center px-6 sm:px-12 text-center">
-          <AnimatePresence mode="wait">
-            <motion.p
-              key={`next-${activeIdx}`}
-              initial={{ opacity: 0, y: 12 }}
-              animate={{ opacity: 0.42, y: 0 }}
-              exit={{ opacity: 0, y: -10 }}
-              transition={{ duration: 0.35, ease: [0.22, 1, 0.36, 1] }}
-              className="max-w-2xl truncate text-base sm:text-lg font-medium tracking-wide text-white/75 drop-shadow-[0_0_16px_rgba(232,121,249,0.28)]"
-            >
-              {lyricWindow.next}
-            </motion.p>
           </AnimatePresence>
         </div>
       )}

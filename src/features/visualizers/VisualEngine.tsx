@@ -51,6 +51,9 @@ const DJModeStage = lazy(() =>
 const PlasmaWaveStage = lazy(() =>
   import('./PlasmaWaveStage').then((m) => ({ default: m.PlasmaWaveStage }))
 );
+const LyricCoverStage = lazy(() =>
+  import('./LyricCoverStage').then((m) => ({ default: m.LyricCoverStage }))
+);
 
 interface VisualEngineProps {
   modeOverride?: VisualizerMode;
@@ -143,6 +146,7 @@ export const VisualEngine = memo(function VisualEngine({
     activeMode === 'neon-cards' ||
     activeMode === 'dj' ||
     activeMode === 'plasma-wave' ||
+    activeMode === 'lyric-cover' ||
     activeMode === 'desktop-editorial' ||
     activeMode === 'studio-ui' ||
     activeMode === 'code-ide' ||
@@ -204,6 +208,7 @@ export const VisualEngine = memo(function VisualEngine({
           {activeMode === 'neon-cards' && <NeonCardsStage />}
           {activeMode === 'dj' && <DJModeStage />}
           {activeMode === 'plasma-wave' && <PlasmaWaveStage />}
+          {activeMode === 'lyric-cover' && <LyricCoverStage />}
           {activeMode === 'desktop-editorial' && <EditorialOSStage />}
           {activeMode === 'studio-ui' && <StudioUIStage />}
           {activeMode === 'code-ide' && <CodeIDEStage />}

@@ -61,7 +61,14 @@ const api = {
     get: () => ipcRenderer.invoke('settings:get'),
     update: (partial: Record<string, unknown>) => ipcRenderer.invoke('settings:update', partial),
   },
+  dj: {
+    searchTracks: (query: string) => ipcRenderer.invoke('dj:search-tracks', query),
+    resolveTrackAudio: (title: string, artist: string) =>
+      ipcRenderer.invoke('dj:resolve-track-audio', title, artist),
+    fetchAudioBytes: (url: string) => ipcRenderer.invoke('dj:fetch-audio-bytes', url),
+  },
   system: {
+    fetchImageDataUrl: (url: string) => ipcRenderer.invoke('system:fetch-image-data-url', url),
     openExternal: (url: string) => ipcRenderer.invoke('system:open-external', url),
     checkForUpdates: () => ipcRenderer.invoke('system:check-updates'),
   },

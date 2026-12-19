@@ -46,7 +46,13 @@ const api = {
         get: () => electron_1.ipcRenderer.invoke('settings:get'),
         update: (partial) => electron_1.ipcRenderer.invoke('settings:update', partial),
     },
+    dj: {
+        searchTracks: (query) => electron_1.ipcRenderer.invoke('dj:search-tracks', query),
+        resolveTrackAudio: (title, artist) => electron_1.ipcRenderer.invoke('dj:resolve-track-audio', title, artist),
+        fetchAudioBytes: (url) => electron_1.ipcRenderer.invoke('dj:fetch-audio-bytes', url),
+    },
     system: {
+        fetchImageDataUrl: (url) => electron_1.ipcRenderer.invoke('system:fetch-image-data-url', url),
         openExternal: (url) => electron_1.ipcRenderer.invoke('system:open-external', url),
         checkForUpdates: () => electron_1.ipcRenderer.invoke('system:check-updates'),
     },

@@ -1,5 +1,11 @@
 import { app, BrowserWindow, ipcMain, IpcMainInvokeEvent, shell } from 'electron';
 import { getWindowState, setAppFullscreen } from '../services/fullscreen';
+import {
+  fetchAudioBytes,
+  fetchImageDataUrl,
+  resolveTrackAudio,
+  searchDjTracks,
+} from '../services/djAudio';
 import { fetchLyricsForTrack } from '../services/lyrics';
 import {
   controlPlayback,
@@ -217,7 +223,28 @@ export function registerIpcHandlers(getMainWindow: () => BrowserWindow | null): 
     return saved;
   });
 
+  // DJ Dual-Deck Audio Proxy
+  ipcMain.handle('dj:search-tracks', async (event, query?: unknown) => {
+    assertTrustedSender(event);
+    return searchDjTracks(String(query || ''));
+  });
+
+  ipcMain.handle('dj:resolve-track-audio', async (event, title?: unknown, artist?: unknown) => {
+    assertTrustedSender(event);
+    return resolveTrackAudio(String(title || ''), String(artist || ''));
+  });
+
+  ipcMain.handle('dj:fetch-audio-bytes', async (event, url?: unknown) => {
+    assertTrustedSender(event);
+    return fetchAudioBytes(String(url || ''));
+  });
+
   // System
+  ipcMain.handle('system:fetch-image-data-url', async (event, url?: unknown) => {
+    assertTrustedSender(event);
+    return fetchImageDataUrl(String(url || ''));
+  });
+
   ipcMain.handle('system:open-external', async (event, rawUrl: unknown) => {
     assertTrustedSender(event);
     if (typeof rawUrl !== 'string') return;

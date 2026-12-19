@@ -290,6 +290,7 @@ export function NowPlayingPage({ onControl }: NowPlayingPageProps) {
             visualizer === 'neon-cards' ||
             visualizer === 'dj' ||
             visualizer === 'plasma-wave' ||
+            visualizer === 'lyric-cover' ||
             visualizer === 'desktop-editorial' ||
             visualizer === 'studio-ui' ||
             visualizer === 'code-ide' ||
@@ -487,9 +488,10 @@ export function NowPlayingPage({ onControl }: NowPlayingPageProps) {
       </div>
 
       {/* Bottom Floating Player Card + Separate Volume/Stage Pill */}
+      {visualizer !== 'dj' && visualizer !== 'universe' && (
       <div
         className={`relative z-20 mx-auto w-full max-w-[1160px] flex items-end justify-between gap-4 pt-2 transition-[transform,opacity] duration-300 ease-[cubic-bezier(0.22,1,0.36,1)] ${
-          hideHud || miniPlayer || visualizer === 'dj' ? 'translate-y-8 opacity-0 pointer-events-none' : 'translate-y-0 opacity-100 pointer-events-auto'
+          hideHud || miniPlayer ? 'translate-y-8 opacity-0 pointer-events-none' : 'translate-y-0 opacity-100 pointer-events-auto'
         }`}
       >
         <div className="flex-1 min-w-0 rounded-[24px] sonora-glass-panel px-5 py-3.5">
@@ -787,6 +789,7 @@ export function NowPlayingPage({ onControl }: NowPlayingPageProps) {
           </GlassButtonGroup>
         </div>
       </div>
+      )}
     </section>
   );
 }

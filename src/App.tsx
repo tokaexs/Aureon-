@@ -106,6 +106,15 @@ function SonoraShell() {
     [refreshAll]
   );
 
+  useEffect(() => {
+    const onRefreshPlayback = (e: Event) => {
+      const detail = (e as CustomEvent<{ delayMs?: number }>).detail;
+      scheduleRefresh(detail?.delayMs ?? 350);
+    };
+    window.addEventListener('sonora:refresh-playback', onRefreshPlayback);
+    return () => window.removeEventListener('sonora:refresh-playback', onRefreshPlayback);
+  }, [scheduleRefresh]);
+
   const handlePlaybackControl = useCallback(
     async (action: PlaybackAction, value?: number) => {
       if (action === 'shuffle') {
@@ -306,6 +315,7 @@ function SonoraShell() {
           visualizer === 'neon-cards' ||
           visualizer === 'dj' ||
           visualizer === 'plasma-wave' ||
+          visualizer === 'lyric-cover' ||
           visualizer === 'desktop-editorial' ||
           visualizer === 'studio-ui' ||
           visualizer === 'code-ide' ||

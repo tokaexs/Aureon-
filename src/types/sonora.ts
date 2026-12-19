@@ -16,6 +16,7 @@ export type VisualizerMode =
   | 'orbit-kinetic'
   | 'dj'
   | 'plasma-wave'
+  | 'lyric-cover'
   | 'hogwarts';
 
 export type HogwartsHouseId = 'gryffindor' | 'slytherin' | 'ravenclaw' | 'hufflepuff';
@@ -216,6 +217,17 @@ export interface WindowStateInfo {
   appVersion: string;
 }
 
+export interface DjTrackCandidate {
+  id: string;
+  title: string;
+  artist: string;
+  album: string;
+  albumArtUrl: string;
+  durationMs: number;
+  previewUrl: string;
+  source: 'itunes' | 'deezer';
+}
+
 export interface SonoraElectronAPI {
   window: {
     minimize: () => Promise<void>;
@@ -270,7 +282,15 @@ export interface SonoraElectronAPI {
     get: () => Promise<SonoraSettings>;
     update: (partial: Partial<SonoraSettings>) => Promise<SonoraSettings>;
   };
+  dj: {
+    searchTracks: (query: string) => Promise<DjTrackCandidate[]>;
+    resolveTrackAudio: (title: string, artist: string) => Promise<DjTrackCandidate | null>;
+    fetchAudioBytes: (
+      url: string
+    ) => Promise<{ ok: boolean; bytes?: Uint8Array; mimeType?: string; error?: string }>;
+  };
   system: {
+    fetchImageDataUrl: (url: string) => Promise<{ ok: boolean; dataUrl?: string; error?: string }>;
     openExternal: (url: string) => Promise<void>;
     checkForUpdates: () => Promise<{ available: boolean; currentVersion: string; message: string }>;
   };

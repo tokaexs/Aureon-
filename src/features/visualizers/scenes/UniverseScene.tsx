@@ -2,6 +2,7 @@ import { useCallback, useEffect, useLayoutEffect, useMemo, useRef } from 'react'
 import { useFrame, useThree, ThreeEvent } from '@react-three/fiber';
 import * as THREE from 'three';
 import { Reflector } from 'three/examples/jsm/objects/Reflector.js';
+import { toast } from '@/components/liquid-glass/glass-toast';
 import { getElectronAPI } from '@/services/electronBridge';
 import { useSonoraStore } from '@/store/useSonoraStore';
 import { ArtworkPalette } from '@/types/sonora';
@@ -1045,7 +1046,7 @@ interface UIState {
   dur: number;
   playing: boolean;
   vol: number;
-  hover?: 'prev' | 'play' | 'next' | 'seek' | 'vol' | null;
+  hover?: 'prev' | 'play' | 'next' | 'seek' | 'vol' | 'mute' | null;
 }
 
 function rr(ctx: CanvasRenderingContext2D, x: number, y: number, w: number, h: number, r: number) {
@@ -1234,10 +1235,18 @@ function drawUI(ctx: CanvasRenderingContext2D, ui: UIState) {
 
   // volume
   const vy = Y(VOL.y);
-  ctx.strokeStyle = 'rgba(255,255,255,0.8)';
-  ctx.fillStyle = 'rgba(255,255,255,0.8)';
-  ctx.lineWidth = 4;
   const sx = X(1.9);
+  const isMuted = ui.vol <= 0.005;
+  ctx.save();
+  if (ui.hover === 'mute') {
+    ctx.fillStyle = 'rgba(255,255,255,0.14)';
+    ctx.beginPath();
+    ctx.arc(sx, vy, 30, 0, Math.PI * 2);
+    ctx.fill();
+  }
+  ctx.strokeStyle = isMuted ? 'rgba(255,120,145,0.95)' : ui.hover === 'mute' ? '#ffffff' : 'rgba(255,255,255,0.85)';
+  ctx.fillStyle = isMuted ? 'rgba(255,120,145,0.95)' : ui.hover === 'mute' ? '#ffffff' : 'rgba(255,255,255,0.85)';
+  ctx.lineWidth = 4;
   ctx.beginPath();
   ctx.moveTo(sx - 14, vy - 7);
   ctx.lineTo(sx - 6, vy - 7);
@@ -1247,9 +1256,25 @@ function drawUI(ctx: CanvasRenderingContext2D, ui: UIState) {
   ctx.lineTo(sx - 14, vy + 7);
   ctx.closePath();
   ctx.fill();
-  ctx.beginPath();
-  ctx.arc(sx + 6, vy, 10, -0.9, 0.9);
-  ctx.stroke();
+  if (isMuted) {
+    ctx.lineCap = 'round';
+    ctx.beginPath();
+    ctx.moveTo(sx + 13, vy - 8);
+    ctx.lineTo(sx + 25, vy + 8);
+    ctx.moveTo(sx + 25, vy - 8);
+    ctx.lineTo(sx + 13, vy + 8);
+    ctx.stroke();
+  } else {
+    ctx.beginPath();
+    ctx.arc(sx + 6, vy, 10, -0.9, 0.9);
+    ctx.stroke();
+    if (ui.vol > 0.5) {
+      ctx.beginPath();
+      ctx.arc(sx + 6, vy, 18, -0.75, 0.75);
+      ctx.stroke();
+    }
+  }
+  ctx.restore();
 
   const vx0 = X(VOL.x0);
   const vx1 = X(VOL.x1);
@@ -1487,9 +1512,15 @@ function GlassPlayer({
   const cardRim = useRef<THREE.LineLoop>(null);
   const barsRef = useRef<THREE.InstancedMesh>(null);
 
-  const local = useRef({ pos: 134, vol: 0.75 });
-  const volNow = useRef(0.75);
+  const { camera, size } = useThree();
+  const initialVol = typeof volume === 'number' ? THREE.MathUtils.clamp(volume, 0, 1) : 0.75;
+  const local = useRef({ pos: 134, vol: initialVol });
+  const volNow = useRef(initialVol);
+  const lastLocalVolAt = useRef(0);
+  const lastNonZeroVol = useRef(initialVol > 0.01 ? initialVol : 0.75);
+  const lastSeekAt = useRef(0);
   const dragging = useRef<null | 'seek' | 'vol' | 'knob'>(null);
+  const dragInfo = useRef<{ startX: number; startY: number; startVal: number; widthPx: number; latestFrac: number } | null>(null);
   const lastDraw = useRef<{ sig: string; hover: UIState['hover']; t: number }>({
     sig: '',
     hover: null,
@@ -1499,8 +1530,8 @@ function GlassPlayer({
   const glow = useMemo(() => getGlowTexture(), []);
   const sheen = useMemo(() => getSheenTexture(), []);
 
-  const live = useRef({ track, volume, isPlaying, useLiveClock });
-  live.current = { track, volume, isPlaying, useLiveClock };
+  const live = useRef({ track, volume, isPlaying, useLiveClock, onSeek, onVolumeChange });
+  live.current = { track, volume, isPlaying, useLiveClock, onSeek, onVolumeChange };
 
   /* geometry */
   const slab = useMemo(() => slabGeo(W, H, R, DEPTH, BEV), []);
@@ -1603,17 +1634,76 @@ function GlassPlayer({
     []
   );
 
-  const setVolume = (v: number) => {
+  const setVolume = useCallback((v: number) => {
     const c = THREE.MathUtils.clamp(v, 0, 1);
     local.current.vol = c;
-    onVolumeChange?.(c);
-  };
-  const seekTo = (f: number) => {
+    volNow.current = c;
+    lastLocalVolAt.current = Date.now();
+    if (c > 0.01) lastNonZeroVol.current = c;
+    live.current.onVolumeChange?.(c);
+  }, []);
+
+  const seekTo = useCallback((f: number) => {
     const dur = live.current.track?.duration ?? 278;
     const c = THREE.MathUtils.clamp(f, 0, 1);
     local.current.pos = c * dur;
-    onSeek?.(c);
-  };
+    lastSeekAt.current = Date.now();
+    live.current.onSeek?.(c);
+  }, []);
+
+  const barPixelWidth = useCallback(
+    (x0: number, x1: number, y: number) => {
+      const g = root.current;
+      if (!g) return 180;
+      g.updateMatrixWorld();
+      const a = new THREE.Vector3(x0, y, FRONT + 0.03).applyMatrix4(g.matrixWorld).project(camera);
+      const b = new THREE.Vector3(x1, y, FRONT + 0.03).applyMatrix4(g.matrixWorld).project(camera);
+      const px = Math.abs(b.x - a.x) * (size.width * 0.5);
+      return Math.max(80, px);
+    },
+    [camera, size.width]
+  );
+
+  useEffect(() => {
+    const onMove = (ev: PointerEvent) => {
+      const mode = dragging.current;
+      const info = dragInfo.current;
+      if (!mode || !info) return;
+      if (mode === 'knob') {
+        const delta = (ev.clientX - info.startX - (ev.clientY - info.startY)) / 180;
+        setVolume(info.startVal + delta);
+      } else if (mode === 'vol') {
+        const next = info.startVal + (ev.clientX - info.startX) / info.widthPx;
+        setVolume(next);
+      } else if (mode === 'seek') {
+        const next = THREE.MathUtils.clamp(info.startVal + (ev.clientX - info.startX) / info.widthPx, 0, 1);
+        info.latestFrac = next;
+        const dur = live.current.track?.duration ?? 278;
+        local.current.pos = next * dur;
+        lastSeekAt.current = Date.now();
+      }
+    };
+    const onUp = () => {
+      const mode = dragging.current;
+      const info = dragInfo.current;
+      if (mode === 'seek' && info) {
+        seekTo(info.latestFrac);
+      }
+      if (mode) {
+        dragging.current = null;
+        dragInfo.current = null;
+        document.body.style.cursor = '';
+      }
+    };
+    window.addEventListener('pointermove', onMove);
+    window.addEventListener('pointerup', onUp);
+    window.addEventListener('pointercancel', onUp);
+    return () => {
+      window.removeEventListener('pointermove', onMove);
+      window.removeEventListener('pointerup', onUp);
+      window.removeEventListener('pointercancel', onUp);
+    };
+  }, [seekTo, setVolume]);
 
   useFrame(({ clock, pointer }, delta) => {
     const t = clock.elapsedTime;
@@ -1621,13 +1711,28 @@ function GlassPlayer({
     const a = audio.current;
     const e = ease(intro.current);
     const { track: tr, volume: vv, isPlaying: playing, useLiveClock: liveClock } = live.current;
+    const nowMs = Date.now();
 
     const dur = tr?.duration ?? 278;
-    if (tr?.position === undefined && !liveClock && playing) {
+    const recentlySeeked = dragging.current === 'seek' || nowMs - lastSeekAt.current < 800;
+    if (!recentlySeeked && tr?.position === undefined && !liveClock && playing) {
       local.current.pos = (local.current.pos + dt) % dur;
     }
-    const pos = tr?.position ?? (liveClock ? getLiveProgressMs() / 1000 : local.current.pos);
-    const vol = vv ?? local.current.vol;
+    const pos = recentlySeeked
+      ? local.current.pos
+      : (tr?.position ?? (liveClock ? getLiveProgressMs() / 1000 : local.current.pos));
+
+    if (
+      typeof vv === 'number' &&
+      dragging.current !== 'vol' &&
+      dragging.current !== 'knob' &&
+      nowMs - lastLocalVolAt.current > 1500
+    ) {
+      const clampedRemote = THREE.MathUtils.clamp(vv, 0, 1);
+      local.current.vol = clampedRemote;
+      if (clampedRemote > 0.01) lastNonZeroVol.current = clampedRemote;
+    }
+    const vol = local.current.vol;
     volNow.current = vol;
 
     const state: UIState = {
@@ -1934,19 +2039,25 @@ function GlassPlayer({
             e.stopPropagation();
             capture(e);
             dragging.current = 'knob';
-          }}
-          onPointerMove={(e) => {
-            if (dragging.current !== 'knob') return;
-            const ne = e.nativeEvent;
-            const v = live.current.volume ?? local.current.vol;
-            setVolume(v + (ne.movementX - ne.movementY) * 0.006);
+            dragInfo.current = {
+              startX: e.nativeEvent.clientX,
+              startY: e.nativeEvent.clientY,
+              startVal: local.current.vol,
+              widthPx: 180,
+              latestFrac: 0,
+            };
           }}
           onPointerUp={(e) => {
             dragging.current = null;
+            dragInfo.current = null;
             release(e);
           }}
+          onWheel={(e) => {
+            e.stopPropagation();
+            setVolume(local.current.vol + (e.nativeEvent.deltaY < 0 ? 0.05 : -0.05));
+          }}
         >
-          <circleGeometry args={[0.4, 32]} />
+          <circleGeometry args={[0.42, 32]} />
           <meshBasicMaterial {...hit} />
         </mesh>
       </group>
@@ -1960,24 +2071,62 @@ function GlassPlayer({
             document.body.style.cursor = 'pointer';
           }}
           onPointerOut={() => {
-            hoveredControl.current = null;
-            document.body.style.cursor = '';
+            if (dragging.current !== 'seek') {
+              hoveredControl.current = null;
+              document.body.style.cursor = '';
+            }
           }}
           onPointerDown={(e) => {
             e.stopPropagation();
             capture(e);
+            const initialFrac = e.uv ? THREE.MathUtils.clamp(e.uv.x, 0, 1) : 0;
+            const dur = live.current.track?.duration ?? 278;
+            local.current.pos = initialFrac * dur;
+            lastSeekAt.current = Date.now();
             dragging.current = 'seek';
-            if (e.uv) seekTo(e.uv.x);
-          }}
-          onPointerMove={(e) => {
-            if (dragging.current === 'seek' && e.uv) seekTo(e.uv.x);
+            dragInfo.current = {
+              startX: e.nativeEvent.clientX,
+              startY: e.nativeEvent.clientY,
+              startVal: initialFrac,
+              widthPx: barPixelWidth(SEEK.x0, SEEK.x1, SEEK.y),
+              latestFrac: initialFrac,
+            };
           }}
           onPointerUp={(e) => {
+            if (dragging.current === 'seek' && dragInfo.current) {
+              seekTo(dragInfo.current.latestFrac);
+            }
             dragging.current = null;
+            dragInfo.current = null;
             release(e);
           }}
         >
-          <planeGeometry args={[seekW, 0.4]} />
+          <planeGeometry args={[seekW, 0.52]} />
+          <meshBasicMaterial {...hit} />
+        </mesh>
+
+        {/* Speaker Mute / Unmute hit plane */}
+        <mesh
+          position={[1.9, VOL.y, 0]}
+          onPointerOver={() => {
+            hoveredControl.current = 'mute';
+            document.body.style.cursor = 'pointer';
+          }}
+          onPointerOut={() => {
+            hoveredControl.current = null;
+            document.body.style.cursor = '';
+          }}
+          onClick={(e) => {
+            e.stopPropagation();
+            if (local.current.vol > 0.005) {
+              lastNonZeroVol.current = local.current.vol;
+              setVolume(0);
+            } else {
+              setVolume(lastNonZeroVol.current > 0.01 ? lastNonZeroVol.current : 0.7);
+            }
+          }}
+        >
+          <planeGeometry args={[0.42, 0.48]} />
           <meshBasicMaterial {...hit} />
         </mesh>
 
@@ -1988,24 +2137,36 @@ function GlassPlayer({
             document.body.style.cursor = 'pointer';
           }}
           onPointerOut={() => {
-            hoveredControl.current = null;
-            document.body.style.cursor = '';
+            if (dragging.current !== 'vol') {
+              hoveredControl.current = null;
+              document.body.style.cursor = '';
+            }
           }}
           onPointerDown={(e) => {
             e.stopPropagation();
             capture(e);
+            const initialVol = e.uv ? THREE.MathUtils.clamp(e.uv.x, 0, 1) : local.current.vol;
             dragging.current = 'vol';
-            if (e.uv) setVolume(e.uv.x);
-          }}
-          onPointerMove={(e) => {
-            if (dragging.current === 'vol' && e.uv) setVolume(e.uv.x);
+            dragInfo.current = {
+              startX: e.nativeEvent.clientX,
+              startY: e.nativeEvent.clientY,
+              startVal: initialVol,
+              widthPx: barPixelWidth(VOL.x0, VOL.x1, VOL.y),
+              latestFrac: initialVol,
+            };
+            setVolume(initialVol);
           }}
           onPointerUp={(e) => {
             dragging.current = null;
+            dragInfo.current = null;
             release(e);
           }}
+          onWheel={(e) => {
+            e.stopPropagation();
+            setVolume(local.current.vol + (e.nativeEvent.deltaY < 0 ? 0.05 : -0.05));
+          }}
         >
-          <planeGeometry args={[VOL.x1 - VOL.x0, 0.4]} />
+          <planeGeometry args={[VOL.x1 - VOL.x0, 0.56]} />
           <meshBasicMaterial {...hit} />
         </mesh>
 
@@ -2117,6 +2278,23 @@ export default function UniverseScene({
   const resolvedVolume =
     volumeProp ?? (typeof storeVolume === 'number' ? storeVolume / 100 : undefined);
 
+  const volTimerRef = useRef<number | null>(null);
+  const pendingVolRef = useRef<number | null>(null);
+  const lastVolSentAtRef = useRef(0);
+
+  useEffect(() => {
+    return () => {
+      if (volTimerRef.current) {
+        window.clearTimeout(volTimerRef.current);
+        volTimerRef.current = null;
+      }
+    };
+  }, []);
+
+  const notifyRefresh = useCallback((delayMs = 350) => {
+    window.dispatchEvent(new CustomEvent('sonora:refresh-playback', { detail: { delayMs } }));
+  }, []);
+
   const handleTogglePlay = useCallback(() => {
     if (onTogglePlayProp) {
       onTogglePlayProp();
@@ -2137,8 +2315,11 @@ export default function UniverseScene({
       trackId: storeTrack?.id ?? null,
       forceSnap: true,
     });
-    void providerApi.controlPlayback(nextPlay ? 'play' : 'pause');
-  }, [onTogglePlayProp, api, activeProvider, storeTrack]);
+    void providerApi.controlPlayback(nextPlay ? 'play' : 'pause').then((res) => {
+      if (!res.ok && res.error) toast.error('Playback error', { description: res.error });
+      notifyRefresh(400);
+    });
+  }, [onTogglePlayProp, api, activeProvider, storeTrack, notifyRefresh]);
 
   const handlePrev = useCallback(() => {
     if (onPrevProp) {
@@ -2147,8 +2328,11 @@ export default function UniverseScene({
     }
     if (!api) return;
     const providerApi = activeProvider === 'ytmusic' ? api.ytmusic : api.spotify;
-    void providerApi.controlPlayback('previous');
-  }, [onPrevProp, api, activeProvider]);
+    void providerApi.controlPlayback('previous').then((res) => {
+      if (!res.ok && res.error) toast.error('Playback error', { description: res.error });
+      notifyRefresh(450);
+    });
+  }, [onPrevProp, api, activeProvider, notifyRefresh]);
 
   const handleNext = useCallback(() => {
     if (onNextProp) {
@@ -2157,8 +2341,11 @@ export default function UniverseScene({
     }
     if (!api) return;
     const providerApi = activeProvider === 'ytmusic' ? api.ytmusic : api.spotify;
-    void providerApi.controlPlayback('next');
-  }, [onNextProp, api, activeProvider]);
+    void providerApi.controlPlayback('next').then((res) => {
+      if (!res.ok && res.error) toast.error('Playback error', { description: res.error });
+      notifyRefresh(450);
+    });
+  }, [onNextProp, api, activeProvider, notifyRefresh]);
 
   const handleSeek = useCallback(
     (fraction: number) => {
@@ -2176,9 +2363,12 @@ export default function UniverseScene({
         forceSnap: true,
       });
       const providerApi = activeProvider === 'ytmusic' ? api.ytmusic : api.spotify;
-      void providerApi.controlPlayback('seek', targetMs);
+      void providerApi.controlPlayback('seek', targetMs).then((res) => {
+        if (!res.ok && res.error) toast.error('Seek error', { description: res.error });
+        notifyRefresh(500);
+      });
     },
-    [onSeekProp, api, activeProvider, storeTrack]
+    [onSeekProp, api, activeProvider, storeTrack, notifyRefresh]
   );
 
   const handleVolumeChange = useCallback(
@@ -2188,8 +2378,41 @@ export default function UniverseScene({
         return;
       }
       if (!api) return;
-      const providerApi = activeProvider === 'ytmusic' ? api.ytmusic : api.spotify;
-      void providerApi.controlPlayback('volume', Math.round(THREE.MathUtils.clamp(v, 0, 1) * 100));
+      const pct = Math.round(THREE.MathUtils.clamp(v, 0, 1) * 100);
+      const current = useSonoraStore.getState().playback;
+      if (current.device) {
+        useSonoraStore.setState({
+          playback: {
+            ...current,
+            device: { ...current.device, volumePercent: pct },
+          },
+        });
+      }
+
+      const sendVolume = (value: number) => {
+        lastVolSentAtRef.current = Date.now();
+        const providerApi = activeProvider === 'ytmusic' ? api.ytmusic : api.spotify;
+        void providerApi.controlPlayback('volume', value).then((res) => {
+          if (!res.ok && res.error) {
+            toast.error('Volume error', { description: res.error });
+          }
+        });
+      };
+
+      pendingVolRef.current = pct;
+      const elapsed = Date.now() - lastVolSentAtRef.current;
+      if (elapsed >= 130 && !volTimerRef.current) {
+        pendingVolRef.current = null;
+        sendVolume(pct);
+      } else {
+        if (volTimerRef.current) window.clearTimeout(volTimerRef.current);
+        volTimerRef.current = window.setTimeout(() => {
+          volTimerRef.current = null;
+          const latest = pendingVolRef.current;
+          pendingVolRef.current = null;
+          if (latest !== null) sendVolume(latest);
+        }, Math.max(40, 130 - elapsed));
+      }
     },
     [onVolumeChangeProp, api, activeProvider]
   );

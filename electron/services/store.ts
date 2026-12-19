@@ -36,6 +36,9 @@ export interface StoredSettings {
     | 'code-ide'
     | 'crt-code'
     | 'orbit-kinetic'
+    | 'dj'
+    | 'plasma-wave'
+    | 'lyric-cover'
     | 'hogwarts';
   animationIntensity: number;
   performanceMode: 'high' | 'balanced' | 'low';

@@ -55,6 +55,7 @@ let lastError: string | null = null;
 let recentTracks: YtRecentlyPlayedItem[] = [];
 let lastRecordedTrackId: string | null = null;
 let lastSourceApp: string | null = null;
+let lastKnownVolumePercent = 100;
 
 let psProcess: ChildProcessWithoutNullStreams | null = null;
 let psStdoutBuffer = '';
@@ -76,6 +77,93 @@ Function Await($WinRtTask, $ResultType) {
 $asTaskNoResult = ([System.WindowsRuntimeSystemExtensions].GetMethods() | Where-Object { $_.Name -eq 'AsTask' -and $_.GetParameters().Count -eq 1 -and $_.GetParameters()[0].ParameterType.Name -eq 'IAsyncAction' })[0]
 [Windows.Media.Control.GlobalSystemMediaTransportControlsSessionManager,Windows.Media.Control,ContentType=WindowsRuntime] | Out-Null
 $mgr = Await ([Windows.Media.Control.GlobalSystemMediaTransportControlsSessionManager]::RequestAsync()) ([Windows.Media.Control.GlobalSystemMediaTransportControlsSessionManager])
+
+$volReady = $false
+try {
+  $csVol = @'
+using System;
+using System.Runtime.InteropServices;
+
+public static class SonoraAudioVol {
+  [ComImport, Guid("BCDE0395-E52F-467C-8E3D-C4579291692E")]
+  private class MMDeviceEnumerator {}
+
+  [Guid("A95664D2-9614-4F35-A746-DE8DB63617E6"), InterfaceType(ComInterfaceType.InterfaceIsIUnknown)]
+  private interface IMMDeviceEnumerator {
+    int EnumAudioEndpoints(int dataFlow, int dwStateMask, out IntPtr ppDevices);
+    int GetDefaultAudioEndpoint(int dataFlow, int role, out IMMDevice ppEndpoint);
+  }
+
+  [Guid("D666063F-1587-4E43-81F1-B948E807363F"), InterfaceType(ComInterfaceType.InterfaceIsIUnknown)]
+  private interface IMMDevice {
+    int Activate(ref Guid iid, int dwClsCtx, IntPtr pActivationParams, [MarshalAs(UnmanagedType.IUnknown)] out object ppInterface);
+  }
+
+  [Guid("5CDF2C82-841E-4546-9722-0CF74078229A"), InterfaceType(ComInterfaceType.InterfaceIsIUnknown)]
+  private interface IAudioEndpointVolume {
+    int RegisterControlChangeNotify(IntPtr pNotify);
+    int UnregisterControlChangeNotify(IntPtr pNotify);
+    int GetChannelCount(out uint pnChannelCount);
+    int SetMasterVolumeLevel(float fLevelDB, ref Guid pguidEventContext);
+    int SetMasterVolumeLevelScalar(float fLevel, ref Guid pguidEventContext);
+    int GetMasterVolumeLevel(out float pfLevelDB);
+    int GetMasterVolumeLevelScalar(out float pfLevel);
+    int SetChannelVolumeLevel(uint nChannel, float fLevelDB, ref Guid pguidEventContext);
+    int SetChannelVolumeLevelScalar(uint nChannel, float fLevel, ref Guid pguidEventContext);
+    int GetChannelVolumeLevel(uint nChannel, out float pfLevelDB);
+    int GetChannelVolumeLevelScalar(uint nChannel, out float pfLevel);
+    int SetMute([MarshalAs(UnmanagedType.Bool)] bool bMute, ref Guid pguidEventContext);
+    int GetMute(out bool pbMute);
+  }
+
+  private static IAudioEndpointVolume GetEndpoint() {
+    var enumerator = (IMMDeviceEnumerator)(new MMDeviceEnumerator());
+    IMMDevice dev;
+    enumerator.GetDefaultAudioEndpoint(0, 1, out dev);
+    Guid iid = typeof(IAudioEndpointVolume).GUID;
+    object obj;
+    dev.Activate(ref iid, 23, IntPtr.Zero, out obj);
+    return (IAudioEndpointVolume)obj;
+  }
+
+  public static int GetVolumePercent() {
+    try {
+      var ep = GetEndpoint();
+      bool muted;
+      ep.GetMute(out muted);
+      if (muted) return 0;
+      float level;
+      ep.GetMasterVolumeLevelScalar(out level);
+      return Math.Max(0, Math.Min(100, (int)Math.Round(level * 100f)));
+    } catch {
+      return -1;
+    }
+  }
+
+  public static bool SetVolumePercent(int pct) {
+    try {
+      var ep = GetEndpoint();
+      int clamped = Math.Max(0, Math.Min(100, pct));
+      Guid ctx = Guid.Empty;
+      if (clamped == 0) {
+        ep.SetMasterVolumeLevelScalar(0f, ref ctx);
+        ep.SetMute(true, ref ctx);
+      } else {
+        ep.SetMute(false, ref ctx);
+        ep.SetMasterVolumeLevelScalar(clamped / 100f, ref ctx);
+      }
+      return true;
+    } catch {
+      return false;
+    }
+  }
+}
+'@
+  Add-Type -TypeDefinition $csVol -Language CSharp -ErrorAction Stop | Out-Null
+  $volReady = $true
+} catch {
+  $volReady = $false
+}
 
 $lastThumbKey = ''
 $lastThumbDataUrl = ''
@@ -169,6 +257,8 @@ while ($true) {
         elseif ($rm -eq 'List') { $repeat = 'context' }
       }
 
+      $volPct = if ($volReady) { [SonoraAudioVol]::GetVolumePercent() } else { -1 }
+
       $payload = @{
         hasSession = $true
         app = $session.SourceAppUserModelId
@@ -181,6 +271,7 @@ while ($true) {
         endMs = $endMs
         shuffle = $shuffle
         repeat = $repeat
+        volume = $volPct
       } | ConvertTo-Json -Compress
       [Console]::Out.WriteLine($payload)
       [Console]::Out.Flush()
@@ -188,14 +279,22 @@ while ($true) {
     }
 
     if ($trimmed.StartsWith('CMD:')) {
+      $parts = $trimmed.Substring(4).Split(':')
+      $act = $parts[0]
+      $arg = if ($parts.Count -gt 1) { $parts[1] } else { '0' }
+      if ($act -eq 'volume') {
+        $vOk = if ($volReady) { [SonoraAudioVol]::SetVolumePercent([int]$arg) } else { $false }
+        $vErr = if ($vOk) { '' } else { 'Unable to adjust Windows system volume.' }
+        $vJson = (@{ ok = [bool]$vOk; error = $vErr } | ConvertTo-Json -Compress)
+        [Console]::Out.WriteLine($vJson)
+        [Console]::Out.Flush()
+        continue
+      }
       if (-not $session) {
         [Console]::Out.WriteLine('{"ok":false,"error":"No active browser media session found. Play a track in YouTube Music first."}')
         [Console]::Out.Flush()
         continue
       }
-      $parts = $trimmed.Substring(4).Split(':')
-      $act = $parts[0]
-      $arg = if ($parts.Count -gt 1) { $parts[1] } else { '0' }
       $ok = $false
       if ($act -eq 'play') { $ok = Await ($session.TryPlayAsync()) ([bool]) }
       elseif ($act -eq 'pause') { $ok = Await ($session.TryPauseAsync()) ([bool]) }
@@ -376,6 +475,8 @@ interface SmtcPollPayload {
   endMs?: number;
   shuffle?: boolean;
   repeat?: 'off' | 'track' | 'context';
+  volume?: number;
+  vol?: number;
   error?: string;
 }
 
@@ -395,7 +496,8 @@ const MAC_JS_READ = `(function(){
       url: location.href,
       isPlaying: v ? !v.paused : false,
       posMs: v ? Math.round((v.currentTime || 0) * 1000) : 0,
-      endMs: v && isFinite(v.duration) ? Math.round(v.duration * 1000) : 180000
+      endMs: v && isFinite(v.duration) ? Math.round(v.duration * 1000) : 180000,
+      vol: v ? Math.round((v.muted ? 0 : v.volume) * 100) : 100
     });
   }
   var ytTitleEl = document.querySelector('h1.ytd-watch-metadata yt-formatted-string, #title h1 yt-formatted-string, ytd-reel-video-renderer[is-active] h2');
@@ -422,7 +524,8 @@ const MAC_JS_READ = `(function(){
     url: location.href,
     isPlaying: v ? !v.paused : false,
     posMs: v ? Math.round((v.currentTime || 0) * 1000) : 0,
-    endMs: v && isFinite(v.duration) ? Math.round(v.duration * 1000) : 180000
+    endMs: v && isFinite(v.duration) ? Math.round(v.duration * 1000) : 180000,
+    vol: v ? Math.round((v.muted ? 0 : v.volume) * 100) : 100
   });
 })()`;
 
@@ -470,7 +573,8 @@ function buildPayload(appName, raw, fallbackTitle, url) {
             url: parsed.url || url,
             isPlaying: Boolean(parsed.isPlaying),
             posMs: parsed.posMs || 0,
-            endMs: parsed.endMs || 180000
+            endMs: parsed.endMs || 180000,
+            vol: typeof parsed.vol === "number" ? parsed.vol : undefined
           }
         };
       }
@@ -486,7 +590,8 @@ function buildPayload(appName, raw, fallbackTitle, url) {
           url: parsed.url || url,
           isPlaying: Boolean(parsed.isPlaying),
           posMs: parsed.posMs || 0,
-          endMs: parsed.endMs || 180000
+          endMs: parsed.endMs || 180000,
+          vol: typeof parsed.vol === "number" ? parsed.vol : undefined
         }
       };
     }
@@ -603,7 +708,9 @@ function buildMacControlJxa(action: string, value: number): string {
             ? "var b=document.querySelector('ytmusic-player-bar .previous-button, .ytp-prev-button');if(b){b.click();}else{history.back();}"
             : action === 'seek'
               ? `var v=document.querySelector('video');if(v)v.currentTime=${Math.max(0, value / 1000).toFixed(3)};`
-              : '';
+              : action === 'volume'
+                ? `var v=document.querySelector('video');if(v){v.muted=${value <= 0 ? 'true' : 'false'};v.volume=${Math.max(0, Math.min(1, value / 100)).toFixed(3)};}`
+                : '';
   return `
 const chromiumApps = ["Google Chrome", "Brave Browser", "Microsoft Edge", "Arc"];
 const JS_CMD = ${JSON.stringify(jsCmd)};
@@ -738,6 +845,14 @@ export async function getYtMusicPlayback(): Promise<YtPlaybackState> {
     }
 
     const compensatedPosMs = Math.max(0, data.posMs ?? 0);
+    const rawVol = typeof data.volume === 'number' && data.volume >= 0
+      ? data.volume
+      : typeof data.vol === 'number' && data.vol >= 0
+        ? data.vol
+        : null;
+    if (rawVol !== null) {
+      lastKnownVolumePercent = Math.max(0, Math.min(100, Math.round(rawVol)));
+    }
 
     return {
       isPlaying: Boolean(data.isPlaying),
@@ -749,7 +864,7 @@ export async function getYtMusicPlayback(): Promise<YtPlaybackState> {
         name: lastSourceApp,
         type: 'Computer',
         isActive: true,
-        volumePercent: 100,
+        volumePercent: lastKnownVolumePercent,
       },
       hasActiveDevice: true,
       isDemoMode: false,
@@ -785,11 +900,8 @@ export async function controlYtMusicPlayback(
     return { ok: false, error: 'YouTube Music sync is not connected.' };
   }
 
-  if (action === 'volume') {
-    return {
-      ok: false,
-      error: 'Volume is controlled in your browser or Windows mixer during System Media Sync.',
-    };
+  if (action === 'volume' && typeof value === 'number' && Number.isFinite(value)) {
+    lastKnownVolumePercent = Math.max(0, Math.min(100, Math.round(value)));
   }
 
   try {

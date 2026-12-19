@@ -4,6 +4,7 @@ exports.getWindowStatePayload = getWindowStatePayload;
 exports.registerIpcHandlers = registerIpcHandlers;
 const electron_1 = require("electron");
 const fullscreen_1 = require("../services/fullscreen");
+const djAudio_1 = require("../services/djAudio");
 const lyrics_1 = require("../services/lyrics");
 const spotify_1 = require("../services/spotify");
 const spotifyCompanion_1 = require("../services/spotifyCompanion");
@@ -174,7 +175,24 @@ function registerIpcHandlers(getMainWindow) {
         }
         return saved;
     });
+    // DJ Dual-Deck Audio Proxy
+    electron_1.ipcMain.handle('dj:search-tracks', async (event, query) => {
+        assertTrustedSender(event);
+        return (0, djAudio_1.searchDjTracks)(String(query || ''));
+    });
+    electron_1.ipcMain.handle('dj:resolve-track-audio', async (event, title, artist) => {
+        assertTrustedSender(event);
+        return (0, djAudio_1.resolveTrackAudio)(String(title || ''), String(artist || ''));
+    });
+    electron_1.ipcMain.handle('dj:fetch-audio-bytes', async (event, url) => {
+        assertTrustedSender(event);
+        return (0, djAudio_1.fetchAudioBytes)(String(url || ''));
+    });
     // System
+    electron_1.ipcMain.handle('system:fetch-image-data-url', async (event, url) => {
+        assertTrustedSender(event);
+        return (0, djAudio_1.fetchImageDataUrl)(String(url || ''));
+    });
     electron_1.ipcMain.handle('system:open-external', async (event, rawUrl) => {
         assertTrustedSender(event);
         if (typeof rawUrl !== 'string')

@@ -1,19 +1,31 @@
-import { useCallback, useEffect, useRef, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
   Disc3,
+  FolderOpen,
+  Library,
+  Loader2,
   Mic,
   Pause,
   Play,
+  Radio,
+  Repeat,
+  Search,
   SkipBack,
   SkipForward,
   Sliders,
   Sparkles,
+  Trash2,
+  Upload,
   Volume2,
+  X,
   Zap,
 } from 'lucide-react';
+import { toast } from '@/components/liquid-glass/glass-toast';
 import { getElectronAPI } from '@/services/electronBridge';
 import { useSonoraStore } from '@/store/useSonoraStore';
+import { DjTrackCandidate, TrackMetadata } from '@/types/sonora';
 import { audioEngine } from '@/utils/audioAnalyser';
+import { DeckId, DeckSnapshot, djAudioEngine } from '@/utils/djAudioEngine';
 import { formatDuration } from '@/utils/format';
 import {
   getLiveProgressMs,
@@ -23,6 +35,7 @@ import {
 import { DJEqualizerBackdrop } from './DJEqualizerBackdrop';
 
 type FxId = 'filter' | 'echo' | 'strobe' | 'drop';
+type PickerTab = 'library' | 'search' | 'local';
 
 interface RotaryKnobProps {
   label: string;
@@ -73,7 +86,6 @@ function RotaryKnob({ label, value, accent, onChange, onReset }: RotaryKnobProps
               : undefined,
         }}
       >
-        {/* Knurled ring */}
         <div
           className="h-7 w-7 rounded-full border border-white/10 bg-gradient-to-br from-zinc-800 to-black flex items-start justify-center p-1"
           style={{ transform: `rotate(${deg}deg)` }}
@@ -94,10 +106,17 @@ function RotaryKnob({ label, value, accent, onChange, onReset }: RotaryKnobProps
 const VU_SEGMENTS = 14;
 const WAVE_BARS = 56;
 
+interface LocalSessionFile {
+  id: string;
+  name: string;
+  file: File;
+}
+
 export function DJModeStage() {
   const track = useSonoraStore((s) => s.playback.track);
   const isPlaying = useSonoraStore((s) => s.playback.isPlaying);
   const volumePercent = useSonoraStore((s) => s.playback.device?.volumePercent ?? 80);
+  const knownTracks = useSonoraStore((s) => s.knownTracks);
   const activeProvider = useSonoraStore((s) => s.activeProvider);
   const palette = useSonoraStore((s) => s.palette);
   const vibe = useSonoraStore((s) => s.vibe);
@@ -109,10 +128,11 @@ export function DJModeStage() {
   const [progressMs, setProgressMs] = useState(() => getLiveProgressMs());
   const [micActive, setMicActive] = useState(() => audioEngine.isLiveActive());
   const [bpmDisplay, setBpmDisplay] = useState<number>(124);
-  const [platterAngle, setPlatterAngle] = useState(0);
-  const [crossfader, setCrossfader] = useState(0.18); // leaned slightly toward Deck A (live)
+  const [platterAngleA, setPlatterAngleA] = useState(0);
+  const [platterAngleB, setPlatterAngleB] = useState(0);
+  const [crossfader, setCrossfader] = useState(0.5); // Center default so loaded decks immediately mix
   const [ch1Vol, setCh1Vol] = useState(volumePercent / 100);
-  const [ch2Vol, setCh2Vol] = useState(0.45);
+  const [ch2Vol, setCh2Vol] = useState(0.85);
   const [eqA, setEqA] = useState({ hi: 0, mid: 0, lo: 0 });
   const [eqB, setEqB] = useState({ hi: 0, mid: 0, lo: 0 });
   const [activeFx, setActiveFx] = useState<Record<FxId, boolean>>({
@@ -125,16 +145,114 @@ export function DJModeStage() {
   const [vuB, setVuB] = useState(0);
   const [bassEnergy, setBassEnergy] = useState(0);
   const [beatFlash, setBeatFlash] = useState(0);
-  const [waveLevels, setWaveLevels] = useState<number[]>(() =>
+  const [waveLevelsA, setWaveLevelsA] = useState<number[]>(() =>
     Array.from({ length: WAVE_BARS }, (_, i) => 0.25 + 0.55 * Math.abs(Math.sin(i * 0.37)))
   );
+
+  // Dual-deck Web Audio snapshots
+  const [deckAState, setDeckAState] = useState<DeckSnapshot>(() => djAudioEngine.getDeckSnapshot('A'));
+  const [deckBState, setDeckBState] = useState<DeckSnapshot>(() => djAudioEngine.getDeckSnapshot('B'));
+  const [dragOverDeck, setDragOverDeck] = useState<DeckId | null>(null);
+
+  // Track picker modal state
+  const [pickerDeck, setPickerDeck] = useState<DeckId | null>(null);
+  const [pickerTab, setPickerTab] = useState<PickerTab>('library');
+  const [libraryFilter, setLibraryFilter] = useState('');
+  const [searchQuery, setSearchQuery] = useState('');
+  const [searchResults, setSearchResults] = useState<DjTrackCandidate[]>([]);
+  const [isSearching, setIsSearching] = useState(false);
+  const [loadingTrackId, setLoadingTrackId] = useState<string | null>(null);
+  const [localFiles, setLocalFiles] = useState<LocalSessionFile[]>([]);
+  const fileInputRef = useRef<HTMLInputElement | null>(null);
+  const directFileTargetRef = useRef<DeckId>('B');
+
   const tapTimesRef = useRef<number[]>([]);
+  const platterDragRef = useRef<{ deck: DeckId; lastX: number } | null>(null);
+  const initialLiveVolRef = useRef<number | null>(null);
+  const liveVolModifiedRef = useRef(false);
+  const liveVolTimerRef = useRef<number | null>(null);
+  const pendingLiveVolRef = useRef<number | null>(null);
+  const lastLiveVolSentRef = useRef(0);
+
+  const providerApi = activeProvider === 'ytmusic' ? api?.ytmusic : api?.spotify;
+
+  // Capture initial live Spotify/YTMusic volume to restore on unmount if crossfader changed it
+  useEffect(() => {
+    if (initialLiveVolRef.current === null) {
+      initialLiveVolRef.current = useSonoraStore.getState().playback.device?.volumePercent ?? 80;
+    }
+    return () => {
+      if (liveVolTimerRef.current) {
+        window.clearTimeout(liveVolTimerRef.current);
+        liveVolTimerRef.current = null;
+      }
+      djAudioEngine.stopAll();
+      if (liveVolModifiedRef.current && initialLiveVolRef.current !== null && api) {
+        const prov = useSonoraStore.getState().activeProvider;
+        const pApi = prov === 'ytmusic' ? api.ytmusic : api.spotify;
+        void pApi.controlPlayback('volume', initialLiveVolRef.current);
+      }
+    };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
+
+  // Push mixer state into Web Audio DJ engine
+  useEffect(() => {
+    djAudioEngine.setEq('A', eqA);
+  }, [eqA]);
 
   useEffect(() => {
-    setCh1Vol(volumePercent / 100);
-  }, [volumePercent]);
+    djAudioEngine.setEq('B', eqB);
+  }, [eqB]);
 
-  // Smooth RAF loop for platter rotation, VU meters, live waveform, and beat flash
+  useEffect(() => {
+    djAudioEngine.setChannelVolume('A', ch1Vol);
+  }, [ch1Vol]);
+
+  useEffect(() => {
+    djAudioEngine.setChannelVolume('B', ch2Vol);
+  }, [ch2Vol]);
+
+  useEffect(() => {
+    djAudioEngine.setCrossfader(crossfader);
+  }, [crossfader]);
+
+  useEffect(() => {
+    djAudioEngine.setFx(activeFx, bpmDisplay);
+  }, [activeFx, bpmDisplay]);
+
+  // Throttled live volume fade for Deck A when Deck A is in Live Sync mode
+  const pushLiveDeckAVolume = useCallback(
+    (vol01: number, xf: number) => {
+      if (deckAState.loaded || !providerApi) return;
+      const gainA = Math.cos(xf * Math.PI * 0.5);
+      const effectivePct = Math.max(0, Math.min(100, Math.round(vol01 * gainA * 100)));
+      liveVolModifiedRef.current = true;
+      pendingLiveVolRef.current = effectivePct;
+
+      const send = (val: number) => {
+        lastLiveVolSentRef.current = Date.now();
+        void providerApi.controlPlayback('volume', val);
+      };
+
+      const elapsed = Date.now() - lastLiveVolSentRef.current;
+      if (elapsed >= 150 && !liveVolTimerRef.current) {
+        pendingLiveVolRef.current = null;
+        send(effectivePct);
+      } else {
+        if (liveVolTimerRef.current) window.clearTimeout(liveVolTimerRef.current);
+        liveVolTimerRef.current = window.setTimeout(() => {
+          liveVolTimerRef.current = null;
+          const latest = pendingLiveVolRef.current;
+          pendingLiveVolRef.current = null;
+          if (latest !== null) send(latest);
+        }, Math.max(40, 150 - elapsed));
+      }
+    },
+    [deckAState.loaded, providerApi]
+  );
+
+  // Smooth RAF loop for platters, VU meters, waveforms, and dual-deck snapshots
   useEffect(() => {
     let rafId = 0;
     let last = performance.now();
@@ -144,9 +262,19 @@ export function DJModeStage() {
       const dt = Math.min(0.05, (now - last) / 1000);
       last = now;
 
+      const snapA = djAudioEngine.getDeckSnapshot('A');
+      const snapB = djAudioEngine.getDeckSnapshot('B');
+      const deckAPlaying = snapA.loaded ? snapA.isPlaying : isPlaying;
+      const deckBPlaying = snapB.loaded && snapB.isPlaying;
+
       const sample = audioEngine.sample(dt, 1, undefined, isPlaying);
-      if (isPlaying) {
-        setPlatterAngle((prev) => (prev + dt * 112) % 360);
+
+      if (deckAPlaying) {
+        const rateA = snapA.loaded ? snapA.playbackRate : 1;
+        setPlatterAngleA((prev) => (prev + dt * 112 * rateA) % 360);
+      }
+      if (deckBPlaying) {
+        setPlatterAngleB((prev) => (prev + dt * 112 * snapB.playbackRate) % 360);
       }
 
       uiAccum += dt;
@@ -154,30 +282,38 @@ export function DJModeStage() {
         uiAccum = 0;
         const liveMs = getLiveProgressMs();
         setProgressMs(liveMs);
-        setBassEnergy(sample.bass);
+
+        setDeckAState(snapA);
+        setDeckBState(snapB);
+
+        const lvlA = djAudioEngine.getDeckLevel('A');
+        const lvlB = djAudioEngine.getDeckLevel('B');
+
+        const gainALive = ch1Vol * Math.cos(crossfader * Math.PI * 0.5);
+        const computedVuA = snapA.loaded
+          ? lvlA.vu
+          : isPlaying
+            ? Math.min(1, (sample.bass * 0.65 + sample.mid * 0.35 + sample.beatPulse * 0.2) * gainALive * 1.2)
+            : 0.02;
+        const computedVuB = snapB.loaded ? lvlB.vu : 0.01;
+
+        setVuA(computedVuA);
+        setVuB(computedVuB);
+        setBassEnergy(Math.max(sample.bass * (isPlaying ? 1 : 0), lvlA.bass, lvlB.bass));
         setBeatFlash(sample.beatPulse);
 
-        const gainA = ch1Vol * Math.min(1, 1.35 - crossfader * 0.8);
-        const gainB = ch2Vol * Math.min(1, 0.4 + crossfader * 0.9);
-        const levelA = isPlaying
-          ? Math.min(1, (sample.bass * 0.65 + sample.mid * 0.35 + sample.beatPulse * 0.2) * gainA)
-          : 0.02;
-        const levelB = isPlaying
-          ? Math.min(1, (sample.mid * 0.45 + sample.high * 0.35) * gainB * 0.7)
-          : 0.01;
-        setVuA(levelA);
-        setVuB(levelB);
-
-        const src = sample.bands;
-        setWaveLevels((prev) => {
-          const next = new Array<number>(WAVE_BARS);
-          for (let i = 0; i < WAVE_BARS; i++) {
-            const idx = Math.min(src.length - 1, Math.floor((i / WAVE_BARS) * src.length));
-            const target = Math.max(0.12, Math.min(1, (src[idx] ?? 0) * 1.15));
-            next[i] = prev[i] * 0.55 + target * 0.45;
-          }
-          return next;
-        });
+        if (!snapA.loaded) {
+          const src = sample.bands;
+          setWaveLevelsA((prev) => {
+            const next = new Array<number>(WAVE_BARS);
+            for (let i = 0; i < WAVE_BARS; i++) {
+              const idx = Math.min(src.length - 1, Math.floor((i / WAVE_BARS) * src.length));
+              const target = Math.max(0.12, Math.min(1, (src[idx] ?? 0) * 1.15));
+              next[i] = prev[i] * 0.55 + target * 0.45;
+            }
+            return next;
+          });
+        }
 
         if (sample.bpm && sample.bpm > 50 && sample.bpm < 210) {
           setBpmDisplay(Math.round(sample.bpm));
@@ -189,15 +325,37 @@ export function DJModeStage() {
 
     rafId = requestAnimationFrame(tick);
     return () => cancelAnimationFrame(rafId);
-  }, [isPlaying, ch1Vol, ch2Vol, crossfader]);
+  }, [isPlaying, ch1Vol, crossfader]);
 
-  const durationMs = Math.max(1, track?.durationMs ?? 180000);
-  const progressFrac = Math.max(0, Math.min(1, progressMs / durationMs));
+  // Deck A calculations (Live Sync vs Loaded Audio)
+  const deckAPlaying = deckAState.loaded ? deckAState.isPlaying : isPlaying;
+  const durationMsA = deckAState.loaded
+    ? Math.max(1, deckAState.durationSec * 1000)
+    : Math.max(1, track?.durationMs ?? 180000);
+  const progressMsA = deckAState.loaded ? deckAState.currentTimeSec * 1000 : progressMs;
+  const progressFracA = Math.max(0, Math.min(1, progressMsA / durationMsA));
+  const titleA = deckAState.loaded ? deckAState.title : (track?.title ?? 'No Active Track');
+  const artistA = deckAState.loaded
+    ? deckAState.artist
+    : (track?.artist ?? 'Play music on Spotify or YouTube Music');
+  const artA = deckAState.loaded ? deckAState.albumArtUrl : (track?.albumArtUrl ?? '');
+  const waveformA = deckAState.loaded ? deckAState.waveform : waveLevelsA;
+
+  // Deck B calculations
+  const durationMsB = Math.max(1, deckBState.durationSec * 1000);
+  const progressMsB = deckBState.currentTimeSec * 1000;
+  const progressFracB = deckBState.loaded ? Math.max(0, Math.min(1, progressMsB / durationMsB)) : 0;
+
   const ringCircumference = 2 * Math.PI * 108;
 
-  const providerApi = activeProvider === 'ytmusic' ? api?.ytmusic : api?.spotify;
-
-  const handleTogglePlay = useCallback(() => {
+  // ---- Deck A Controls ----
+  const handleTogglePlayA = useCallback(() => {
+    if (deckAState.loaded) {
+      void djAudioEngine.togglePlay('A').then(() => {
+        setDeckAState(djAudioEngine.getDeckSnapshot('A'));
+      });
+      return;
+    }
     if (!providerApi) return;
     const current = useSonoraStore.getState().playback;
     const nextPlay = !current.isPlaying;
@@ -210,19 +368,34 @@ export function DJModeStage() {
       forceSnap: true,
     });
     void providerApi.controlPlayback(nextPlay ? 'play' : 'pause');
-  }, [providerApi]);
+  }, [deckAState.loaded, providerApi]);
 
-  const handlePrev = useCallback(() => {
+  const handlePrevA = useCallback(() => {
+    if (deckAState.loaded) {
+      djAudioEngine.seek('A', 0);
+      setDeckAState(djAudioEngine.getDeckSnapshot('A'));
+      return;
+    }
     if (!providerApi) return;
     void providerApi.controlPlayback('previous');
-  }, [providerApi]);
+  }, [deckAState.loaded, providerApi]);
 
-  const handleNext = useCallback(() => {
+  const handleNextA = useCallback(() => {
+    if (deckAState.loaded) {
+      djAudioEngine.seek('A', deckAState.durationSec);
+      setDeckAState(djAudioEngine.getDeckSnapshot('A'));
+      return;
+    }
     if (!providerApi) return;
     void providerApi.controlPlayback('next');
-  }, [providerApi]);
+  }, [deckAState.loaded, deckAState.durationSec, providerApi]);
 
-  const handleCue = useCallback(() => {
+  const handleCueA = useCallback(() => {
+    if (deckAState.loaded) {
+      djAudioEngine.jumpToCue('A');
+      setDeckAState(djAudioEngine.getDeckSnapshot('A'));
+      return;
+    }
     if (!providerApi || !track) return;
     syncPlaybackClock({
       progressMs: 0,
@@ -233,13 +406,18 @@ export function DJModeStage() {
     });
     setProgressMs(0);
     void providerApi.controlPlayback('seek', 0);
-  }, [providerApi, track]);
+  }, [deckAState.loaded, providerApi, track]);
 
-  const handleSeek = useCallback(
+  const handleSeekA = useCallback(
     (e: React.MouseEvent<HTMLDivElement>) => {
-      if (!providerApi || !track) return;
       const rect = e.currentTarget.getBoundingClientRect();
       const frac = Math.max(0, Math.min(1, (e.clientX - rect.left) / rect.width));
+      if (deckAState.loaded) {
+        djAudioEngine.seek('A', frac * deckAState.durationSec);
+        setDeckAState(djAudioEngine.getDeckSnapshot('A'));
+        return;
+      }
+      if (!providerApi || !track) return;
       const targetMs = Math.round(frac * track.durationMs);
       syncPlaybackClock({
         progressMs: targetMs,
@@ -251,14 +429,82 @@ export function DJModeStage() {
       setProgressMs(targetMs);
       void providerApi.controlPlayback('seek', targetMs);
     },
-    [providerApi, track]
+    [deckAState.loaded, deckAState.durationSec, providerApi, track]
   );
 
+  // ---- Deck B Controls ----
+  const handleTogglePlayB = useCallback(() => {
+    if (!deckBState.loaded) {
+      setPickerDeck('B');
+      return;
+    }
+    void djAudioEngine.togglePlay('B').then(() => {
+      setDeckBState(djAudioEngine.getDeckSnapshot('B'));
+    });
+  }, [deckBState.loaded]);
+
+  const handleCueB = useCallback(() => {
+    if (!deckBState.loaded) return;
+    djAudioEngine.jumpToCue('B');
+    setDeckBState(djAudioEngine.getDeckSnapshot('B'));
+  }, [deckBState.loaded]);
+
+  const handleSetCueB = useCallback((e: React.MouseEvent) => {
+    e.preventDefault();
+    if (!deckBState.loaded) return;
+    djAudioEngine.setCue('B');
+    toast.info('Deck B Cue set', {
+      description: formatDuration(deckBState.currentTimeSec * 1000),
+    });
+  }, [deckBState.loaded, deckBState.currentTimeSec]);
+
+  const handleSeekB = useCallback(
+    (e: React.MouseEvent<HTMLDivElement>) => {
+      if (!deckBState.loaded) return;
+      const rect = e.currentTarget.getBoundingClientRect();
+      const frac = Math.max(0, Math.min(1, (e.clientX - rect.left) / rect.width));
+      djAudioEngine.seek('B', frac * deckBState.durationSec);
+      setDeckBState(djAudioEngine.getDeckSnapshot('B'));
+    },
+    [deckBState.loaded, deckBState.durationSec]
+  );
+
+  const handleToggleLoopB = useCallback(() => {
+    if (!deckBState.loaded) return;
+    const next = !deckBState.loop;
+    djAudioEngine.setLoop('B', next);
+    setDeckBState(djAudioEngine.getDeckSnapshot('B'));
+  }, [deckBState.loaded, deckBState.loop]);
+
+  const handleToggleLoopA = useCallback(() => {
+    if (!deckAState.loaded) return;
+    const next = !deckAState.loop;
+    djAudioEngine.setLoop('A', next);
+    setDeckAState(djAudioEngine.getDeckSnapshot('A'));
+  }, [deckAState.loaded, deckAState.loop]);
+
+  // ---- Mixer Controls ----
   const handleCh1Volume = (v: number) => {
     const clamped = Math.max(0, Math.min(1, v));
     setCh1Vol(clamped);
-    if (providerApi) {
-      void providerApi.controlPlayback('volume', Math.round(clamped * 100));
+    djAudioEngine.setChannelVolume('A', clamped);
+    if (!deckAState.loaded) {
+      pushLiveDeckAVolume(clamped, crossfader);
+    }
+  };
+
+  const handleCh2Volume = (v: number) => {
+    const clamped = Math.max(0, Math.min(1, v));
+    setCh2Vol(clamped);
+    djAudioEngine.setChannelVolume('B', clamped);
+  };
+
+  const handleCrossfader = (xf: number) => {
+    const clamped = Math.max(0, Math.min(1, xf));
+    setCrossfader(clamped);
+    djAudioEngine.setCrossfader(clamped);
+    if (!deckAState.loaded) {
+      pushLiveDeckAVolume(ch1Vol, clamped);
     }
   };
 
@@ -291,14 +537,206 @@ export function DJModeStage() {
     setActiveFx((prev) => ({ ...prev, [id]: !prev[id] }));
   };
 
+  // ---- Platter Scratch/Nudge ----
+  const onPlatterPointerDown = (deck: DeckId) => (e: React.PointerEvent<HTMLDivElement>) => {
+    e.currentTarget.setPointerCapture(e.pointerId);
+    platterDragRef.current = { deck, lastX: e.clientX };
+  };
+  const onPlatterPointerMove = (deck: DeckId) => (e: React.PointerEvent<HTMLDivElement>) => {
+    const drag = platterDragRef.current;
+    if (!drag || drag.deck !== deck) return;
+    const dx = e.clientX - drag.lastX;
+    drag.lastX = e.clientX;
+    if (Math.abs(dx) < 1) return;
+    if (deck === 'B' && deckBState.loaded) {
+      djAudioEngine.nudge('B', dx * 0.04);
+      setPlatterAngleB((p) => (p + dx * 1.4) % 360);
+    } else if (deck === 'A' && deckAState.loaded) {
+      djAudioEngine.nudge('A', dx * 0.04);
+      setPlatterAngleA((p) => (p + dx * 1.4) % 360);
+    }
+  };
+  const onPlatterPointerUp = () => {
+    platterDragRef.current = null;
+  };
+
+  // ---- Track Loading Helpers ----
+  const applyDeckUpdate = useCallback((deck: DeckId, snap: DeckSnapshot | null) => {
+    if (!snap) return;
+    if (deck === 'A') {
+      setDeckAState(snap);
+      djAudioEngine.setEq('A', eqA);
+      djAudioEngine.setChannelVolume('A', ch1Vol);
+    } else {
+      setDeckBState(snap);
+      djAudioEngine.setEq('B', eqB);
+      djAudioEngine.setChannelVolume('B', ch2Vol);
+    }
+    djAudioEngine.setCrossfader(crossfader);
+    djAudioEngine.setFx(activeFx, bpmDisplay);
+  }, [activeFx, bpmDisplay, ch1Vol, ch2Vol, crossfader, eqA, eqB]);
+
+  const loadLocalFileToDeck = useCallback(
+    async (deck: DeckId, file: File) => {
+      setLoadingTrackId(`local:${file.name}`);
+      try {
+        const snap = await djAudioEngine.loadDeckFromFile(deck, file);
+        if (!snap) {
+          toast.error('Failed to load audio file');
+          return;
+        }
+        applyDeckUpdate(deck, snap);
+        setLocalFiles((prev) =>
+          prev.some((f) => f.id === snap.id) ? prev : [{ id: snap.id, name: file.name, file }, ...prev]
+        );
+        toast.success(`Loaded onto Deck ${deck}`, { description: snap.title });
+        setPickerDeck(null);
+      } catch (err) {
+        toast.error('Audio load error', {
+          description: err instanceof Error ? err.message : 'Unsupported audio file.',
+        });
+      } finally {
+        setLoadingTrackId(null);
+      }
+    },
+    [applyDeckUpdate]
+  );
+
+  const loadCandidateToDeck = useCallback(
+    async (deck: DeckId, candidate: DjTrackCandidate) => {
+      if (!api?.dj) {
+        toast.error('Desktop bridge unavailable', { description: 'Load a local audio file instead.' });
+        return;
+      }
+      setLoadingTrackId(candidate.id);
+      try {
+        const fetched = await api.dj.fetchAudioBytes(candidate.previewUrl);
+        if (!fetched.ok || !fetched.bytes) {
+          toast.error('Could not download preview', { description: fetched.error || 'Unknown error' });
+          return;
+        }
+        const snap = await djAudioEngine.loadDeckFromBytes(
+          deck,
+          fetched.bytes,
+          fetched.mimeType || 'audio/mp4',
+          {
+            id: candidate.id,
+            title: candidate.title,
+            artist: candidate.artist,
+            albumArtUrl: candidate.albumArtUrl,
+            isPreview: true,
+          }
+        );
+        applyDeckUpdate(deck, snap);
+        toast.success(`Loaded onto Deck ${deck}`, {
+          description: `${candidate.title} — ${candidate.artist} (30s Loop)`,
+        });
+        setPickerDeck(null);
+      } catch (err) {
+        toast.error('Track load failed', {
+          description: err instanceof Error ? err.message : 'Unable to decode track audio.',
+        });
+      } finally {
+        setLoadingTrackId(null);
+      }
+    },
+    [api, applyDeckUpdate]
+  );
+
+  const loadLibraryTrackToDeck = useCallback(
+    async (deck: DeckId, libTrack: TrackMetadata) => {
+      if (!api?.dj) {
+        toast.error('Desktop bridge unavailable', { description: 'Use a local audio file instead.' });
+        return;
+      }
+      setLoadingTrackId(libTrack.id);
+      try {
+        const match = await api.dj.resolveTrackAudio(libTrack.title, libTrack.artist);
+        if (!match) {
+          toast.error('No playable preview found', {
+            description: `Try searching manually or dropping a local MP3 for "${libTrack.title}".`,
+          });
+          return;
+        }
+        await loadCandidateToDeck(deck, {
+          ...match,
+          title: libTrack.title,
+          artist: libTrack.artist,
+          albumArtUrl: libTrack.albumArtUrl || match.albumArtUrl,
+        });
+      } finally {
+        setLoadingTrackId(null);
+      }
+    },
+    [api, loadCandidateToDeck]
+  );
+
+  const handleSearch = useCallback(
+    async (e?: React.FormEvent) => {
+      e?.preventDefault();
+      if (!searchQuery.trim() || !api?.dj) return;
+      setIsSearching(true);
+      try {
+        const results = await api.dj.searchTracks(searchQuery);
+        setSearchResults(results);
+        if (results.length === 0) {
+          toast.info('No preview tracks found', { description: 'Try a different song or artist name.' });
+        }
+      } catch {
+        toast.error('Search failed');
+      } finally {
+        setIsSearching(false);
+      }
+    },
+    [api, searchQuery]
+  );
+
+  const handleDropOnDeck = (deck: DeckId) => (e: React.DragEvent<HTMLDivElement>) => {
+    e.preventDefault();
+    setDragOverDeck(null);
+    const file = e.dataTransfer.files?.[0];
+    if (!file) return;
+    if (!file.type.startsWith('audio/') && !/\.(mp3|wav|m4a|ogg|flac|aac|webm)$/i.test(file.name)) {
+      toast.error('Drop an audio file', { description: 'Supported: MP3, WAV, M4A, OGG, FLAC, AAC.' });
+      return;
+    }
+    void loadLocalFileToDeck(deck, file);
+  };
+
+  const libraryList = useMemo(() => {
+    const q = libraryFilter.trim().toLowerCase();
+    return Object.values(knownTracks).filter(
+      (t) =>
+        !q ||
+        t.title.toLowerCase().includes(q) ||
+        t.artist.toLowerCase().includes(q) ||
+        t.album.toLowerCase().includes(q)
+    );
+  }, [knownTracks, libraryFilter]);
+
   const strobeActive = activeFx.strobe && beatFlash > 0.55;
 
   return (
     <div className="pointer-events-auto relative flex h-full w-full flex-col items-center justify-center overflow-hidden px-4 sm:px-6 pt-16 pb-6 select-none bg-[#01040f]">
-      {/* V-shaped 3D perspective LED equalizer wall + mirror floor (DJ mode only) */}
-      <DJEqualizerBackdrop isPlaying={isPlaying} strobe={activeFx.strobe} />
+      {/* Hidden shared local audio file input */}
+      <input
+        ref={fileInputRef}
+        type="file"
+        accept="audio/*,.mp3,.wav,.m4a,.ogg,.flac,.aac"
+        className="hidden"
+        onChange={(e) => {
+          const file = e.target.files?.[0];
+          if (file) {
+            void loadLocalFileToDeck(directFileTargetRef.current, file);
+          }
+          e.target.value = '';
+        }}
+      />
 
-      {/* Subtle dark vignette behind the console so controls stay ultra legible */}
+      {/* V-shaped 3D perspective LED equalizer wall + mirror floor */}
+      <DJEqualizerBackdrop isPlaying={deckAPlaying || deckBState.isPlaying} strobe={activeFx.strobe} />
+
+      {/* Subtle dark vignette behind the console */}
       <div
         className="pointer-events-none absolute inset-0"
         style={{
@@ -307,7 +745,7 @@ export function DJModeStage() {
         }}
       />
 
-      {/* Subtle club booth strobe overlay when FX STROBE is enabled */}
+      {/* Strobe overlay */}
       <div
         className="pointer-events-none absolute inset-0 transition-opacity duration-75"
         style={{
@@ -333,12 +771,12 @@ export function DJModeStage() {
             <span
               className="h-2 w-2 rounded-full transition-transform duration-100"
               style={{
-                backgroundColor: isPlaying ? '#10b981' : '#f59e0b',
-                transform: isPlaying ? `scale(${1 + beatFlash * 0.45})` : 'scale(1)',
-                boxShadow: isPlaying ? '0 0 8px #10b981' : undefined,
+                backgroundColor: deckAPlaying || deckBState.isPlaying ? '#10b981' : '#f59e0b',
+                transform: deckAPlaying || deckBState.isPlaying ? `scale(${1 + beatFlash * 0.45})` : 'scale(1)',
+                boxShadow: deckAPlaying || deckBState.isPlaying ? '0 0 8px #10b981' : undefined,
               }}
             />
-            DJ Booth • Live
+            DJ Booth • Dual Deck
           </span>
           <span className="hidden sm:inline-flex items-center gap-1.5 rounded-full border border-white/10 bg-white/[0.05] px-2.5 py-1 text-[10px] font-semibold tracking-wider text-white/65 uppercase">
             {vibe.vibeLabel}
@@ -378,7 +816,6 @@ export function DJModeStage() {
           }px ${accent}28`,
         }}
       >
-        {/* Edge LED accents */}
         <div
           className="pointer-events-none absolute top-0 left-8 right-8 h-[2px] rounded-full opacity-75"
           style={{
@@ -386,47 +823,85 @@ export function DJModeStage() {
           }}
         />
 
-        {/* ========================= DECK A (LIVE) ========================= */}
-        <div className="flex flex-col justify-between gap-4 rounded-[22px] border border-white/10 bg-black/45 p-4">
-          <div className="flex items-start justify-between gap-3">
+        {/* ========================= DECK A ========================= */}
+        <div
+          onDragOver={(e) => {
+            e.preventDefault();
+            setDragOverDeck('A');
+          }}
+          onDragLeave={() => setDragOverDeck((d) => (d === 'A' ? null : d))}
+          onDrop={handleDropOnDeck('A')}
+          className={`flex flex-col justify-between gap-3.5 rounded-[22px] border bg-black/45 p-4 transition-colors ${
+            dragOverDeck === 'A' ? 'border-violet-400 bg-violet-950/30' : 'border-white/10'
+          }`}
+        >
+          <div className="flex items-start justify-between gap-2">
             <div className="min-w-0">
-              <div className="flex items-center gap-2 mb-1">
+              <div className="flex flex-wrap items-center gap-1.5 mb-1">
                 <span
                   className="rounded px-1.5 py-0.5 text-[9px] font-black tracking-[0.18em] text-black uppercase"
                   style={{ backgroundColor: accent }}
                 >
                   DECK A
                 </span>
-                <span className="text-[10px] font-mono font-semibold text-white/50">
-                  MASTER • {bpmDisplay} BPM
+                <span className="text-[10px] font-mono font-semibold text-white/55">
+                  {deckAState.loaded
+                    ? deckAState.isPreview
+                      ? '30s LOOP'
+                      : 'LOCAL AUDIO'
+                    : `LIVE SYNC • ${bpmDisplay} BPM`}
                 </span>
               </div>
-              <h2 className="truncate font-display text-lg font-bold text-white">
-                {track?.title ?? 'No Active Track'}
-              </h2>
-              <p className="truncate text-xs text-white/55">
-                {track?.artist ?? 'Play music on Spotify or YouTube Music'}
-              </p>
+              <h2 className="truncate font-display text-lg font-bold text-white">{titleA}</h2>
+              <p className="truncate text-xs text-white/55">{artistA}</p>
             </div>
-            <div className="shrink-0 text-right font-mono text-[11px] text-white/60">
-              <p className="text-white font-semibold">{formatDuration(progressMs)}</p>
-              <p>{formatDuration(durationMs)}</p>
+            <div className="flex shrink-0 flex-col items-end gap-1">
+              <div className="text-right font-mono text-[11px] text-white/60">
+                <p className="text-white font-semibold">{formatDuration(progressMsA)}</p>
+                <p>{formatDuration(durationMsA)}</p>
+              </div>
+              <div className="flex items-center gap-1">
+                <button
+                  type="button"
+                  onClick={() => {
+                    setPickerDeck('A');
+                    setPickerTab('library');
+                  }}
+                  title="Load track to Deck A"
+                  className="rounded-lg border border-white/12 bg-white/[0.06] px-2 py-0.5 text-[9px] font-bold uppercase tracking-wider text-white/80 hover:bg-white/[0.14] cursor-pointer"
+                >
+                  Load
+                </button>
+                {deckAState.loaded && (
+                  <button
+                    type="button"
+                    onClick={() => {
+                      djAudioEngine.unloadDeck('A');
+                      setDeckAState(djAudioEngine.getDeckSnapshot('A'));
+                      toast.info('Deck A returned to Live Sync');
+                    }}
+                    title="Return Deck A to Spotify/YouTube Music Live Sync"
+                    className="inline-flex items-center gap-1 rounded-lg border border-emerald-400/35 bg-emerald-500/15 px-1.5 py-0.5 text-[9px] font-bold uppercase tracking-wider text-emerald-200 hover:bg-emerald-500/25 cursor-pointer"
+                  >
+                    <Radio className="h-2.5 w-2.5" />
+                    Sync Live
+                  </button>
+                )}
+              </div>
             </div>
           </div>
 
-          {/* Rotating Motorized Jog Wheel */}
-          <div className="flex items-center justify-center py-1">
-            <div className="relative flex h-[228px] w-[228px] items-center justify-center rounded-full border border-white/12 bg-gradient-to-br from-zinc-800/80 via-zinc-950 to-black shadow-[0_18px_45px_rgba(0,0,0,0.8),inset_0_2px_4px_rgba(255,255,255,0.12)]">
-              {/* Outer progress ring SVG */}
+          {/* Deck A Rotating Jog Wheel */}
+          <div className="flex items-center justify-center py-0.5">
+            <div
+              onPointerDown={onPlatterPointerDown('A')}
+              onPointerMove={onPlatterPointerMove('A')}
+              onPointerUp={onPlatterPointerUp}
+              onPointerCancel={onPlatterPointerUp}
+              className="relative flex h-[218px] w-[218px] cursor-grab active:cursor-grabbing items-center justify-center rounded-full border border-white/12 bg-gradient-to-br from-zinc-800/80 via-zinc-950 to-black shadow-[0_18px_45px_rgba(0,0,0,0.8),inset_0_2px_4px_rgba(255,255,255,0.12)]"
+            >
               <svg className="pointer-events-none absolute inset-0 h-full w-full -rotate-90" viewBox="0 0 228 228">
-                <circle
-                  cx="114"
-                  cy="114"
-                  r="108"
-                  fill="none"
-                  stroke="rgba(255,255,255,0.08)"
-                  strokeWidth="4"
-                />
+                <circle cx="114" cy="114" r="108" fill="none" stroke="rgba(255,255,255,0.08)" strokeWidth="4" />
                 <circle
                   cx="114"
                   cy="114"
@@ -436,21 +911,18 @@ export function DJModeStage() {
                   strokeWidth="4"
                   strokeLinecap="round"
                   strokeDasharray={ringCircumference}
-                  strokeDashoffset={ringCircumference * (1 - progressFrac)}
+                  strokeDashoffset={ringCircumference * (1 - progressFracA)}
                   style={{ filter: `drop-shadow(0 0 6px ${accent})` }}
                 />
               </svg>
-
-              {/* Spinning vinyl grooves + artwork label */}
               <div
-                className="relative flex h-[196px] w-[196px] items-center justify-center rounded-full border border-white/10"
+                className="relative flex h-[186px] w-[186px] items-center justify-center rounded-full border border-white/10"
                 style={{
-                  transform: `rotate(${platterAngle}deg)`,
+                  transform: `rotate(${platterAngleA}deg)`,
                   background:
                     'repeating-radial-gradient(circle, #0d0d12 0px, #0d0d12 3px, #191922 4px, #0d0d12 5px)',
                 }}
               >
-                {/* Vinyl sheen highlight */}
                 <div
                   className="pointer-events-none absolute inset-0 rounded-full opacity-30"
                   style={{
@@ -458,19 +930,13 @@ export function DJModeStage() {
                       'conic-gradient(from 40deg, transparent 0deg, rgba(255,255,255,0.22) 30deg, transparent 65deg, transparent 180deg, rgba(255,255,255,0.16) 210deg, transparent 245deg)',
                   }}
                 />
-                {/* Strobe cue marker */}
                 <span
                   className="absolute top-2.5 h-3 w-1 rounded-full"
                   style={{ backgroundColor: accent, boxShadow: `0 0 8px ${accent}` }}
                 />
-                {/* Center album art disc */}
                 <div className="relative h-24 w-24 overflow-hidden rounded-full border-2 border-white/25 shadow-xl">
-                  {track?.albumArtUrl ? (
-                    <img
-                      src={track.albumArtUrl}
-                      alt={track.album}
-                      className="h-full w-full object-cover"
-                    />
+                  {artA ? (
+                    <img src={artA} alt={titleA} className="h-full w-full object-cover" />
                   ) : (
                     <div className="flex h-full w-full items-center justify-center bg-zinc-900">
                       <Disc3 className="h-9 w-9 text-white/30" />
@@ -479,23 +945,28 @@ export function DJModeStage() {
                   <div className="absolute inset-0 m-auto h-3.5 w-3.5 rounded-full border border-white/40 bg-zinc-950" />
                 </div>
               </div>
+              {dragOverDeck === 'A' && (
+                <div className="pointer-events-none absolute inset-0 flex items-center justify-center rounded-full bg-violet-900/70 text-xs font-bold uppercase tracking-widest text-white">
+                  Drop Audio
+                </div>
+              )}
             </div>
           </div>
 
-          {/* Interactive scrolling beat waveform scrubber */}
+          {/* Deck A Waveform Scrubber */}
           <div
             role="slider"
             aria-label="Deck A waveform seek"
             aria-valuemin={0}
             aria-valuemax={100}
-            aria-valuenow={Math.round(progressFrac * 100)}
+            aria-valuenow={Math.round(progressFracA * 100)}
             tabIndex={0}
-            onClick={handleSeek}
+            onClick={handleSeekA}
             className="relative flex h-12 w-full cursor-pointer items-center gap-[2px] overflow-hidden rounded-xl border border-white/10 bg-black/65 px-2"
           >
-            {waveLevels.map((lvl, i) => {
-              const barFrac = i / WAVE_BARS;
-              const played = barFrac <= progressFrac;
+            {waveformA.map((lvl, i) => {
+              const barFrac = i / waveformA.length;
+              const played = barFrac <= progressFracA;
               const h = Math.round(14 + lvl * 82);
               return (
                 <div
@@ -506,15 +977,14 @@ export function DJModeStage() {
                     background: played
                       ? `linear-gradient(180deg, #ffffff 0%, ${accent} 100%)`
                       : 'rgba(255,255,255,0.18)',
-                    opacity: activeFx.filter ? (i < WAVE_BARS * 0.65 ? 1 : 0.25) : 1,
+                    opacity: activeFx.filter ? (i < waveformA.length * 0.65 ? 1 : 0.25) : 1,
                   }}
                 />
               );
             })}
-            {/* Playhead line */}
             <div
               className="pointer-events-none absolute top-0 bottom-0 w-[2px] bg-white shadow-[0_0_8px_#fff]"
-              style={{ left: `${progressFrac * 100}%` }}
+              style={{ left: `${progressFracA * 100}%` }}
             />
           </div>
 
@@ -522,7 +992,13 @@ export function DJModeStage() {
           <div className="flex items-center justify-between gap-2">
             <button
               type="button"
-              onClick={handleCue}
+              onClick={handleCueA}
+              onContextMenu={(e) => {
+                if (!deckAState.loaded) return;
+                e.preventDefault();
+                djAudioEngine.setCue('A');
+                toast.info('Deck A Cue set', { description: formatDuration(deckAState.currentTimeSec * 1000) });
+              }}
               className="flex h-10 flex-1 items-center justify-center rounded-xl border border-amber-400/45 bg-amber-500/15 text-[11px] font-black tracking-[0.2em] text-amber-300 hover:bg-amber-500/25 active:scale-95 transition-all cursor-pointer"
             >
               CUE
@@ -530,35 +1006,46 @@ export function DJModeStage() {
             <button
               type="button"
               aria-label="Previous track"
-              onClick={handlePrev}
+              onClick={handlePrevA}
               className="flex h-10 w-10 items-center justify-center rounded-xl border border-white/12 bg-white/[0.06] text-white/80 hover:bg-white/[0.14] active:scale-95 transition-all cursor-pointer"
             >
               <SkipBack className="h-4 w-4" />
             </button>
             <button
               type="button"
-              aria-label={isPlaying ? 'Pause' : 'Play'}
-              onClick={handleTogglePlay}
+              aria-label={deckAPlaying ? 'Pause Deck A' : 'Play Deck A'}
+              onClick={handleTogglePlayA}
               className="flex h-11 w-14 items-center justify-center rounded-xl border border-white/25 text-white shadow-lg active:scale-95 transition-all cursor-pointer"
               style={{
                 background: `linear-gradient(135deg, ${accent}, ${secondary})`,
                 boxShadow: `0 0 22px ${accent}55`,
               }}
             >
-              {isPlaying ? (
-                <Pause className="h-5 w-5 fill-current" />
-              ) : (
-                <Play className="h-5 w-5 fill-current ml-0.5" />
-              )}
+              {deckAPlaying ? <Pause className="h-5 w-5 fill-current" /> : <Play className="h-5 w-5 fill-current ml-0.5" />}
             </button>
-            <button
-              type="button"
-              aria-label="Next track"
-              onClick={handleNext}
-              className="flex h-10 w-10 items-center justify-center rounded-xl border border-white/12 bg-white/[0.06] text-white/80 hover:bg-white/[0.14] active:scale-95 transition-all cursor-pointer"
-            >
-              <SkipForward className="h-4 w-4" />
-            </button>
+            {deckAState.loaded ? (
+              <button
+                type="button"
+                aria-label="Loop Deck A"
+                onClick={handleToggleLoopA}
+                className={`flex h-10 w-10 items-center justify-center rounded-xl border transition-all cursor-pointer ${
+                  deckAState.loop
+                    ? 'border-violet-400/70 bg-violet-500/25 text-violet-200'
+                    : 'border-white/12 bg-white/[0.06] text-white/70 hover:bg-white/[0.14]'
+                }`}
+              >
+                <Repeat className="h-4 w-4" />
+              </button>
+            ) : (
+              <button
+                type="button"
+                aria-label="Next track"
+                onClick={handleNextA}
+                className="flex h-10 w-10 items-center justify-center rounded-xl border border-white/12 bg-white/[0.06] text-white/80 hover:bg-white/[0.14] active:scale-95 transition-all cursor-pointer"
+              >
+                <SkipForward className="h-4 w-4" />
+              </button>
+            )}
           </div>
         </div>
 
@@ -572,31 +1059,12 @@ export function DJModeStage() {
             <span className="font-mono text-white/40">2-CH DSP</span>
           </div>
 
-          {/* EQ + VU Columns */}
           <div className="grid grid-cols-[1fr_auto_1fr] items-center gap-2">
-            {/* CH 1 EQ */}
+            {/* CH A EQ */}
             <div className="flex flex-col items-center gap-2.5">
-              <RotaryKnob
-                label="HIGH"
-                value={eqA.hi}
-                accent={accent}
-                onChange={(hi) => setEqA((p) => ({ ...p, hi }))}
-                onReset={() => setEqA((p) => ({ ...p, hi: 0 }))}
-              />
-              <RotaryKnob
-                label="MID"
-                value={eqA.mid}
-                accent={accent}
-                onChange={(mid) => setEqA((p) => ({ ...p, mid }))}
-                onReset={() => setEqA((p) => ({ ...p, mid: 0 }))}
-              />
-              <RotaryKnob
-                label="LOW"
-                value={eqA.lo}
-                accent={accent}
-                onChange={(lo) => setEqA((p) => ({ ...p, lo }))}
-                onReset={() => setEqA((p) => ({ ...p, lo: 0 }))}
-              />
+              <RotaryKnob label="HIGH" value={eqA.hi} accent={accent} onChange={(hi) => setEqA((p) => ({ ...p, hi }))} onReset={() => setEqA((p) => ({ ...p, hi: 0 }))} />
+              <RotaryKnob label="MID" value={eqA.mid} accent={accent} onChange={(mid) => setEqA((p) => ({ ...p, mid }))} onReset={() => setEqA((p) => ({ ...p, mid: 0 }))} />
+              <RotaryKnob label="LOW" value={eqA.lo} accent={accent} onChange={(lo) => setEqA((p) => ({ ...p, lo }))} onReset={() => setEqA((p) => ({ ...p, lo: 0 }))} />
             </div>
 
             {/* Dual Stereo LED VU Meters */}
@@ -606,8 +1074,7 @@ export function DJModeStage() {
                   {Array.from({ length: VU_SEGMENTS }).map((_, s) => {
                     const threshold = (s + 1) / VU_SEGMENTS;
                     const lit = level >= threshold - 0.04;
-                    const color =
-                      s >= 12 ? '#ef4444' : s >= 9 ? '#f59e0b' : '#10b981';
+                    const color = s >= 12 ? '#ef4444' : s >= 9 ? '#f59e0b' : '#10b981';
                     return (
                       <span
                         key={s}
@@ -624,29 +1091,11 @@ export function DJModeStage() {
               ))}
             </div>
 
-            {/* CH 2 EQ */}
+            {/* CH B EQ */}
             <div className="flex flex-col items-center gap-2.5">
-              <RotaryKnob
-                label="HIGH"
-                value={eqB.hi}
-                accent={secondary}
-                onChange={(hi) => setEqB((p) => ({ ...p, hi }))}
-                onReset={() => setEqB((p) => ({ ...p, hi: 0 }))}
-              />
-              <RotaryKnob
-                label="MID"
-                value={eqB.mid}
-                accent={secondary}
-                onChange={(mid) => setEqB((p) => ({ ...p, mid }))}
-                onReset={() => setEqB((p) => ({ ...p, mid: 0 }))}
-              />
-              <RotaryKnob
-                label="LOW"
-                value={eqB.lo}
-                accent={secondary}
-                onChange={(lo) => setEqB((p) => ({ ...p, lo }))}
-                onReset={() => setEqB((p) => ({ ...p, lo: 0 }))}
-              />
+              <RotaryKnob label="HIGH" value={eqB.hi} accent={secondary} onChange={(hi) => setEqB((p) => ({ ...p, hi }))} onReset={() => setEqB((p) => ({ ...p, hi: 0 }))} />
+              <RotaryKnob label="MID" value={eqB.mid} accent={secondary} onChange={(mid) => setEqB((p) => ({ ...p, mid }))} onReset={() => setEqB((p) => ({ ...p, mid: 0 }))} />
+              <RotaryKnob label="LOW" value={eqB.lo} accent={secondary} onChange={(lo) => setEqB((p) => ({ ...p, lo }))} onReset={() => setEqB((p) => ({ ...p, lo: 0 }))} />
             </div>
           </div>
 
@@ -676,7 +1125,7 @@ export function DJModeStage() {
                 max={1}
                 step={0.01}
                 value={ch2Vol}
-                onChange={(e) => setCh2Vol(parseFloat(e.target.value))}
+                onChange={(e) => handleCh2Volume(parseFloat(e.target.value))}
                 className="w-full accent-cyan-400 cursor-pointer"
               />
             </label>
@@ -710,11 +1159,11 @@ export function DJModeStage() {
             })}
           </div>
 
-          {/* Crossfader */}
+          {/* Equal-Power Crossfader */}
           <div className="rounded-xl border border-white/10 bg-black/55 px-3 py-2.5">
             <div className="mb-1.5 flex items-center justify-between text-[9px] font-bold tracking-[0.2em] text-white/45 uppercase">
               <span style={{ color: accent }}>A</span>
-              <span>CROSSFADER</span>
+              <span>MIX • {Math.round((1 - crossfader) * 100)}/{Math.round(crossfader * 100)}</span>
               <span style={{ color: secondary }}>B</span>
             </div>
             <input
@@ -723,43 +1172,105 @@ export function DJModeStage() {
               max={1}
               step={0.01}
               value={crossfader}
-              onChange={(e) => setCrossfader(parseFloat(e.target.value))}
+              onChange={(e) => handleCrossfader(parseFloat(e.target.value))}
               aria-label="Crossfader"
               className="w-full accent-white cursor-pointer"
             />
           </div>
         </div>
 
-        {/* ========================= DECK B (CUE / NEXT) ========================= */}
-        <div className="flex flex-col justify-between gap-4 rounded-[22px] border border-white/10 bg-black/45 p-4">
-          <div className="flex items-start justify-between gap-3">
+        {/* ========================= DECK B (REAL WEB AUDIO) ========================= */}
+        <div
+          onDragOver={(e) => {
+            e.preventDefault();
+            setDragOverDeck('B');
+          }}
+          onDragLeave={() => setDragOverDeck((d) => (d === 'B' ? null : d))}
+          onDrop={handleDropOnDeck('B')}
+          className={`flex flex-col justify-between gap-3.5 rounded-[22px] border bg-black/45 p-4 transition-colors ${
+            dragOverDeck === 'B' ? 'border-cyan-400 bg-cyan-950/30' : 'border-white/10'
+          }`}
+        >
+          <div className="flex items-start justify-between gap-2">
             <div className="min-w-0">
-              <div className="flex items-center gap-2 mb-1">
+              <div className="flex flex-wrap items-center gap-1.5 mb-1">
                 <span
                   className="rounded px-1.5 py-0.5 text-[9px] font-black tracking-[0.18em] text-black uppercase"
                   style={{ backgroundColor: secondary }}
                 >
                   DECK B
                 </span>
-                <span className="text-[10px] font-mono font-semibold text-white/50">
-                  SYNC READY • {bpmDisplay} BPM
+                <span className="text-[10px] font-mono font-semibold text-white/55">
+                  {deckBState.loaded
+                    ? `${deckBState.isPlaying ? 'PLAYING' : 'CUED'} • ${
+                        deckBState.isPreview ? '30s LOOP' : 'FULL AUDIO'
+                      }`
+                    : 'EMPTY DECK'}
                 </span>
               </div>
-              <h2 className="truncate font-display text-lg font-bold text-white/85">
-                Auto-Mix Standby
+              <h2 className="truncate font-display text-lg font-bold text-white/90">
+                {deckBState.loaded ? deckBState.title : 'Load a Second Track'}
               </h2>
-              <p className="truncate text-xs text-white/45">
-                Next track in your queue
+              <p className="truncate text-xs text-white/50">
+                {deckBState.loaded ? deckBState.artist : 'Mix any song simultaneously with Deck A'}
               </p>
             </div>
-            <span className="inline-flex items-center gap-1 rounded-full border border-cyan-400/35 bg-cyan-500/10 px-2 py-0.5 text-[9px] font-bold tracking-wider text-cyan-300 uppercase">
-              <Sparkles className="h-2.5 w-2.5" /> BEATLOCK
-            </span>
+
+            {deckBState.loaded ? (
+              <div className="flex shrink-0 flex-col items-end gap-1">
+                <div className="text-right font-mono text-[11px] text-white/60">
+                  <p className="text-white font-semibold">{formatDuration(progressMsB)}</p>
+                  <p>{formatDuration(durationMsB)}</p>
+                </div>
+                <div className="flex items-center gap-1">
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setPickerDeck('B');
+                      setPickerTab('library');
+                    }}
+                    className="rounded-lg border border-white/12 bg-white/[0.06] px-2 py-0.5 text-[9px] font-bold uppercase tracking-wider text-white/80 hover:bg-white/[0.14] cursor-pointer"
+                  >
+                    Swap
+                  </button>
+                  <button
+                    type="button"
+                    aria-label="Eject Deck B"
+                    title="Eject Deck B"
+                    onClick={() => {
+                      djAudioEngine.unloadDeck('B');
+                      setDeckBState(djAudioEngine.getDeckSnapshot('B'));
+                    }}
+                    className="rounded-lg border border-rose-400/35 bg-rose-500/15 p-1 text-rose-200 hover:bg-rose-500/25 cursor-pointer"
+                  >
+                    <Trash2 className="h-2.5 w-2.5" />
+                  </button>
+                </div>
+              </div>
+            ) : (
+              <span className="inline-flex items-center gap-1 rounded-full border border-cyan-400/35 bg-cyan-500/10 px-2 py-0.5 text-[9px] font-bold tracking-wider text-cyan-300 uppercase shrink-0">
+                <Sparkles className="h-2.5 w-2.5" /> MIX READY
+              </span>
+            )}
           </div>
 
-          {/* Standby Jog Wheel */}
-          <div className="flex items-center justify-center py-1">
-            <div className="relative flex h-[228px] w-[228px] items-center justify-center rounded-full border border-white/10 bg-gradient-to-br from-zinc-900 via-zinc-950 to-black shadow-[0_18px_45px_rgba(0,0,0,0.8),inset_0_2px_4px_rgba(255,255,255,0.08)]">
+          {/* Deck B Jog Wheel */}
+          <div className="flex items-center justify-center py-0.5">
+            <div
+              onClick={() => {
+                if (!deckBState.loaded) {
+                  setPickerDeck('B');
+                  setPickerTab('library');
+                }
+              }}
+              onPointerDown={deckBState.loaded ? onPlatterPointerDown('B') : undefined}
+              onPointerMove={deckBState.loaded ? onPlatterPointerMove('B') : undefined}
+              onPointerUp={onPlatterPointerUp}
+              onPointerCancel={onPlatterPointerUp}
+              className={`relative flex h-[218px] w-[218px] items-center justify-center rounded-full border border-white/10 bg-gradient-to-br from-zinc-900 via-zinc-950 to-black shadow-[0_18px_45px_rgba(0,0,0,0.8),inset_0_2px_4px_rgba(255,255,255,0.08)] ${
+                deckBState.loaded ? 'cursor-grab active:cursor-grabbing' : 'cursor-pointer hover:border-cyan-400/45 transition-colors'
+              }`}
+            >
               <svg className="pointer-events-none absolute inset-0 h-full w-full -rotate-90" viewBox="0 0 228 228">
                 <circle
                   cx="114"
@@ -767,58 +1278,429 @@ export function DJModeStage() {
                   r="108"
                   fill="none"
                   stroke={secondary}
-                  strokeOpacity="0.28"
-                  strokeWidth="3"
-                  strokeDasharray="10 12"
+                  strokeOpacity={deckBState.loaded ? '0.16' : '0.32'}
+                  strokeWidth={deckBState.loaded ? '4' : '3'}
+                  strokeDasharray={deckBState.loaded ? undefined : '10 12'}
                 />
+                {deckBState.loaded && (
+                  <circle
+                    cx="114"
+                    cy="114"
+                    r="108"
+                    fill="none"
+                    stroke={secondary}
+                    strokeWidth="4"
+                    strokeLinecap="round"
+                    strokeDasharray={ringCircumference}
+                    strokeDashoffset={ringCircumference * (1 - progressFracB)}
+                    style={{ filter: `drop-shadow(0 0 6px ${secondary})` }}
+                  />
+                )}
               </svg>
               <div
-                className="relative flex h-[196px] w-[196px] items-center justify-center rounded-full border border-white/8"
+                className="relative flex h-[186px] w-[186px] items-center justify-center rounded-full border border-white/10"
                 style={{
-                  transform: `rotate(${-platterAngle * 0.15}deg)`,
+                  transform: `rotate(${platterAngleB}deg)`,
                   background:
                     'repeating-radial-gradient(circle, #0a0a0f 0px, #0a0a0f 3px, #14141d 4px, #0a0a0f 5px)',
                 }}
               >
-                <div className="flex h-24 w-24 flex-col items-center justify-center rounded-full border border-white/15 bg-black/80 text-center">
-                  <Disc3 className="h-7 w-7 mb-1" style={{ color: secondary }} />
-                  <span className="text-[9px] font-bold tracking-[0.18em] text-white/55 uppercase">
-                    READY
-                  </span>
-                </div>
+                {deckBState.loaded && (
+                  <span
+                    className="absolute top-2.5 h-3 w-1 rounded-full"
+                    style={{ backgroundColor: secondary, boxShadow: `0 0 8px ${secondary}` }}
+                  />
+                )}
+                {deckBState.loaded ? (
+                  <div className="relative h-24 w-24 overflow-hidden rounded-full border-2 border-white/25 shadow-xl">
+                    {deckBState.albumArtUrl ? (
+                      <img
+                        src={deckBState.albumArtUrl}
+                        alt={deckBState.title}
+                        className="h-full w-full object-cover"
+                      />
+                    ) : (
+                      <div className="flex h-full w-full items-center justify-center bg-zinc-900">
+                        <Disc3 className="h-9 w-9" style={{ color: secondary }} />
+                      </div>
+                    )}
+                    <div className="absolute inset-0 m-auto h-3.5 w-3.5 rounded-full border border-white/40 bg-zinc-950" />
+                  </div>
+                ) : (
+                  <div className="flex h-28 w-28 flex-col items-center justify-center rounded-full border border-dashed border-white/20 bg-black/80 px-2 text-center">
+                    <Upload className="h-6 w-6 mb-1" style={{ color: secondary }} />
+                    <span className="text-[9px] font-bold tracking-[0.14em] text-white/75 uppercase leading-tight">
+                      Drop audio or click Load
+                    </span>
+                  </div>
+                )}
               </div>
+              {dragOverDeck === 'B' && (
+                <div className="pointer-events-none absolute inset-0 flex items-center justify-center rounded-full bg-cyan-900/70 text-xs font-bold uppercase tracking-widest text-white">
+                  Drop Audio
+                </div>
+              )}
             </div>
           </div>
 
-          {/* Simulated standby energy strip */}
-          <div className="flex h-12 w-full items-center gap-[3px] overflow-hidden rounded-xl border border-white/8 bg-black/60 px-2.5">
-            {Array.from({ length: 36 }).map((_, i) => {
-              const h = 18 + Math.round(52 * Math.abs(Math.sin(i * 0.42 + (activeFx.echo ? 1 : 0))));
+          {/* Deck B Real Waveform Scrubber */}
+          <div
+            role="slider"
+            aria-label="Deck B waveform seek"
+            aria-valuemin={0}
+            aria-valuemax={100}
+            aria-valuenow={Math.round(progressFracB * 100)}
+            tabIndex={0}
+            onClick={handleSeekB}
+            className={`relative flex h-12 w-full items-center gap-[2px] overflow-hidden rounded-xl border border-white/10 bg-black/65 px-2 ${
+              deckBState.loaded ? 'cursor-pointer' : 'opacity-65'
+            }`}
+          >
+            {deckBState.waveform.map((lvl, i) => {
+              const barFrac = i / deckBState.waveform.length;
+              const played = deckBState.loaded && barFrac <= progressFracB;
+              const h = Math.round(14 + lvl * 82);
               return (
                 <div
                   key={i}
-                  className="flex-1 rounded-full"
+                  className="flex-1 rounded-full transition-[height] duration-75"
                   style={{
                     height: `${h}%`,
-                    backgroundColor: secondary,
-                    opacity: 0.25 + (activeFx.drop ? 0.55 * beatFlash : 0.18),
+                    background: played
+                      ? `linear-gradient(180deg, #ffffff 0%, ${secondary} 100%)`
+                      : deckBState.loaded
+                        ? 'rgba(255,255,255,0.2)'
+                        : secondary,
+                    opacity: deckBState.loaded ? (activeFx.filter ? (i < deckBState.waveform.length * 0.65 ? 1 : 0.25) : 1) : 0.22,
                   }}
                 />
               );
             })}
+            {deckBState.loaded && (
+              <div
+                className="pointer-events-none absolute top-0 bottom-0 w-[2px] bg-white shadow-[0_0_8px_#fff]"
+                style={{ left: `${progressFracB * 100}%` }}
+              />
+            )}
           </div>
 
-          {/* Deck B Load / Skip Action */}
-          <button
-            type="button"
-            onClick={handleNext}
-            className="flex h-11 w-full items-center justify-center gap-2 rounded-xl border border-cyan-400/40 bg-cyan-500/15 text-xs font-bold tracking-[0.16em] text-cyan-200 uppercase hover:bg-cyan-500/25 active:scale-[0.98] transition-all cursor-pointer"
-          >
-            <SkipForward className="h-4 w-4" />
-            Drop Next Track
-          </button>
+          {/* Deck B Controls */}
+          {deckBState.loaded ? (
+            <div className="space-y-2">
+              <div className="flex items-center justify-between gap-2">
+                <button
+                  type="button"
+                  onClick={handleCueB}
+                  onContextMenu={handleSetCueB}
+                  title="Click to jump to cue • Right-click to set cue"
+                  className="flex h-10 flex-1 items-center justify-center rounded-xl border border-amber-400/45 bg-amber-500/15 text-[11px] font-black tracking-[0.2em] text-amber-300 hover:bg-amber-500/25 active:scale-95 transition-all cursor-pointer"
+                >
+                  CUE
+                </button>
+                <button
+                  type="button"
+                  aria-label={deckBState.isPlaying ? 'Pause Deck B' : 'Play Deck B'}
+                  onClick={handleTogglePlayB}
+                  className="flex h-11 w-14 items-center justify-center rounded-xl border border-white/25 text-white shadow-lg active:scale-95 transition-all cursor-pointer"
+                  style={{
+                    background: `linear-gradient(135deg, ${secondary}, ${accent})`,
+                    boxShadow: `0 0 22px ${secondary}55`,
+                  }}
+                >
+                  {deckBState.isPlaying ? (
+                    <Pause className="h-5 w-5 fill-current" />
+                  ) : (
+                    <Play className="h-5 w-5 fill-current ml-0.5" />
+                  )}
+                </button>
+                <button
+                  type="button"
+                  aria-label="Toggle Deck B loop"
+                  onClick={handleToggleLoopB}
+                  title={deckBState.loop ? 'Loop On' : 'Loop Off'}
+                  className={`flex h-10 flex-1 items-center justify-center gap-1 rounded-xl border text-[10px] font-bold tracking-[0.14em] uppercase transition-all cursor-pointer ${
+                    deckBState.loop
+                      ? 'border-cyan-400/70 bg-cyan-500/25 text-cyan-200'
+                      : 'border-white/12 bg-white/[0.06] text-white/65 hover:bg-white/[0.14]'
+                  }`}
+                >
+                  <Repeat className="h-3.5 w-3.5" />
+                  Loop
+                </button>
+              </div>
+              {/* Compact Tempo / Pitch Slider */}
+              <div className="flex items-center gap-2 rounded-lg border border-white/8 bg-black/45 px-2.5 py-1">
+                <span className="text-[9px] font-bold uppercase tracking-widest text-white/50">
+                  Pitch
+                </span>
+                <input
+                  type="range"
+                  min={0.8}
+                  max={1.2}
+                  step={0.01}
+                  value={deckBState.playbackRate}
+                  onDoubleClick={() => {
+                    djAudioEngine.setPlaybackRate('B', 1);
+                    setDeckBState(djAudioEngine.getDeckSnapshot('B'));
+                  }}
+                  onChange={(e) => {
+                    const rate = parseFloat(e.target.value);
+                    djAudioEngine.setPlaybackRate('B', rate);
+                    setDeckBState(djAudioEngine.getDeckSnapshot('B'));
+                  }}
+                  aria-label="Deck B playback rate"
+                  className="flex-1 accent-cyan-400 cursor-pointer"
+                />
+                <span className="w-10 text-right font-mono text-[10px] text-cyan-200">
+                  {deckBState.playbackRate.toFixed(2)}x
+                </span>
+              </div>
+            </div>
+          ) : (
+            <div className="flex items-center gap-2">
+              <button
+                type="button"
+                onClick={() => {
+                  setPickerDeck('B');
+                  setPickerTab('library');
+                }}
+                className="flex h-11 flex-1 items-center justify-center gap-2 rounded-xl border border-cyan-400/45 bg-cyan-500/18 text-xs font-bold tracking-[0.14em] text-cyan-100 uppercase hover:bg-cyan-500/28 active:scale-[0.98] transition-all cursor-pointer"
+              >
+                <Search className="h-4 w-4" />
+                Load Track to Deck B
+              </button>
+              <button
+                type="button"
+                onClick={() => {
+                  directFileTargetRef.current = 'B';
+                  fileInputRef.current?.click();
+                }}
+                title="Load local audio file"
+                className="flex h-11 w-11 items-center justify-center rounded-xl border border-white/15 bg-white/[0.06] text-white/85 hover:bg-white/[0.14] transition-all cursor-pointer"
+              >
+                <FolderOpen className="h-4 w-4" />
+              </button>
+            </div>
+          )}
         </div>
       </div>
+
+      {/* Inline DJ Track Picker Modal */}
+      {pickerDeck && (
+        <div
+          className="fixed inset-0 z-50 flex items-center justify-center bg-black/70 p-4 backdrop-blur-sm"
+          onClick={() => setPickerDeck(null)}
+        >
+          <div
+            onClick={(e) => e.stopPropagation()}
+            className="flex max-h-[82vh] w-full max-w-xl flex-col overflow-hidden rounded-3xl border border-white/15 bg-[#0e0f1a]/96 shadow-[0_32px_90px_rgba(0,0,0,0.85)] backdrop-blur-2xl"
+          >
+            {/* Header */}
+            <div className="flex items-center justify-between border-b border-white/10 px-5 py-4">
+              <div>
+                <h3 className="font-display text-lg font-bold text-white">
+                  Load Track to Deck {pickerDeck}
+                </h3>
+                <p className="text-xs text-white/50">
+                  Pick from your library, search online previews, or load a local MP3/WAV file.
+                </p>
+              </div>
+              <button
+                type="button"
+                aria-label="Close track picker"
+                onClick={() => setPickerDeck(null)}
+                className="rounded-xl p-2 text-white/55 hover:bg-white/10 hover:text-white cursor-pointer"
+              >
+                <X className="h-4 w-4" />
+              </button>
+            </div>
+
+            {/* Tabs */}
+            <div className="flex items-center gap-2 border-b border-white/10 px-5 py-2.5">
+              {(
+                [
+                  ['library', 'Your Library', Library],
+                  ['search', 'Search Songs', Search],
+                  ['local', 'Local Audio', FolderOpen],
+                ] as const
+              ).map(([tabId, label, Icon]) => {
+                const active = pickerTab === tabId;
+                return (
+                  <button
+                    key={tabId}
+                    type="button"
+                    onClick={() => setPickerTab(tabId)}
+                    className={`inline-flex items-center gap-1.5 rounded-full border px-3 py-1.5 text-xs font-semibold transition-colors cursor-pointer ${
+                      active
+                        ? 'border-cyan-400/60 bg-cyan-500/20 text-white'
+                        : 'border-white/10 bg-white/[0.04] text-white/60 hover:text-white'
+                    }`}
+                  >
+                    <Icon className="h-3.5 w-3.5" />
+                    {label}
+                  </button>
+                );
+              })}
+            </div>
+
+            {/* Body */}
+            <div className="flex-1 overflow-y-auto p-4 space-y-3">
+              {pickerTab === 'library' && (
+                <>
+                  <input
+                    type="text"
+                    value={libraryFilter}
+                    onChange={(e) => setLibraryFilter(e.target.value)}
+                    placeholder="Filter your Spotify / YouTube Music tracks..."
+                    className="w-full rounded-xl border border-white/12 bg-black/45 px-3.5 py-2 text-xs text-white placeholder:text-white/35 focus:border-cyan-400/60 focus:outline-none"
+                  />
+                  {libraryList.length === 0 ? (
+                    <div className="py-10 text-center text-xs text-white/50">
+                      No library tracks cached yet. Use <span className="text-cyan-300">Search Songs</span> or{' '}
+                      <span className="text-cyan-300">Local Audio</span>.
+                    </div>
+                  ) : (
+                    <div className="space-y-1.5">
+                      {libraryList.slice(0, 60).map((t) => {
+                        const busy = loadingTrackId === t.id;
+                        return (
+                          <button
+                            key={t.id}
+                            type="button"
+                            disabled={Boolean(loadingTrackId)}
+                            onClick={() => void loadLibraryTrackToDeck(pickerDeck, t)}
+                            className="flex w-full items-center gap-3 rounded-xl border border-white/8 bg-white/[0.03] px-3 py-2 text-left hover:border-cyan-400/40 hover:bg-white/[0.07] disabled:opacity-50 transition-colors cursor-pointer"
+                          >
+                            {t.albumArtUrl ? (
+                              <img src={t.albumArtUrl} alt={t.album} className="h-10 w-10 rounded-lg object-cover shrink-0" />
+                            ) : (
+                              <div className="flex h-10 w-10 items-center justify-center rounded-lg bg-white/10 shrink-0">
+                                <Disc3 className="h-5 w-5 text-white/40" />
+                              </div>
+                            )}
+                            <div className="min-w-0 flex-1">
+                              <div className="truncate text-xs font-semibold text-white">{t.title}</div>
+                              <div className="truncate text-[11px] text-white/55">{t.artist}</div>
+                            </div>
+                            {busy ? (
+                              <Loader2 className="h-4 w-4 animate-spin text-cyan-300 shrink-0" />
+                            ) : (
+                              <span className="rounded-lg bg-cyan-500/15 px-2 py-1 text-[10px] font-bold text-cyan-200 uppercase shrink-0">
+                                Load
+                              </span>
+                            )}
+                          </button>
+                        );
+                      })}
+                    </div>
+                  )}
+                </>
+              )}
+
+              {pickerTab === 'search' && (
+                <>
+                  <form onSubmit={(e) => void handleSearch(e)} className="flex items-center gap-2">
+                    <input
+                      type="text"
+                      value={searchQuery}
+                      onChange={(e) => setSearchQuery(e.target.value)}
+                      placeholder="Search any song or artist..."
+                      className="flex-1 rounded-xl border border-white/12 bg-black/45 px-3.5 py-2 text-xs text-white placeholder:text-white/35 focus:border-cyan-400/60 focus:outline-none"
+                    />
+                    <button
+                      type="submit"
+                      disabled={isSearching || !searchQuery.trim()}
+                      className="inline-flex items-center gap-1.5 rounded-xl bg-cyan-500/25 border border-cyan-400/50 px-4 py-2 text-xs font-bold text-cyan-100 hover:bg-cyan-500/35 disabled:opacity-50 cursor-pointer"
+                    >
+                      {isSearching ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : <Search className="h-3.5 w-3.5" />}
+                      Search
+                    </button>
+                  </form>
+                  <div className="space-y-1.5">
+                    {searchResults.map((c) => {
+                      const busy = loadingTrackId === c.id;
+                      return (
+                        <button
+                          key={c.id}
+                          type="button"
+                          disabled={Boolean(loadingTrackId)}
+                          onClick={() => void loadCandidateToDeck(pickerDeck, c)}
+                          className="flex w-full items-center gap-3 rounded-xl border border-white/8 bg-white/[0.03] px-3 py-2 text-left hover:border-cyan-400/40 hover:bg-white/[0.07] disabled:opacity-50 transition-colors cursor-pointer"
+                        >
+                          {c.albumArtUrl ? (
+                            <img src={c.albumArtUrl} alt={c.album} className="h-10 w-10 rounded-lg object-cover shrink-0" />
+                          ) : (
+                            <div className="flex h-10 w-10 items-center justify-center rounded-lg bg-white/10 shrink-0">
+                              <Disc3 className="h-5 w-5 text-white/40" />
+                            </div>
+                          )}
+                          <div className="min-w-0 flex-1">
+                            <div className="truncate text-xs font-semibold text-white">{c.title}</div>
+                            <div className="truncate text-[11px] text-white/55">
+                              {c.artist} • <span className="uppercase">{c.source}</span>
+                            </div>
+                          </div>
+                          {busy ? (
+                            <Loader2 className="h-4 w-4 animate-spin text-cyan-300 shrink-0" />
+                          ) : (
+                            <span className="rounded-lg bg-cyan-500/15 px-2 py-1 text-[10px] font-bold text-cyan-200 uppercase shrink-0">
+                              Load
+                            </span>
+                          )}
+                        </button>
+                      );
+                    })}
+                    {!isSearching && searchResults.length === 0 && (
+                      <div className="py-10 text-center text-xs text-white/50">
+                        Search above to load 30-second loopable audio previews into Deck {pickerDeck}.
+                      </div>
+                    )}
+                  </div>
+                </>
+              )}
+
+              {pickerTab === 'local' && (
+                <div className="space-y-3">
+                  <button
+                    type="button"
+                    onClick={() => {
+                      directFileTargetRef.current = pickerDeck;
+                      fileInputRef.current?.click();
+                    }}
+                    className="flex w-full flex-col items-center justify-center gap-2 rounded-2xl border-2 border-dashed border-cyan-400/40 bg-cyan-500/8 px-4 py-8 text-center hover:bg-cyan-500/14 transition-colors cursor-pointer"
+                  >
+                    <Upload className="h-7 w-7 text-cyan-300" />
+                    <div className="text-sm font-semibold text-white">Choose Local Audio File</div>
+                    <div className="text-xs text-white/55">MP3, WAV, M4A, OGG, FLAC, AAC — full song playback</div>
+                  </button>
+
+                  {localFiles.length > 0 && (
+                    <div className="space-y-1.5">
+                      <p className="text-[10px] font-bold uppercase tracking-[0.18em] text-white/45 px-1">
+                        Loaded This Session
+                      </p>
+                      {localFiles.map((lf) => (
+                        <button
+                          key={lf.id}
+                          type="button"
+                          onClick={() => void loadLocalFileToDeck(pickerDeck, lf.file)}
+                          className="flex w-full items-center gap-3 rounded-xl border border-white/8 bg-white/[0.03] px-3 py-2 text-left hover:border-cyan-400/40 hover:bg-white/[0.07] transition-colors cursor-pointer"
+                        >
+                          <FolderOpen className="h-4 w-4 text-cyan-300 shrink-0" />
+                          <span className="truncate text-xs font-medium text-white flex-1">{lf.name}</span>
+                          <span className="rounded-lg bg-cyan-500/15 px-2 py-1 text-[10px] font-bold text-cyan-200 uppercase">
+                            Load
+                          </span>
+                        </button>
+                      ))}
+                    </div>
+                  )}
+                </div>
+              )}
+            </div>
+          </div>
+        </div>
+      )}
     </div>
   );
 }

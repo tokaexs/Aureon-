@@ -56,6 +56,7 @@ const ALL_VALID_THEMES = new Set<VisualizerMode>([
   'neon-cards',
   'dj',
   'plasma-wave',
+  'lyric-cover',
   'desktop-editorial',
   'studio-ui',
   'code-ide',
