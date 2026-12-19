@@ -451,7 +451,7 @@ export const KineticFlowStage = memo(function KineticFlowStage() {
     }
 
     const computeWordIdx = () => {
-      const effectiveMs = getLiveProgressMs() + 250 + lyricOffsetMs;
+      const effectiveMs = getLiveProgressMs() + lyricOffsetMs;
       let idx = 0;
       for (let i = 0; i < wordTimeline.length; i++) {
         if (effectiveMs >= wordTimeline[i].startMs) {

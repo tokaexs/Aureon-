@@ -44,7 +44,7 @@ export const LyricsStage = memo(function LyricsStage({
 
     const computeIndex = () => {
       // Slight +250ms vocal-sync lead to compensate for Spotify API polling latency
-      const effectiveMs = getLiveProgressMs() + 250 + lyricOffsetMs;
+      const effectiveMs = getLiveProgressMs() + lyricOffsetMs;
       if (!lyrics.isSynced) {
         const dur = Math.max(10_000, getPlaybackClockSnapshot().durationMs || track?.durationMs || 180_000);
         const ratio = Math.max(0, Math.min(0.999, effectiveMs / dur));
@@ -67,7 +67,7 @@ export const LyricsStage = memo(function LyricsStage({
     let rafId = 0;
     let lastCheck = 0;
     const loop = (now: number) => {
-      if (now - lastCheck >= 100) {
+      if (now - lastCheck >= 50) {
         lastCheck = now;
         computeIndex();
       }

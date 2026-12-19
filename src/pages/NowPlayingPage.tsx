@@ -224,9 +224,17 @@ export function NowPlayingPage({ onControl }: NowPlayingPageProps) {
   }
 
   return (
-    <section className="relative z-10 flex flex-1 flex-col justify-between px-6 lg:px-10 pb-5 pt-2 overflow-hidden">
+    <section
+      className={`relative z-10 flex flex-1 flex-col justify-between px-6 lg:px-10 pb-5 pt-2 overflow-hidden ${
+        visualizer === 'universe' ? 'pointer-events-none' : ''
+      }`}
+    >
       {/* Main Stage */}
-      <div className="relative flex-1 flex items-center justify-center min-h-0 pb-3">
+      <div
+        className={`relative flex-1 flex items-center justify-center min-h-0 pb-3 ${
+          visualizer === 'universe' ? 'pointer-events-none' : ''
+        }`}
+      >
         <AnimatePresence mode="wait">
           {pure3D ? (
             <motion.div
@@ -275,6 +283,7 @@ export function NowPlayingPage({ onControl }: NowPlayingPageProps) {
               <HogwartsLyricsOverlay />
             </motion.div>
           ) : visualizer === 'particle-dissolve' ||
+            visualizer === 'universe' ||
             visualizer === 'watercolor' ||
             visualizer === 'scrapbook' ||
             visualizer === 'kinetic-flow' ||
@@ -478,7 +487,7 @@ export function NowPlayingPage({ onControl }: NowPlayingPageProps) {
       {/* Bottom Floating Player Card + Separate Volume/Stage Pill */}
       <div
         className={`relative z-20 mx-auto w-full max-w-[1160px] flex items-end justify-between gap-4 pt-2 transition-[transform,opacity] duration-300 ease-[cubic-bezier(0.22,1,0.36,1)] ${
-          hideHud || miniPlayer ? 'translate-y-8 opacity-0 pointer-events-none' : 'translate-y-0 opacity-100'
+          hideHud || miniPlayer ? 'translate-y-8 opacity-0 pointer-events-none' : 'translate-y-0 opacity-100 pointer-events-auto'
         }`}
       >
         <div className="flex-1 min-w-0 rounded-[24px] sonora-glass-panel px-5 py-3.5">

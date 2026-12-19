@@ -319,6 +319,8 @@ function SonoraShell() {
       ? windowState.primaryDisplayInset
       : null;
 
+  const isInteractive3D = route === 'now-playing' && visualizer === 'universe';
+
   return (
     <MotionConfig reducedMotion={reducedMotion ? 'always' : 'user'}>
       <main
@@ -339,7 +341,9 @@ function SonoraShell() {
 
         {/* Interactive UI Chrome anchored to the primary monitor when spanning mixed displays */}
         <div
-          className="relative z-10 flex h-full w-full min-w-0 overflow-hidden"
+          className={`relative z-10 flex h-full w-full min-w-0 overflow-hidden ${
+            isInteractive3D ? 'pointer-events-none' : ''
+          }`}
           style={
             spanInset
               ? {
@@ -354,7 +358,7 @@ function SonoraShell() {
           {/* Floating Left Sidebar */}
           {(route !== 'welcome' || connected) && !miniPlayer && (
             <div
-              className={`relative z-40 hidden md:flex h-full shrink-0 ${
+              className={`relative z-40 hidden md:flex h-full shrink-0 pointer-events-auto ${
                 shouldHideHud ? 'p-0' : 'p-3.5 pr-0'
               }`}
             >
@@ -363,10 +367,20 @@ function SonoraShell() {
           )}
 
           {/* Main Content Stage */}
-          <div className="relative z-10 flex flex-1 flex-col min-w-0 h-full overflow-hidden">
-            <TopModeBar />
+          <div
+            className={`relative z-10 flex flex-1 flex-col min-w-0 h-full overflow-hidden ${
+              isInteractive3D ? 'pointer-events-none' : ''
+            }`}
+          >
+            <div className="pointer-events-auto">
+              <TopModeBar />
+            </div>
 
-            <div className="relative z-10 flex flex-1 flex-col min-h-0 w-full overflow-hidden">
+            <div
+              className={`relative z-10 flex flex-1 flex-col min-h-0 w-full overflow-hidden ${
+                isInteractive3D ? 'pointer-events-none' : ''
+              }`}
+            >
               <Suspense fallback={null}>
                 <AnimatePresence mode="wait" initial={false}>
                   <motion.div
@@ -375,7 +389,9 @@ function SonoraShell() {
                     animate={{ opacity: 1, y: 0 }}
                     exit={{ opacity: 0, y: -6 }}
                     transition={{ duration: 0.16, ease: PAGE_EASE }}
-                    className="flex flex-1 flex-col min-h-0 w-full h-full will-change-[transform,opacity]"
+                    className={`flex flex-1 flex-col min-h-0 w-full h-full will-change-[transform,opacity] ${
+                      isInteractive3D ? 'pointer-events-none' : ''
+                    }`}
                   >
                     {route === 'welcome' && <WelcomePage />}
                     {route === 'connect' && <ConnectSpotifyPage onConnected={refreshAll} />}
@@ -412,9 +428,11 @@ function SonoraShell() {
 
         <GlobalSearchModal />
         <QueueDrawer />
-        <MiniPlayerOverlay
-          onControl={(action, val) => void handlePlaybackControl(action, val)}
-        />
+        {!isInteractive3D && (
+          <MiniPlayerOverlay
+            onControl={(action, val) => void handlePlaybackControl(action, val)}
+          />
+        )}
 
         <GlassToaster side="bottom" align="end" gather={false} title="Aureon" />
       </main>

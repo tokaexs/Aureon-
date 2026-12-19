@@ -143,10 +143,15 @@ export const VisualEngine = memo(function VisualEngine({
   const lowPerformance = performanceMode === 'low';
 
   const dpr: [number, number] = useMemo(() => {
+    if (activeMode === 'universe') {
+      if (performanceMode === 'low') return [0.85, 1];
+      if (performanceMode === 'balanced') return [1, 1.5];
+      return [1, 2];
+    }
     if (performanceMode === 'low') return [0.65, 0.8];
     if (performanceMode === 'balanced') return [0.8, 0.95];
     return [1, 1];
-  }, [performanceMode]);
+  }, [activeMode, performanceMode]);
 
   const effectiveIntensity =
     (metadataReactivity === 'calm' ? animationIntensity * 0.6 : animationIntensity) *
@@ -252,10 +257,12 @@ export const VisualEngine = memo(function VisualEngine({
           </Canvas>
 
           {/* Subtle vignette & organic film grain */}
-          {activeMode !== 'star' && (
+          {activeMode !== 'star' && activeMode !== 'universe' && (
             <div className="pointer-events-none absolute inset-0 cinematic-vignette" />
           )}
-          <div className="pointer-events-none absolute inset-0 film-grain" />
+          {activeMode !== 'universe' && (
+            <div className="pointer-events-none absolute inset-0 film-grain" />
+          )}
         </>
       )}
     </div>

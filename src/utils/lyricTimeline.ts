@@ -152,7 +152,7 @@ export function useSyncedLyricProgress() {
   useEffect(() => {
     const compute = () => {
       const rawLiveMs = Math.max(0, getLiveProgressMs());
-      const effectiveMs = Math.max(0, rawLiveMs + 180 + lyricOffsetMs);
+      const effectiveMs = Math.max(0, rawLiveMs + lyricOffsetMs);
       const quantizedLiveMs = Math.floor(rawLiveMs / 250) * 250;
 
       if (lines.length === 0) {
@@ -297,7 +297,7 @@ export function computeExactLineProgress(
   lineCount: number
 ): number {
   const rawLiveMs = Math.max(0, getLiveProgressMs());
-  const effectiveMs = Math.max(0, rawLiveMs + 180 + lyricOffsetMs);
+  const effectiveMs = Math.max(0, rawLiveMs + lyricOffsetMs);
   if (!activeLine || lineCount === 0) {
     return (rawLiveMs % 4000) / 4000;
   }

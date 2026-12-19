@@ -24,7 +24,7 @@ export function useSyncedLyricIndex() {
     }
 
     const computeIndex = () => {
-      const effectiveMs = getLiveProgressMs() + 250 + lyricOffsetMs;
+      const effectiveMs = getLiveProgressMs() + lyricOffsetMs;
       if (!lyrics.isSynced) {
         const dur = Math.max(10_000, getPlaybackClockSnapshot().durationMs || track?.durationMs || 180_000);
         const ratio = Math.max(0, Math.min(0.999, effectiveMs / dur));

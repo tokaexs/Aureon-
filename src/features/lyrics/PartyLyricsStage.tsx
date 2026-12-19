@@ -79,7 +79,7 @@ export const PartyLyricsStage = memo(function PartyLyricsStage() {
     const spanMs = Math.max(600, (rawEnd - startMs) * 0.88);
 
     const update = () => {
-      const nowMs = getLiveProgressMs() + 250 + lyricOffsetMs;
+      const nowMs = getLiveProgressMs() + lyricOffsetMs;
       const p = Math.max(0, Math.min(1, (nowMs - startMs) / spanMs));
       setLineProgress(p);
     };

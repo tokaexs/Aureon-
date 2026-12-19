@@ -144,7 +144,7 @@ export const StarLyricsStage = memo(function StarLyricsStage({ withBackdrop = fa
       return;
     }
     const computeIndex = () => {
-      const effectiveMs = getLiveProgressMs() + 250 + lyricOffsetMs;
+      const effectiveMs = getLiveProgressMs() + lyricOffsetMs;
       let idx = 0;
       if (!lyrics.isSynced) {
         const dur = Math.max(10_000, getPlaybackClockSnapshot().durationMs || track?.durationMs || 180_000);
@@ -175,7 +175,7 @@ export const StarLyricsStage = memo(function StarLyricsStage({ withBackdrop = fa
     let rafId = 0;
     let lastCheck = 0;
     const loop = (now: number) => {
-      if (now - lastCheck >= 120) {
+      if (now - lastCheck >= 50) {
         lastCheck = now;
         computeIndex();
       }
@@ -425,7 +425,7 @@ export const StarLyricsStage = memo(function StarLyricsStage({ withBackdrop = fa
         const b = lyrics.lines[activeIndex + 1]?.timeMs;
         let p = 0;
         if (lyrics.isSynced && a != null && b != null && b > a) {
-          p = Math.min(1, Math.max(0, (getLiveProgressMs() + 250 + lyricOffsetMs - a) / (b - a)));
+          p = Math.min(1, Math.max(0, (getLiveProgressMs() + lyricOffsetMs - a) / (b - a)));
         }
         ringRef.current.style.strokeDashoffset = String(RING_C * (1 - p));
       }

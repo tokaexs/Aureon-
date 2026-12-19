@@ -94,7 +94,7 @@ function computeContinuousWordPos(
 ): number {
   if (allWords.length === 0) return 0;
   const rawLiveMs = Math.max(0, getLiveProgressMs());
-  const effectiveMs = Math.max(0, rawLiveMs + 180 + lyricOffsetMs);
+  const effectiveMs = Math.max(0, rawLiveMs + lyricOffsetMs);
 
   const queryMs = !isSynced && lineCount > 0
     ? effectiveMs % (lineCount * UNSYNCED_WINDOW_MS)

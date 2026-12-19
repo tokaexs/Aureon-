@@ -243,7 +243,7 @@ export const useSonoraStore = create<SonoraStoreState>((set, get) => ({
   queueOpen: false,
   searchOpen: false,
   miniPlayer: false,
-  lyricOffsetMs: 0,
+  lyricOffsetMs: 250,
   starFormationOverride: 'auto',
   hogwartsHouseOverride: 'auto',
   hogwartsSortNonce: 0,
