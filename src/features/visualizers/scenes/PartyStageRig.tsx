@@ -128,6 +128,9 @@ export function PartyStageRig({
     ];
   }, [themePreset, mood, profile.seed, palette]);
 
+  // Random initial offset so every launch starts in a unique stage lighting moment
+  const timeSeedRef = useRef(19.4 + Math.random() * 140);
+
   const curMain = useRef(targetMain.clone());
   const curAccent = useRef(targetAccent.clone());
 
@@ -193,29 +196,43 @@ export function PartyStageRig({
     curMain.current.lerp(targetMain, ck);
     curAccent.current.lerp(targetAccent, ck);
 
+    const elapsed = t + timeSeedRef.current;
     uniforms.uMain.value.copy(curMain.current);
     uniforms.uAccent.value.copy(curAccent.current);
     uniforms.uBass.value = active ? a.bass : 0.1;
     uniforms.uBeat.value = active ? a.beatPulse : 0;
-    uniforms.uTime.value = t * (active ? 1 : 0.25);
+    uniforms.uTime.value = elapsed * (active ? 1 : 0.28);
 
-    cloudUniforms.uTime.value = t * (reducedMotion ? 0.12 : active ? 0.75 : 0.28);
+    cloudUniforms.uTime.value = elapsed * (reducedMotion ? 0.12 : active ? 0.78 : 0.3);
     cloudUniforms.uBass.value = active ? a.bass : 0.1;
     cloudUniforms.uMain.value.copy(curMain.current);
     cloudUniforms.uAccent.value.copy(curAccent.current);
     // Keep the exact original vivid magenta/pink look on party-prism when left idle
     uniforms.uUseNative.value = themePreset === 'party-prism' ? 0.22 : 0.0;
 
-    // Smoothly sweep volumetric spotlights anchored to the real overhead trusses
+    // Non-repeating evolving DMX choreography (3 incommensurate rates + shifting scene cues)
     const rate = active ? 0.85 + Math.min(0.6, a.bpm / 180) : 0.25;
+    const ct = elapsed * rate;
+    const sceneCross = Math.sin(elapsed * 0.137) * 0.5 + 0.5;
+    const asymWave = Math.cos(elapsed * 0.219) * 0.14;
+
     MOVING_BEAMS.forEach((b, i) => {
       const grp = beamRefs.current[i];
       const bm = beamMats[i];
       if (!grp || !bm) return;
-      const swing = reducedMotion ? 0 : Math.sin(t * rate * b.speed + b.phase) * b.swing;
-      grp.rotation.z = b.angleBase + swing;
+
+      const s1 = Math.sin(ct * b.speed + b.phase);
+      const s2 = Math.sin(ct * b.speed * 0.618 + b.phase * 1.73 + i * 0.9) * 0.55;
+      const s3 = Math.cos(ct * 0.371 + i * 2.31) * 0.35;
+      const swing = reducedMotion ? 0 : (s1 * 0.58 + s2 * 0.42 + s3 * 0.25) * b.swing;
+
+      const baseAngle = b.angleBase * (0.65 + sceneCross * 0.75) + (i % 2 === 0 ? asymWave : -asymWave);
+      grp.rotation.z = baseAngle + swing;
+
+      const lead = 0.72 + 0.28 * Math.sin(elapsed * (0.43 + i * 0.11) + b.phase);
       bm.uniforms.uColor.value.copy(b.channel === 'main' ? curMain.current : curAccent.current);
-      bm.uniforms.uIntensity.value = (0.28 + a.bass * 0.16 + a.beatPulse * 0.08) * (0.75 + 0.25 * intensity);
+      bm.uniforms.uIntensity.value =
+        (0.24 + a.bass * 0.16 + a.beatPulse * 0.08) * lead * (0.78 + 0.22 * intensity);
     });
   });
 
@@ -270,8 +287,9 @@ export function PartyStageRig({
               float sat = max(cleaned.r, max(cleaned.g, cleaned.b)) - min(cleaned.r, min(cleaned.g, cleaned.b));
               float beamMask = smoothstep(0.04, 0.45, sat + cleanLum * 0.45);
 
-              // Smooth dual-color theme wash sweeping across left/right stage wings
-              float side = smoothstep(0.18, 0.82, vUv.x + sin(uTime * 0.25) * 0.1);
+              // Non-repeating dual-color theme wash sweeping smoothly across left/right stage wings
+              float sweepDrift = sin(uTime * 0.193) * 0.16 + cos(uTime * 0.311) * 0.08;
+              float side = smoothstep(0.16, 0.84, vUv.x + sweepDrift);
               vec3 themeHue = mix(uMain, uAccent, side);
 
               // Luminance-preserving tint: dark steel stays jet-black, beams & smoke glow in theme color
@@ -279,8 +297,8 @@ export function PartyStageRig({
               float core = smoothstep(0.84, 0.99, lum);
               tinted = mix(tinted, mix(themeHue, orig, 0.45) * 1.08, core * 0.55);
 
-              // Subtle living shimmer drifting through the stage beams & smoke
-              float beamWave = 0.86 + 0.14 * sin((vUv.x - 0.5) * 9.0 + uTime * 1.15);
+              // Multi-rate organic shimmer drifting through the stage beams & smoke
+              float beamWave = 0.84 + 0.1 * sin((vUv.x - 0.5) * 9.0 + uTime * 0.97) + 0.07 * cos((vUv.x + vUv.y * 0.4) * 13.0 - uTime * 0.618);
               float pulse = (0.9 + uBass * 0.18 + uBeat * 0.08) * mix(1.0, beamWave, beamMask);
               vec3 finalCol = clamp(tinted * pulse, 0.0, 1.0);
 
@@ -366,16 +384,17 @@ export function PartyStageRig({
               float band = smoothstep(0.0, 0.22, vUv.y) * smoothstep(0.66, 0.24, vUv.y);
               float edgeX = smoothstep(0.0, 0.14, vUv.x) * smoothstep(1.0, 0.86, vUv.x);
 
-              // Dual counter-flowing smoke layers (non-repeating organic roll)
-              vec2 uvA = vec2(vUv.x * 3.8 + uTime * 0.28, vUv.y * 2.4 - sin(uTime * 0.21) * 0.12);
-              vec2 uvB = vec2(vUv.x * 5.1 - uTime * 0.22, vUv.y * 2.9 + cos(uTime * 0.17) * 0.1);
+              // Multi-rate counter-flowing smoke layers with irrational drift (never visibly loops)
+              vec2 uvA = vec2(vUv.x * 3.6 + uTime * 0.24 + sin(uTime * 0.137) * 0.45, vUv.y * 2.3 - sin(uTime * 0.193) * 0.18);
+              vec2 uvB = vec2(vUv.x * 4.9 - uTime * 0.173 + cos(uTime * 0.219) * 0.38, vUv.y * 2.8 + cos(uTime * 0.149) * 0.14);
               float cloudA = fbm(uvA);
-              float cloudB = fbm(uvB + cloudA * 0.75);
-              float smoke = smoothstep(0.32, 0.86, cloudA * 0.55 + cloudB * 0.55);
+              float cloudB = fbm(uvB + cloudA * 0.88 + vec2(uTime * 0.071, -uTime * 0.043));
+              float smoke = smoothstep(0.3, 0.86, cloudA * 0.52 + cloudB * 0.58);
 
-              float sideMix = smoothstep(0.15, 0.85, vUv.x + sin(uTime * 0.19) * 0.12);
+              float sideMix = smoothstep(0.14, 0.86, vUv.x + sin(uTime * 0.173) * 0.14 + cos(uTime * 0.271) * 0.07);
               vec3 col = mix(uMain, uAccent, sideMix);
-              float alpha = smoke * band * edgeX * (0.28 + uBass * 0.16);
+              float cloudBreath = 0.86 + 0.18 * sin(uTime * 0.293);
+              float alpha = smoke * band * edgeX * (0.28 + uBass * 0.16) * cloudBreath;
               gl_FragColor = vec4(col * alpha, alpha);
             }
           `}
