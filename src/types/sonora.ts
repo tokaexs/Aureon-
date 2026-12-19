@@ -13,7 +13,11 @@ export type VisualizerMode =
   | 'studio-ui'
   | 'code-ide'
   | 'crt-code'
-  | 'orbit-kinetic';
+  | 'orbit-kinetic'
+  | 'hogwarts';
+
+export type HogwartsHouseId = 'gryffindor' | 'slytherin' | 'ravenclaw' | 'hufflepuff';
+export type HogwartsHouseOverride = 'auto' | HogwartsHouseId;
 
 export type MusicProvider = 'spotify' | 'ytmusic';
 
@@ -71,9 +75,13 @@ export interface VisualizerPreset {
   colorLock: boolean;
   themePreset: ThemePreset;
   animationIntensity: number;
+  hogwartsHouse?: HogwartsHouseOverride;
 }
 
 export type PerformanceMode = 'high' | 'balanced' | 'low';
+
+export type AmbientLineStyle = 'mist' | 'led' | 'hybrid';
+export type AmbientLineVisibility = 'fullscreen' | 'always' | 'off';
 
 export interface ArtworkPalette {
   primary: string;
@@ -180,8 +188,15 @@ export interface SonoraSettings {
   spanAllMonitors: boolean;
   metadataReactivity: 'dynamic' | 'calm';
   spotifyClientId: string;
+  autoManageSpotify: boolean;
   lyricsProviderUrl: string;
   enableLicensedLyrics: boolean;
+  ambientLineVisibility: AmbientLineVisibility;
+  ambientLineStyle: AmbientLineStyle;
+  ambientLineThickness: number; // 1 to 24 px
+  ambientLineIntensity: number; // 0.25 to 1.5
+  ambientLineGlow: number; // 0 to 1.5
+  ambientLineFlow: boolean;
 }
 
 export interface WindowStateInfo {

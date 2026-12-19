@@ -38,6 +38,7 @@ import { GlassCard } from '@/components/liquid-glass/glass-card';
 import { GlassTabs } from '@/components/liquid-glass/glass-tabs';
 import { toast } from '@/components/liquid-glass/glass-toast';
 import { SmoothProgressBar } from '@/components/playback/SmoothProgressBar';
+import { HogwartsLyricsOverlay } from '@/features/lyrics/HogwartsLyricsOverlay';
 import { LyricsStage } from '@/features/lyrics/LyricsStage';
 import { PartyLyricsStage } from '@/features/lyrics/PartyLyricsStage';
 import { StarLyricsStage } from '@/features/lyrics/StarLyricsStage';
@@ -45,6 +46,7 @@ import { toggleAppFullscreen } from '@/hooks/useKeyboardShortcuts';
 import { getElectronAPI } from '@/services/electronBridge';
 import { selectShouldHideFullscreenHud, useSonoraStore } from '@/store/useSonoraStore';
 import { formatDuration } from '@/utils/format';
+import { resolveHogwartsHouse } from '@/utils/hogwartsHouses';
 
 interface NowPlayingPageProps {
   onControl: (action: PlaybackAction, value?: number) => void;
@@ -70,6 +72,8 @@ export function NowPlayingPage({ onControl }: NowPlayingPageProps) {
   const themePreset = useSonoraStore((s) => s.settings.themePreset);
   const likedTrackIds = useSonoraStore((s) => s.likedTrackIds);
   const toggleLikeTrack = useSonoraStore((s) => s.toggleLikeTrack);
+  const hogwartsHouseOverride = useSonoraStore((s) => s.hogwartsHouseOverride);
+  const hogwartsSortNonce = useSonoraStore((s) => s.hogwartsSortNonce);
   const api = getElectronAPI();
 
   const [pure3D, setPure3D] = useState(false);
@@ -105,6 +109,10 @@ export function NowPlayingPage({ onControl }: NowPlayingPageProps) {
 
   const track = playback.track;
   const liked = track ? Boolean(likedTrackIds[track.id]) : false;
+  const hogwartsHouse = useMemo(
+    () => resolveHogwartsHouse(track, hogwartsHouseOverride, hogwartsSortNonce),
+    [track, hogwartsHouseOverride, hogwartsSortNonce]
+  );
 
   const handleToggleMute = () => {
     if (volume > 0) {
@@ -140,31 +148,37 @@ export function NowPlayingPage({ onControl }: NowPlayingPageProps) {
   );
 
   const progressGradient =
-    visualizer === 'party'
-      ? 'linear-gradient(90deg, #EC4899, #22D3EE)'
-      : visualizer === 'ambient'
-        ? 'linear-gradient(90deg, #FDBA74, #A78BFA)'
-        : visualizer === 'star'
-          ? 'linear-gradient(90deg, #9F1239, #FB7185)'
-          : 'linear-gradient(90deg, var(--sonora-primary), var(--sonora-accent))';
+    visualizer === 'hogwarts'
+      ? `linear-gradient(90deg, ${hogwartsHouse.primaryBright}, ${hogwartsHouse.accent})`
+      : visualizer === 'party'
+        ? 'linear-gradient(90deg, #EC4899, #22D3EE)'
+        : visualizer === 'ambient'
+          ? 'linear-gradient(90deg, #FDBA74, #A78BFA)'
+          : visualizer === 'star'
+            ? 'linear-gradient(90deg, #9F1239, #FB7185)'
+            : 'linear-gradient(90deg, var(--sonora-primary), var(--sonora-accent))';
 
   const sliderAccentHex =
-    visualizer === 'party'
-      ? '#EC4899'
-      : visualizer === 'ambient'
-        ? '#FDBA74'
-        : visualizer === 'star'
-          ? '#FB7185'
-          : palette.primary || '#8B5CF6';
+    visualizer === 'hogwarts'
+      ? hogwartsHouse.accent
+      : visualizer === 'party'
+        ? '#EC4899'
+        : visualizer === 'ambient'
+          ? '#FDBA74'
+          : visualizer === 'star'
+            ? '#FB7185'
+            : palette.primary || '#8B5CF6';
 
   const playButtonBg =
-    visualizer === 'party'
-      ? 'bg-pink-500 border-pink-400/40 text-white'
-      : visualizer === 'ambient'
-        ? 'bg-amber-400 border-amber-300/50 text-neutral-950'
-        : visualizer === 'star'
-          ? 'bg-rose-600 border-rose-400/40 text-white'
-          : 'bg-violet-600 border-violet-400/40 text-white';
+    visualizer === 'hogwarts'
+      ? hogwartsHouse.playBtnClass
+      : visualizer === 'party'
+        ? 'bg-pink-500 border-pink-400/40 text-white'
+        : visualizer === 'ambient'
+          ? 'bg-amber-400 border-amber-300/50 text-neutral-950'
+          : visualizer === 'star'
+            ? 'bg-rose-600 border-rose-400/40 text-white'
+            : 'bg-violet-600 border-violet-400/40 text-white';
 
   const repeatLabel =
     repeatState === 'track' ? 'Repeat: One Track' : repeatState === 'context' ? 'Repeat: All' : 'Repeat: Off';
@@ -248,6 +262,17 @@ export function NowPlayingPage({ onControl }: NowPlayingPageProps) {
               className="relative z-10 flex h-full w-full flex-col min-h-0"
             >
               <StarLyricsStage withBackdrop={false} />
+            </motion.div>
+          ) : visualizer === 'hogwarts' ? (
+            <motion.div
+              key="hogwarts-center"
+              initial={{ opacity: 0, y: 8 }}
+              animate={{ opacity: 1, y: 0 }}
+              exit={{ opacity: 0, y: -6 }}
+              transition={{ duration: 0.28, ease: [0.22, 1, 0.36, 1] }}
+              className="relative z-10 flex h-full w-full flex-col min-h-0"
+            >
+              <HogwartsLyricsOverlay />
             </motion.div>
           ) : visualizer === 'particle-dissolve' ||
             visualizer === 'watercolor' ||

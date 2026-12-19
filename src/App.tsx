@@ -308,7 +308,8 @@ function SonoraShell() {
           visualizer === 'studio-ui' ||
           visualizer === 'code-ide' ||
           visualizer === 'crt-code' ||
-          visualizer === 'orbit-kinetic'
+          visualizer === 'orbit-kinetic' ||
+          visualizer === 'hogwarts'
           ? visualizer
           : 'lyrics'
         : undefined;

@@ -24,6 +24,13 @@ export const DEFAULT_CLIENT_SETTINGS = {
   spanAllMonitors: false,
   metadataReactivity: 'dynamic' as const,
   spotifyClientId: '',
+  autoManageSpotify: true,
   lyricsProviderUrl: 'https://lrclib.net/api/get',
   enableLicensedLyrics: true,
+  ambientLineVisibility: 'fullscreen' as const,
+  ambientLineStyle: 'mist' as const,
+  ambientLineThickness: 4,
+  ambientLineIntensity: 1.0,
+  ambientLineGlow: 0.85,
+  ambientLineFlow: true,
 };

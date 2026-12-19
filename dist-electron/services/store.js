@@ -23,8 +23,15 @@ exports.DEFAULT_SETTINGS = {
     spanAllMonitors: false,
     metadataReactivity: 'dynamic',
     spotifyClientId: '',
+    autoManageSpotify: true,
     lyricsProviderUrl: 'https://lrclib.net/api/get',
     enableLicensedLyrics: true,
+    ambientLineVisibility: 'fullscreen',
+    ambientLineStyle: 'mist',
+    ambientLineThickness: 4,
+    ambientLineIntensity: 1.0,
+    ambientLineGlow: 0.85,
+    ambientLineFlow: true,
 };
 let cachedSettings = null;
 let cachedTokens = undefined;
@@ -65,6 +72,9 @@ function saveSettings(partial) {
         ...current,
         ...partial,
         animationIntensity: Math.min(1.5, Math.max(0.25, partial.animationIntensity ?? current.animationIntensity)),
+        ambientLineThickness: Math.min(24, Math.max(1, Math.round(partial.ambientLineThickness ?? current.ambientLineThickness))),
+        ambientLineIntensity: Math.min(1.5, Math.max(0.25, partial.ambientLineIntensity ?? current.ambientLineIntensity)),
+        ambientLineGlow: Math.min(1.5, Math.max(0, partial.ambientLineGlow ?? current.ambientLineGlow)),
     };
     cachedSettings = next;
     const file = node_path_1.default.join(getDataDir(), 'settings.json');

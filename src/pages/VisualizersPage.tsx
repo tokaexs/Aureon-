@@ -5,8 +5,9 @@ import { GlassBadge } from '@/components/liquid-glass/glass-badge';
 import { GlassButton } from '@/components/liquid-glass/glass-button';
 import { toast } from '@/components/liquid-glass/glass-toast';
 import { useSonoraStore } from '@/store/useSonoraStore';
-import { StarFormationOverride } from '@/types/sonora';
+import { HogwartsHouseOverride, StarFormationOverride } from '@/types/sonora';
 import { audioEngine, type AudioSourceMode } from '@/utils/audioAnalyser';
+import { HOGWARTS_HOUSE_LIST } from '@/utils/hogwartsHouses';
 import { THEME_REGISTRY } from '@/utils/themeRegistry';
 
 export function VisualizersPage() {
@@ -15,6 +16,8 @@ export function VisualizersPage() {
   const setRoute = useSonoraStore((s) => s.setRoute);
   const starFormationOverride = useSonoraStore((s) => s.starFormationOverride);
   const setStarFormationOverride = useSonoraStore((s) => s.setStarFormationOverride);
+  const hogwartsHouseOverride = useSonoraStore((s) => s.hogwartsHouseOverride);
+  const setHogwartsHouseOverride = useSonoraStore((s) => s.setHogwartsHouseOverride);
   const particleDensity = useSonoraStore((s) => s.particleDensity);
   const setParticleDensity = useSonoraStore((s) => s.setParticleDensity);
   const colorLock = useSonoraStore((s) => s.colorLock);
@@ -103,9 +106,19 @@ export function VisualizersPage() {
 
                 <div className="relative z-10">
                   <div className="flex items-center justify-between mb-5">
-                    <div className="flex h-11 w-11 items-center justify-center rounded-2xl bg-white/[0.07] border border-white/12">
-                      <Icon className="h-5 w-5 text-white" />
-                    </div>
+                    {exp.id === 'hogwarts' ? (
+                      <div className="flex h-14 w-14 items-center justify-center rounded-2xl bg-black/35 border border-amber-400/25 p-1.5">
+                        <img
+                          src="./hogwarts/hogwarts-crest.png"
+                          alt="Hogwarts Crest"
+                          className="h-full w-full object-contain drop-shadow-[0_2px_10px_rgba(252,211,77,0.4)]"
+                        />
+                      </div>
+                    ) : (
+                      <div className="flex h-11 w-11 items-center justify-center rounded-2xl bg-white/[0.07] border border-white/12">
+                        <Icon className="h-5 w-5 text-white" />
+                      </div>
+                    )}
                     {active && <GlassBadge>Live</GlassBadge>}
                   </div>
 
@@ -241,6 +254,56 @@ export function VisualizersPage() {
                   {fmt === 'auto' ? 'Auto by Song' : fmt}
                 </button>
               ))}
+            </div>
+          </div>
+
+          <div>
+            <p className="mb-2 text-xs font-semibold uppercase tracking-[0.18em] text-white/50">
+              Hogwarts House Sorting
+            </p>
+            <div className="flex flex-wrap gap-2">
+              <button
+                type="button"
+                onClick={() => setHogwartsHouseOverride('auto')}
+                className={`rounded-full border px-3 py-1 text-xs font-medium transition-colors ${
+                  hogwartsHouseOverride === 'auto'
+                    ? 'border-amber-400/60 bg-amber-500/25 text-white'
+                    : 'border-white/10 bg-white/[0.04] text-white/70 hover:bg-white/[0.08]'
+                }`}
+              >
+                Auto by Song
+              </button>
+              {HOGWARTS_HOUSE_LIST.map((h) => {
+                const selected = hogwartsHouseOverride === h.id;
+                return (
+                  <button
+                    key={h.id}
+                    type="button"
+                    onClick={() => setHogwartsHouseOverride(h.id as HogwartsHouseOverride)}
+                    className="inline-flex items-center gap-1.5 rounded-full border px-3 py-1 text-xs font-medium transition-colors"
+                    style={
+                      selected
+                        ? {
+                            borderColor: h.accent,
+                            backgroundColor: h.pillBg,
+                            color: h.spellCore,
+                          }
+                        : {
+                            borderColor: 'rgba(255, 255, 255, 0.1)',
+                            backgroundColor: 'rgba(255, 255, 255, 0.04)',
+                            color: 'rgba(255, 255, 255, 0.72)',
+                          }
+                    }
+                  >
+                    <img
+                      src={`./hogwarts/${h.id}.png`}
+                      alt={h.name}
+                      className="h-4 w-4 object-contain"
+                    />
+                    {h.name}
+                  </button>
+                );
+              })}
             </div>
           </div>
 

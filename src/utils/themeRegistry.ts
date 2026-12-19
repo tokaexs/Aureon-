@@ -1,4 +1,4 @@
-import { AppWindow, BookOpen, Box, Code2, CreditCard, Droplets, Flame, Globe2, Leaf, MicVocal, Newspaper, Orbit, Sparkles, Star, Terminal, Zap } from 'lucide-react';
+import { AppWindow, BookOpen, Box, Code2, CreditCard, Droplets, Flame, Globe2, Leaf, MicVocal, Newspaper, Orbit, Sparkles, Star, Terminal, WandSparkles, Zap } from 'lucide-react';
 import type { VisualizerMode } from '@/types/sonora';
 
 export interface ThemeDefinition {
@@ -193,6 +193,18 @@ export const THEME_REGISTRY: ThemeDefinition[] = [
     tags: ['Orbital Rings', 'Metro Track', 'Poster Type'],
     tintClass: 'from-red-600/22 via-rose-500/12 to-transparent',
     icon: Orbit,
+  },
+  {
+    id: 'hogwarts',
+    label: 'Hogwarts',
+    shortLabel: 'Hogwarts',
+    title: 'HOGWARTS',
+    subtitle: '3D Hogwarts Castle, House Crests & Spellcraft',
+    description:
+      'A living 3D Hogwarts Castle with Hedwig, floating candles, and flowing spell energy — randomly sorting each song into Gryffindor, Slytherin, Ravenclaw, or Hufflepuff with authentic crests.',
+    tags: ['3D Castle', '4 Houses', 'Spell Energy'],
+    tintClass: 'from-amber-500/22 via-red-800/14 to-emerald-900/10',
+    icon: WandSparkles,
   },
 ];
 

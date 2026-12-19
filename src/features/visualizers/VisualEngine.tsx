@@ -7,9 +7,11 @@ import {
 } from '@/components/visuals/YouTubeVideoBackdrop';
 import { useSonoraStore } from '@/store/useSonoraStore';
 import { VisualizerMode } from '@/types/sonora';
+import { resolveHogwartsHouse } from '@/utils/hogwartsHouses';
 import UniverseScene from './scenes/UniverseScene';
 
 const AmbientScene = lazy(() => import('./scenes/AmbientScene'));
+const HogwartsScene = lazy(() => import('./scenes/HogwartsScene'));
 const LyricsBackdropScene = lazy(() => import('./scenes/LyricsBackdropScene'));
 const PartyScene = lazy(() => import('./scenes/PartyScene'));
 const StarScene = lazy(() => import('./scenes/StarScene'));
@@ -68,7 +70,7 @@ function CameraModeReset({ activeMode }: { activeMode: VisualizerMode }) {
   const { camera } = useThree();
 
   useEffect(() => {
-    if (activeMode === 'party') return;
+    if (activeMode === 'party' || activeMode === 'hogwarts') return;
     camera.position.set(0, 0, 6.2);
     camera.lookAt(0, 0, 0);
     const persp = camera as THREE.PerspectiveCamera;
@@ -90,9 +92,16 @@ export const VisualEngine = memo(function VisualEngine({
   const visualizer = useSonoraStore((s) => s.visualizer);
   const palette = useSonoraStore((s) => s.palette);
   const vibeEnergy = useSonoraStore((s) => s.vibe.energy);
-  const trackId = useSonoraStore((s) => s.playback.track?.id);
-  const trackUrl = useSonoraStore((s) => s.playback.track?.externalUrl || s.playback.track?.uri);
-  const trackArtUrl = useSonoraStore((s) => s.playback.track?.albumArtUrl);
+  const track = useSonoraStore((s) => s.playback.track);
+  const trackId = track?.id;
+  const trackUrl = track?.externalUrl || track?.uri;
+  const trackArtUrl = track?.albumArtUrl;
+  const hogwartsHouseOverride = useSonoraStore((s) => s.hogwartsHouseOverride);
+  const hogwartsSortNonce = useSonoraStore((s) => s.hogwartsSortNonce);
+  const hogwartsHouse = useMemo(
+    () => resolveHogwartsHouse(track, hogwartsHouseOverride, hogwartsSortNonce),
+    [track, hogwartsHouseOverride, hogwartsSortNonce]
+  );
   const starFormationOverride = useSonoraStore((s) => s.starFormationOverride);
   const particleDensity = useSonoraStore((s) => s.particleDensity);
   const beatSync = useSonoraStore((s) => s.beatSync);
@@ -165,8 +174,11 @@ export const VisualEngine = memo(function VisualEngine({
     if (activeMode === 'star') {
       return `radial-gradient(circle at 24% 22%, ${palette.primary}38 0%, transparent 56%), radial-gradient(circle at 78% 76%, ${palette.accent}30 0%, transparent 58%), radial-gradient(circle at 50% 50%, ${palette.secondary}26 0%, #05020a 84%)`;
     }
+    if (activeMode === 'hogwarts') {
+      return `radial-gradient(circle at 50% 25%, ${hogwartsHouse.bgTop} 0%, ${hogwartsHouse.bgMid} 58%, ${hogwartsHouse.bgBottom} 100%)`;
+    }
     return `radial-gradient(circle at 22% 18%, ${palette.primary}2c 0%, transparent 52%), radial-gradient(circle at 80% 78%, ${palette.accent}24 0%, transparent 54%), radial-gradient(circle at 50% 50%, ${palette.secondary}16 0%, #030306 78%)`;
-  }, [activeMode, palette.accent, palette.primary, palette.secondary]);
+  }, [activeMode, hogwartsHouse.bgBottom, hogwartsHouse.bgMid, hogwartsHouse.bgTop, palette.accent, palette.primary, palette.secondary]);
 
   return (
     <div className={`relative w-full h-full overflow-hidden bg-void ${className}`}>
@@ -227,6 +239,15 @@ export const VisualEngine = memo(function VisualEngine({
                 />
               )}
               {activeMode === 'universe' && <UniverseScene {...sceneProps} />}
+              {activeMode === 'hogwarts' && (
+                <HogwartsScene
+                  {...sceneProps}
+                  energy={vibeEnergy}
+                  trackId={trackId}
+                  particleDensity={particleDensity}
+                  house={hogwartsHouse}
+                />
+              )}
             </Suspense>
           </Canvas>
 

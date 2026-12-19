@@ -2,6 +2,7 @@ import { create } from 'zustand';
 import { DEFAULT_CLIENT_SETTINGS, getElectronAPI } from '@/services/electronBridge';
 import {
   ArtworkPalette,
+  HogwartsHouseOverride,
   MusicProvider,
   PlaybackState,
   ScreenRoute,
@@ -58,6 +59,7 @@ const ALL_VALID_THEMES = new Set<VisualizerMode>([
   'code-ide',
   'crt-code',
   'orbit-kinetic',
+  'hogwarts',
 ]);
 
 function loadStoredTopBarThemes(): VisualizerMode[] {
@@ -159,6 +161,8 @@ interface SonoraStoreState {
   miniPlayer: boolean;
   lyricOffsetMs: number;
   starFormationOverride: StarFormationOverride;
+  hogwartsHouseOverride: HogwartsHouseOverride;
+  hogwartsSortNonce: number;
   particleDensity: number;
   colorLock: boolean;
   beatSync: boolean;
@@ -183,6 +187,8 @@ interface SonoraStoreState {
   setMiniPlayer: (enabled: boolean) => void;
   setLyricOffsetMs: (offsetMs: number) => void;
   setStarFormationOverride: (formation: StarFormationOverride) => void;
+  setHogwartsHouseOverride: (house: HogwartsHouseOverride) => void;
+  rerollHogwartsHouse: () => void;
   setParticleDensity: (density: number) => void;
   setColorLock: (locked: boolean) => void;
   setBeatSync: (enabled: boolean) => void;
@@ -239,6 +245,8 @@ export const useSonoraStore = create<SonoraStoreState>((set, get) => ({
   miniPlayer: false,
   lyricOffsetMs: 0,
   starFormationOverride: 'auto',
+  hogwartsHouseOverride: 'auto',
+  hogwartsSortNonce: 0,
   particleDensity: 1,
   colorLock: false,
   beatSync: true,
@@ -307,6 +315,14 @@ export const useSonoraStore = create<SonoraStoreState>((set, get) => ({
 
   setStarFormationOverride: (starFormationOverride) => set({ starFormationOverride }),
 
+  setHogwartsHouseOverride: (hogwartsHouseOverride) => set({ hogwartsHouseOverride }),
+
+  rerollHogwartsHouse: () =>
+    set((s) => ({
+      hogwartsHouseOverride: 'auto',
+      hogwartsSortNonce: s.hogwartsSortNonce + 1,
+    })),
+
   setParticleDensity: (particleDensity) =>
     set({ particleDensity: Math.max(0.5, Math.min(1.5, particleDensity)) }),
 
@@ -349,6 +365,7 @@ export const useSonoraStore = create<SonoraStoreState>((set, get) => ({
       colorLock: s.colorLock,
       themePreset: s.settings.themePreset,
       animationIntensity: s.settings.animationIntensity,
+      hogwartsHouse: s.hogwartsHouseOverride,
     };
     const next = [...s.visualizerPresets, preset];
     saveStoredPresets(next);
@@ -362,6 +379,7 @@ export const useSonoraStore = create<SonoraStoreState>((set, get) => ({
     set({
       visualizer: preset.mode,
       starFormationOverride: preset.starFormation,
+      hogwartsHouseOverride: preset.hogwartsHouse ?? 'auto',
       particleDensity: preset.particleDensity,
       colorLock: preset.colorLock,
     });

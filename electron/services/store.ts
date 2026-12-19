@@ -35,7 +35,8 @@ export interface StoredSettings {
     | 'studio-ui'
     | 'code-ide'
     | 'crt-code'
-    | 'orbit-kinetic';
+    | 'orbit-kinetic'
+    | 'hogwarts';
   animationIntensity: number;
   performanceMode: 'high' | 'balanced' | 'low';
   reducedMotion: boolean;
@@ -44,8 +45,15 @@ export interface StoredSettings {
   spanAllMonitors: boolean;
   metadataReactivity: 'dynamic' | 'calm';
   spotifyClientId: string;
+  autoManageSpotify: boolean;
   lyricsProviderUrl: string;
   enableLicensedLyrics: boolean;
+  ambientLineVisibility: 'fullscreen' | 'always' | 'off';
+  ambientLineStyle: 'mist' | 'led' | 'hybrid';
+  ambientLineThickness: number;
+  ambientLineIntensity: number;
+  ambientLineGlow: number;
+  ambientLineFlow: boolean;
 }
 
 export const DEFAULT_SETTINGS: StoredSettings = {
@@ -59,8 +67,15 @@ export const DEFAULT_SETTINGS: StoredSettings = {
   spanAllMonitors: false,
   metadataReactivity: 'dynamic',
   spotifyClientId: '',
+  autoManageSpotify: true,
   lyricsProviderUrl: 'https://lrclib.net/api/get',
   enableLicensedLyrics: true,
+  ambientLineVisibility: 'fullscreen',
+  ambientLineStyle: 'mist',
+  ambientLineThickness: 4,
+  ambientLineIntensity: 1.0,
+  ambientLineGlow: 0.85,
+  ambientLineFlow: true,
 };
 
 let cachedSettings: StoredSettings | null = null;
@@ -103,6 +118,15 @@ export function saveSettings(partial: Partial<StoredSettings>): StoredSettings {
     ...current,
     ...partial,
     animationIntensity: Math.min(1.5, Math.max(0.25, partial.animationIntensity ?? current.animationIntensity)),
+    ambientLineThickness: Math.min(
+      24,
+      Math.max(1, Math.round(partial.ambientLineThickness ?? current.ambientLineThickness))
+    ),
+    ambientLineIntensity: Math.min(
+      1.5,
+      Math.max(0.25, partial.ambientLineIntensity ?? current.ambientLineIntensity)
+    ),
+    ambientLineGlow: Math.min(1.5, Math.max(0, partial.ambientLineGlow ?? current.ambientLineGlow)),
   };
   cachedSettings = next;
   const file = path.join(getDataDir(), 'settings.json');
