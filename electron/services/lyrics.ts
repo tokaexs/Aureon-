@@ -263,13 +263,15 @@ export async function fetchLyricsForTrack(params: {
       url.searchParams.set('duration', String(Math.round(params.durationMs / 1000)));
     }
 
+    let plainFallback: LyricsResult | null = null;
     const direct = await fetchJsonWithTimeout<LyricsApiPayload>(url.toString());
     if (direct.ok && direct.data) {
       const mapped = payloadToResult(direct.data, params, url.hostname);
-      if (mapped) return cacheLyrics(cacheKey, mapped);
+      if (mapped?.isSynced) return cacheLyrics(cacheKey, mapped);
+      if (mapped) plainFallback = mapped;
     }
 
-    // Fallback to LRCLIB search endpoint when exact metadata lookup misses (e.g. "- From ..." suffixes or YT Music fallback)
+    // Fallback to LRCLIB search endpoint when exact metadata lookup misses or only returns unsynced plain lyrics
     if (url.hostname.includes('lrclib.net')) {
       const rawPrimary = params.artist.split(',')[0]?.trim() || params.artist;
       const primaryArtist =
@@ -298,13 +300,21 @@ export async function fetchLyricsForTrack(params: {
                 return curDiff < bestDiff ? cur : best;
               })
             : synced[0];
-        const bestMatch =
-          bestSynced ||
-          searchRes.data.find((item) => Boolean(item.plainLyrics)) ||
-          searchRes.data[0];
-        const mapped = payloadToResult(bestMatch, params, url.hostname);
-        if (mapped) return cacheLyrics(cacheKey, mapped);
+        if (bestSynced) {
+          const mapped = payloadToResult(bestSynced, params, url.hostname);
+          if (mapped) return cacheLyrics(cacheKey, mapped);
+        }
+        if (!plainFallback) {
+          const bestPlain =
+            searchRes.data.find((item) => Boolean(item.plainLyrics)) || searchRes.data[0];
+          const mapped = payloadToResult(bestPlain, params, url.hostname);
+          if (mapped) return cacheLyrics(cacheKey, mapped);
+        }
       }
+    }
+
+    if (plainFallback) {
+      return cacheLyrics(cacheKey, plainFallback);
     }
 
     return cacheLyrics(cacheKey, {

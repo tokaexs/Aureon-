@@ -1,6 +1,6 @@
 import { useEffect, useLayoutEffect, useMemo, useRef } from 'react';
 import { useFrame, useThree } from '@react-three/fiber';
-import { Bloom, ChromaticAberration, EffectComposer, Noise, Vignette } from '@react-three/postprocessing';
+import { Bloom, EffectComposer, Vignette } from '@react-three/postprocessing';
 import * as THREE from 'three';
 import { useSonoraStore } from '@/store/useSonoraStore';
 import { ArtworkPalette } from '@/types/sonora';
@@ -174,7 +174,9 @@ export default function PartyScene({
   const camera = useThree((s) => s.camera) as THREE.PerspectiveCamera;
   const speed = useRef(0);
   const flicker = useRef(0);
-  const chromaticOffset = useMemo(() => new THREE.Vector2(0.0016, 0.001), []);
+  const beatAge = useRef(1);
+  const fovSmooth = useRef(76);
+  const queuedRings = useRef<Array<{ delay: number; color: string; boost: number }>>([]);
 
   useLayoutEffect(() => {
     camera.position.set(0, 0, 0);
@@ -197,29 +199,52 @@ export default function PartyScene({
     const burst = active ? cue.burst : 0;
     const rush = active ? cue.rush : 0;
 
-    if (active && (cue.drop || (a.beatHit && a.isBarDownbeat && dim < 0.35))) {
-      flicker.current = cue.drop ? 1.35 : 1.05;
-      [corridorTheme.tunnel.core, corridorTheme.tunnel.barB, corridorTheme.tunnel.barA].forEach((c, i) =>
-        setTimeout(() => rings.fire(c, cue.drop ? 3 : 2.1), i * 110)
-      );
-    } else if (active && (a.beatHit || cue.kick) && dim < 0.5) {
-      flicker.current = 0.85;
-      rings.fire(corridorTheme.tunnel.barB, 1.6);
+    if (active && a.beatHit) {
+      beatAge.current = 0;
+      flicker.current = a.isBarDownbeat ? 1.65 : 1.3;
+      if (a.isBarDownbeat && dim < 0.45) {
+        rings.fire(corridorTheme.tunnel.barB, 1.9);
+      }
+    } else {
+      beatAge.current += dt;
     }
-    flicker.current *= Math.exp(-dt * 16);
+
+    if (queuedRings.current.length > 0) {
+      const remaining: Array<{ delay: number; color: string; boost: number }> = [];
+      for (const item of queuedRings.current) {
+        const nextDelay = item.delay - dt;
+        if (nextDelay <= 0) {
+          rings.fire(item.color, item.boost);
+        } else {
+          remaining.push({ ...item, delay: nextDelay });
+        }
+      }
+      queuedRings.current = remaining;
+    }
+
+    flicker.current *= Math.exp(-dt * 14);
     rings.update(dt);
 
     const bpmScale = Math.max(0.7, Math.min(1.45, a.bpm / 115));
     const target = reducedMotion
       ? 2
       : isPlaying
-        ? ((10 + a.bass * (a.isLiveAudio ? 24 : 15)) * bpmScale + rush * 16 + burst * 30) * (1 - dim * 0.65)
+        ? ((10 + pulse * 14) * bpmScale + rush * 16 + burst * 30) * (1 - dim * 0.65)
         : 2.5;
-    speed.current += (target - speed.current) * (1 - Math.exp(-dt * (a.isLiveAudio ? 8 : 5)));
-    tunnel.update(dt, speed.current, pulse + flicker.current + burst * 1.4 - dim * 1.0);
+    speed.current += (target - speed.current) * (1 - Math.exp(-dt * 8));
+    // Phase-locked cosine strobe starts at +1.0 on the exact beat instant (zero phase lag)
+    const strobe =
+      active && flicker.current > 0.1
+        ? flicker.current * (0.58 + 0.42 * Math.cos(beatAge.current * 68))
+        : flicker.current;
+    tunnel.update(dt, speed.current, pulse + strobe + burst * 1.4 - dim * 0.9);
     journey.update(dt, reducedMotion ? 2 : speed.current, portalColor, streakColor);
-    camera.fov = 76 + pulse * 4.5 + rush * 6 + burst * 10;
-    camera.updateProjectionMatrix();
+    const targetFov = 76 + pulse * 4.5 + rush * 6 + burst * 10;
+    fovSmooth.current += (targetFov - fovSmooth.current) * (1 - Math.exp(-dt * 12));
+    if (Math.abs(camera.fov - fovSmooth.current) > 0.04) {
+      camera.fov = fovSmooth.current;
+      camera.updateProjectionMatrix();
+    }
     camera.position.set(0, 0, 0);
     camera.rotation.z = reducedMotion ? 0 : Math.sin(clock.elapsedTime * 0.25) * 0.05;
   });
@@ -232,10 +257,8 @@ export default function PartyScene({
       <primitive object={rings.group} />
       {!reducedMotion && <primitive object={journey.group} />}
       <EffectComposer multisampling={0}>
-        <Bloom mipmapBlur intensity={1.7} luminanceThreshold={0.35} radius={0.75} />
-        <ChromaticAberration offset={chromaticOffset} radialModulation modulationOffset={0.25} />
-        <Noise premultiply opacity={0.3} />
-        <Vignette offset={0.25} darkness={0.7} />
+        <Bloom mipmapBlur levels={4} intensity={1.85} luminanceThreshold={0.28} radius={0.78} />
+        <Vignette offset={0.25} darkness={0.68} />
       </EffectComposer>
     </>
   );

@@ -3,17 +3,9 @@ import * as THREE from 'three';
 const glow = () =>
   new THREE.MeshBasicMaterial({ transparent: true, depthWrite: false, blending: THREE.AdditiveBlending });
 
-/** Set pieces: a twisting hexagon portal every few seconds, plus warp streaks at speed. */
+/** Speed-reactive warp streaks without distracting hexagon portals. */
 export function createJourney() {
   const group = new THREE.Group();
-  const hex = new THREE.TorusGeometry(2.7, 0.035, 4, 6);
-  const portal = new THREE.Group();
-  const gates = Array.from({ length: 9 }, (_, i) => {
-    const gate = new THREE.Mesh(hex, glow());
-    gate.position.z = -i * 2.2;
-    portal.add(gate);
-    return gate;
-  });
   const bit = new THREE.BoxGeometry(0.012, 0.012, 1);
   const streakMat = glow();
   streakMat.color.set('#cdb8ff');
@@ -25,28 +17,17 @@ export function createJourney() {
     z: (i * 53) % 90,
   }));
   const dummy = new THREE.Object3D();
-  group.add(portal, streaks);
-  let time = 0;
+  group.add(streaks);
   let travel = 0;
-  portal.position.z = -200;
 
   return {
     group,
-    update(dt: number, speed: number, color: THREE.Color, streakColor?: THREE.Color) {
-      const before = Math.floor((time + 11) / 12);
-      time += dt;
+    update(dt: number, speed: number, _color: THREE.Color, streakColor?: THREE.Color) {
       travel += dt * speed * 1.6;
-      if (Math.floor((time + 11) / 12) !== before) portal.position.z = -90;
-      portal.position.z += dt * speed * 1.2;
-      portal.visible = portal.position.z < 22 && portal.position.z > -150;
-      gates.forEach((g, i) => {
-        g.rotation.z = time * 0.6 + i * 0.17;
-        g.material.color.copy(color).multiplyScalar(1.4);
-      });
       if (streakColor) {
         streakMat.color.copy(streakColor);
       }
-      streakMat.opacity = THREE.MathUtils.clamp((speed - 9) / 25, 0, 0.8);
+      streakMat.opacity = THREE.MathUtils.clamp((speed - 9) / 25, 0, 0.85);
       seeds.forEach((s, i) => {
         dummy.position.set(Math.cos(s.a) * s.r * 1.4, Math.sin(s.a) * s.r, ((s.z + travel) % 90) - 88);
         dummy.scale.z = 0.3 + speed * 0.09;
@@ -56,10 +37,8 @@ export function createJourney() {
       streaks.instanceMatrix.needsUpdate = true;
     },
     dispose() {
-      hex.dispose();
       bit.dispose();
       streakMat.dispose();
-      gates.forEach((g) => g.material.dispose());
     },
   };
 }

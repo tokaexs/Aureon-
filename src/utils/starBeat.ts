@@ -33,11 +33,47 @@ function hashString(input: string): number {
   return h >>> 0;
 }
 
+let tapBeatOverride: { trackId: string; bpm: number; phaseAnchorMs: number } | null = null;
+const lyricBpmCache = new Map<string, number>();
+
+export function setTapBeatOverride(trackId: string, bpm: number, phaseAnchorMs: number): void {
+  tapBeatOverride = {
+    trackId,
+    bpm: Math.round(Math.min(185, Math.max(55, bpm))),
+    phaseAnchorMs,
+  };
+}
+
+export function clearTapBeatOverride(trackId?: string): void {
+  if (!trackId || tapBeatOverride?.trackId === trackId) {
+    tapBeatOverride = null;
+  }
+}
+
+export function getTapBeatOverride(trackId?: string): { bpm: number; phaseAnchorMs: number } | null {
+  if (!trackId || !tapBeatOverride || tapBeatOverride.trackId !== trackId) return null;
+  return { bpm: tapBeatOverride.bpm, phaseAnchorMs: tapBeatOverride.phaseAnchorMs };
+}
+
+export function setLyricEstimatedBpm(trackId: string, bpm: number | null): void {
+  if (bpm === null || !Number.isFinite(bpm)) {
+    lyricBpmCache.delete(trackId);
+    return;
+  }
+  lyricBpmCache.set(trackId, Math.round(Math.min(156, Math.max(68, bpm))));
+}
+
 /**
- * Deterministic per-song BPM derived from vibe energy + track ID so every
- * song has a distinct natural beat cadence without audio scraping.
+ * Deterministic per-song BPM derived from tap override, synced lyric cadence,
+ * or vibe energy + track ID so every song has a natural beat cadence.
  */
 export function getSongBpm(energy: number, trackId?: string): number {
+  if (trackId && tapBeatOverride?.trackId === trackId) {
+    return tapBeatOverride.bpm;
+  }
+  if (trackId && lyricBpmCache.has(trackId)) {
+    return lyricBpmCache.get(trackId)!;
+  }
   const clamped = Math.min(1.35, Math.max(0.55, energy));
   const norm = (clamped - 0.55) / 0.8; // 0..1
   const baseBpm = 74 + norm * 60; // 74..134 BPM
@@ -47,21 +83,27 @@ export function getSongBpm(energy: number, trackId?: string): number {
 
 /**
  * Computes the current beat index, phase (0..1), and decaying beat pulse
- * locked to the song's live playback clock.
+ * locked to the song's live playback clock (and optional tap-tempo phase anchor).
  */
-export function getBeatState(progressMs: number, bpm: number, isPlaying: boolean): BeatState {
+export function getBeatState(
+  progressMs: number,
+  bpm: number,
+  isPlaying: boolean,
+  phaseAnchorMs = 0
+): BeatState {
   if (!isPlaying || bpm <= 0) {
     return { beatIndex: 0, beatPhase: 0, beatPulse: 0, isBarDownbeat: false };
   }
-  const beatsElapsed = Math.max(0, (progressMs / 1000) * (bpm / 60));
-  const beatIndex = Math.floor(beatsElapsed);
-  const beatPhase = beatsElapsed - beatIndex;
+  const beatMs = 60_000 / bpm;
+  const relMs = progressMs - phaseAnchorMs;
+  const beatIndex = Math.floor(relMs / beatMs);
+  const beatPhase = Math.max(0, Math.min(0.9999, (relMs - beatIndex * beatMs) / beatMs));
   const beatPulse = Math.pow(1 - beatPhase, 3.6);
   return {
     beatIndex,
     beatPhase,
     beatPulse,
-    isBarDownbeat: beatIndex % 4 === 0,
+    isBarDownbeat: ((beatIndex % 4) + 4) % 4 === 0,
   };
 }
 

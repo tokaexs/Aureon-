@@ -1,11 +1,19 @@
-import { memo, useEffect, useMemo, useState } from 'react';
-import { AnimatePresence, motion } from 'framer-motion';
-import { Radio } from 'lucide-react';
+import { memo, useEffect, useMemo, useRef, useState } from 'react';
+import { motion } from 'framer-motion';
+import { Activity, Mic, Minus, Plus, RotateCcw } from 'lucide-react';
+import { toast } from '@/components/liquid-glass/glass-toast';
 import { useSyncedLyricIndex } from '@/hooks/useSyncedLyricIndex';
 import { useSonoraStore } from '@/store/useSonoraStore';
 import { audioEngine } from '@/utils/audioAnalyser';
 import { getLiveProgressMs, getPlaybackClockSnapshot, subscribePlaybackClock } from '@/utils/playbackClock';
 import { getSongThemeProfile } from '@/utils/songThemeProfile';
+import {
+  clearTapBeatOverride,
+  getSongBpm,
+  getTapBeatOverride,
+  setLyricEstimatedBpm,
+  setTapBeatOverride,
+} from '@/utils/starBeat';
 
 export const PartyLyricsStage = memo(function PartyLyricsStage() {
   const { lyrics, isLoading, track, activeIndex, seekToLine } = useSyncedLyricIndex();
@@ -100,17 +108,91 @@ export const PartyLyricsStage = memo(function PartyLyricsStage() {
   }, [lyrics?.isSynced, activeLine, nextLine?.timeMs, track?.durationMs, words.length, lyricOffsetMs]);
 
   const [liveAudio, setLiveAudio] = useState(() => audioEngine.isLiveActive());
+  const tapTimesRef = useRef<number[]>([]);
+  const [tapBpm, setTapBpm] = useState<number | null>(
+    () => getTapBeatOverride(track?.id)?.bpm ?? null
+  );
 
   useEffect(() => audioEngine.subscribe(() => setLiveAudio(audioEngine.isLiveActive())), []);
 
-  const toggleLiveAudio = async () => {
+  useEffect(() => {
+    tapTimesRef.current = [];
+    setTapBpm(getTapBeatOverride(track?.id)?.bpm ?? null);
+  }, [track?.id]);
+
+  // Estimate song BPM from synced lyric phrase cadence when available
+  useEffect(() => {
+    if (!track?.id || !lyrics?.isSynced || lyrics.lines.length < 6) return;
+    const gaps: number[] = [];
+    for (let i = 1; i < Math.min(lyrics.lines.length, 32); i++) {
+      const prev = lyrics.lines[i - 1]?.timeMs;
+      const cur = lyrics.lines[i]?.timeMs;
+      if (prev != null && cur != null && cur > prev) {
+        const g = cur - prev;
+        if (g >= 700 && g <= 6500) gaps.push(g);
+      }
+    }
+    if (gaps.length < 4) return;
+    gaps.sort((a, b) => a - b);
+    const medianGap = gaps[Math.floor(gaps.length / 2)];
+    // Map median lyric phrase gap to a natural musical BPM (72..148)
+    let bpm = (60_000 * 4) / medianGap;
+    while (bpm > 148) bpm *= 0.5;
+    while (bpm < 72) bpm *= 2;
+    setLyricEstimatedBpm(track.id, bpm);
+  }, [track?.id, lyrics]);
+
+  const handleTapTempo = () => {
+    if (!track?.id) return;
+    const now = performance.now();
+    const prev = tapTimesRef.current;
+    const recent =
+      prev.length > 0 && now - prev[prev.length - 1] <= 2200 ? prev.slice(-5) : [];
+    const next = [...recent, now];
+    tapTimesRef.current = next;
+
+    const liveMs = getLiveProgressMs();
+    if (next.length >= 2) {
+      let sum = 0;
+      for (let i = 1; i < next.length; i++) {
+        sum += next[i] - next[i - 1];
+      }
+      const avgMs = sum / (next.length - 1);
+      const bpm = Math.round(Math.min(185, Math.max(55, 60_000 / avgMs)));
+      setTapBeatOverride(track.id, bpm, liveMs);
+      setTapBpm(bpm);
+    } else if (tapBpm) {
+      setTapBeatOverride(track.id, tapBpm, liveMs);
+    }
+  };
+
+  const handleResetTap = () => {
+    tapTimesRef.current = [];
+    clearTapBeatOverride(track?.id);
+    setTapBpm(null);
+  };
+
+  const handleAdjustBpm = (delta: number) => {
+    if (!track?.id) return;
+    const baseBpm = tapBpm ?? getSongBpm(vibeEnergy, track.id);
+    const nextBpm = Math.round(Math.min(185, Math.max(55, baseBpm + delta)));
+    const anchor = getTapBeatOverride(track.id)?.phaseAnchorMs ?? getLiveProgressMs();
+    setTapBeatOverride(track.id, nextBpm, anchor);
+    setTapBpm(nextBpm);
+  };
+
+  const toggleMicAudio = async () => {
     if (audioEngine.isLiveActive()) {
       audioEngine.disableLive();
+      setLiveAudio(false);
       return;
     }
-    const ok = await audioEngine.enableSystemAudio();
+    const ok = await audioEngine.enableMicrophone();
+    setLiveAudio(audioEngine.isLiveActive());
     if (!ok) {
-      await audioEngine.enableMicrophone();
+      toast.error('Microphone access denied', {
+        description: 'Allow Microphone permission for AUREON in macOS System Settings → Privacy & Security.',
+      });
     }
   };
 
@@ -118,7 +200,7 @@ export const PartyLyricsStage = memo(function PartyLyricsStage() {
 
   if (isLoading) {
     return (
-      <div className="pointer-events-none flex h-full w-full items-end justify-center pb-8">
+      <div className="pointer-events-none relative flex h-full w-full items-end justify-center pb-8">
         <div className="rounded-full border border-white/10 bg-black/45 px-5 py-2 backdrop-blur-md">
           <p className="text-[11px] font-medium uppercase tracking-[0.28em] text-white/55">
             Syncing lyrics...
@@ -128,9 +210,7 @@ export const PartyLyricsStage = memo(function PartyLyricsStage() {
     );
   }
 
-  if (lines.length === 0 || !activeLine) {
-    return null;
-  }
+  const hasVisibleLyrics = lines.length > 0 && Boolean(activeLine);
 
   let activeWordIdx = 0;
   if (words.length > 1) {
@@ -141,27 +221,72 @@ export const PartyLyricsStage = memo(function PartyLyricsStage() {
 
   return (
     <div className="pointer-events-none relative flex h-full w-full flex-col items-center justify-end px-4 pb-6 text-center select-none">
-      {/* One-click Real-Time Audio Beat Sync toggle */}
-      <button
-        type="button"
-        onClick={() => void toggleLiveAudio()}
-        title={liveAudio ? 'Using live audio FFT beat sync (click to switch to clock sync)' : 'Enable real-time System Audio / Mic beat sync'}
-        className={`pointer-events-auto absolute right-5 top-3 z-20 flex items-center gap-1.5 rounded-full border px-3 py-1 text-[11px] font-medium backdrop-blur-md transition-all ${
-          liveAudio
-            ? 'border-emerald-400/40 bg-emerald-500/20 text-emerald-200'
-            : 'border-white/12 bg-black/45 text-white/60 hover:border-white/25 hover:text-white'
-        }`}
-      >
-        <Radio className={`h-3 w-3 ${liveAudio ? 'animate-pulse text-emerald-300' : ''}`} />
-        <span>{liveAudio ? 'Live Audio Sync' : 'Sync Live Audio'}</span>
-      </button>
-      <AnimatePresence mode="wait">
+      {/* Tap Tempo + Mic Beat Sync controls (zero Screen Recording needed) */}
+      <div className="pointer-events-auto absolute right-5 top-3 z-20 flex items-center gap-2">
+        <div className="flex items-center overflow-hidden rounded-full border border-white/12 bg-black/50 backdrop-blur-md">
+          <button
+            type="button"
+            onClick={() => handleAdjustBpm(-2)}
+            title="Decrease BPM (-2)"
+            className="cursor-pointer border-r border-white/10 px-2 py-1 text-white/60 transition-colors hover:bg-white/10 hover:text-white active:scale-95"
+          >
+            <Minus className="h-3 w-3" />
+          </button>
+          <button
+            type="button"
+            onClick={handleTapTempo}
+            title="Tap 2+ times on the beat to lock Party Mode to the exact tempo and phase"
+            className={`flex cursor-pointer items-center gap-1.5 px-3 py-1 text-[11px] font-medium transition-all active:scale-95 ${
+              tapBpm ? 'text-white' : 'text-white/70 hover:text-white'
+            }`}
+          >
+            <Activity
+              className="h-3 w-3"
+              style={tapBpm ? { color: primaryGlow } : undefined}
+            />
+            <span>{tapBpm ? `${tapBpm} BPM` : 'Tap Beat'}</span>
+          </button>
+          <button
+            type="button"
+            onClick={() => handleAdjustBpm(2)}
+            title="Increase BPM (+2)"
+            className="cursor-pointer border-l border-white/10 px-2 py-1 text-white/60 transition-colors hover:bg-white/10 hover:text-white active:scale-95"
+          >
+            <Plus className="h-3 w-3" />
+          </button>
+          {tapBpm && (
+            <button
+              type="button"
+              onClick={handleResetTap}
+              title="Reset tap tempo to automatic lyric/vibe BPM"
+              className="cursor-pointer border-l border-white/10 px-2 py-1 text-white/45 transition-colors hover:text-white"
+            >
+              <RotateCcw className="h-3 w-3" />
+            </button>
+          )}
+        </div>
+
+        <button
+          type="button"
+          onClick={() => void toggleMicAudio()}
+          title={liveAudio ? 'Using live audio FFT beat sync (click to disable)' : 'Use microphone for live speaker beat sync'}
+          className={`flex cursor-pointer items-center gap-1.5 rounded-full border px-3 py-1 text-[11px] font-semibold backdrop-blur-md transition-all ${
+            liveAudio
+              ? 'border-green-400/80 bg-green-500/35 text-green-100 shadow-[0_0_20px_rgba(34,197,94,0.6)]'
+              : 'border-white/12 bg-black/50 text-white/65 hover:border-white/25 hover:text-white'
+          }`}
+        >
+          <Mic className={`h-3 w-3 ${liveAudio ? 'animate-pulse text-green-300' : ''}`} />
+          <span>{liveAudio ? 'Mic On' : 'Mic'}</span>
+        </button>
+      </div>
+
+      {hasVisibleLyrics && activeLine && (
         <motion.div
           key={`${track.id}-${activeIndex}`}
-          initial={reducedMotion ? { opacity: 0 } : { opacity: 0, y: 12, scale: 0.97 }}
-          animate={reducedMotion ? { opacity: 1 } : { opacity: 1, y: 0, scale: 1 }}
-          exit={reducedMotion ? { opacity: 0 } : { opacity: 0, y: -10, scale: 0.98 }}
-          transition={{ duration: reducedMotion ? 0.15 : 0.26, ease: [0.22, 1, 0.36, 1] }}
+          initial={reducedMotion ? { opacity: 0 } : { opacity: 0, y: 8 }}
+          animate={reducedMotion ? { opacity: 1 } : { opacity: 1, y: 0 }}
+          transition={{ duration: reducedMotion ? 0.1 : 0.16, ease: [0.22, 1, 0.36, 1] }}
           className="pointer-events-auto relative max-w-[min(90vw,780px)] overflow-hidden rounded-2xl border border-white/12 bg-black/55 px-6 py-4 backdrop-blur-2xl"
           style={{
             boxShadow: `0 18px 50px rgba(0, 0, 0, 0.78), 0 0 36px -10px ${primaryGlow}66, inset 0 1px 0 rgba(255, 255, 255, 0.14)`,
@@ -188,7 +313,7 @@ export const PartyLyricsStage = memo(function PartyLyricsStage() {
                 return (
                   <span
                     key={`${wi}-${word}`}
-                    className="inline-block transition-all duration-200 ease-out"
+                    className="inline-block transition-colors duration-150 ease-out"
                     style={{
                       color: isLit ? '#ffffff' : 'rgba(255, 255, 255, 0.36)',
                       transform: isCurrent && !reducedMotion ? 'translateY(-1.5px) scale(1.03)' : 'none',
@@ -221,7 +346,7 @@ export const PartyLyricsStage = memo(function PartyLyricsStage() {
           {lyrics?.isSynced && (
             <div className="mt-3 h-[2px] w-full overflow-hidden rounded-full bg-white/10">
               <div
-                className="h-full origin-left rounded-full transition-transform duration-75 ease-linear"
+                className="h-full origin-left rounded-full"
                 style={{
                   transform: `scaleX(${lineProgress})`,
                   background: `linear-gradient(90deg, ${primaryGlow}, ${secondaryGlow})`,
@@ -230,7 +355,7 @@ export const PartyLyricsStage = memo(function PartyLyricsStage() {
             </div>
           )}
         </motion.div>
-      </AnimatePresence>
+      )}
     </div>
   );
 });

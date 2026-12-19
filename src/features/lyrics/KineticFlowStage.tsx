@@ -415,8 +415,8 @@ export const KineticFlowStage = memo(function KineticFlowStage() {
       const activeSpanMs = Math.min(4400, Math.max(850, rawGap * 0.92));
 
       const weights = tokens.map((tok) => {
-        const stripped = tok.replace(/[^a-zA-Z0-9']/g, '');
-        const hasPunct = /[,.;:!?…]$/.test(tok);
+        const stripped = tok.replace(/[^\p{L}\p{N}']/gu, '');
+        const hasPunct = /[,.;:!?…।]$/.test(tok);
         return Math.max(2, stripped.length) + (hasPunct ? 2.4 : 0);
       });
       const totalWeight = Math.max(1, weights.reduce((a, b) => a + b, 0));
@@ -451,7 +451,7 @@ export const KineticFlowStage = memo(function KineticFlowStage() {
     }
 
     const computeWordIdx = () => {
-      const effectiveMs = getLiveProgressMs() + 180 + lyricOffsetMs;
+      const effectiveMs = getLiveProgressMs() + 250 + lyricOffsetMs;
       let idx = 0;
       for (let i = 0; i < wordTimeline.length; i++) {
         if (effectiveMs >= wordTimeline[i].startMs) {

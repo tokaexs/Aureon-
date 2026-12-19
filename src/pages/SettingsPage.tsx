@@ -8,8 +8,20 @@ import { toast } from '@/components/liquid-glass/glass-toast';
 import { GlassSlider, GlassSwitch } from '@/components/ui/GlassControls';
 import { getElectronAPI } from '@/services/electronBridge';
 import { useSonoraStore } from '@/store/useSonoraStore';
-import { PerformanceMode, VisualizerMode } from '@/types/sonora';
+import { PerformanceMode, ThemePreset, VisualizerMode } from '@/types/sonora';
 import { THEME_REGISTRY } from '@/utils/themeRegistry';
+
+const THEME_PALETTE_OPTIONS: Array<{ value: ThemePreset; label: string }> = [
+  { value: 'auto', label: 'Auto (Genre & Mood)' },
+  { value: 'dynamic', label: 'Dynamic (From Album Artwork)' },
+  { value: 'red-black', label: 'Red & Black (Pop / Party)' },
+  { value: 'party-prism', label: 'Party Prism (Sky Blue • Pink • Purple)' },
+  { value: 'crimson-noir', label: 'Ambient Red & Crimson' },
+  { value: 'watercolor-classic', label: 'Watercolor Classic (Warm Paper)' },
+  { value: 'midnight-violet', label: 'Midnight Violet' },
+  { value: 'deep-obsidian', label: 'Deep Obsidian' },
+  { value: 'aurora-blue', label: 'Aurora Blue' },
+];
 
 const PERFORMANCE_OPTIONS = [
   { value: 'high', label: 'High (Full Detail • 1.25x DPR)' },
@@ -154,11 +166,21 @@ export function SettingsPage() {
             <h3 className="font-display text-lg font-semibold">Visual &amp; Theme Engine</h3>
           </div>
 
-          <div>
+          <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+            <GlassSelect
+              label="Theme Palette"
+              placeholder="Select theme palette"
+              className="w-full"
+              options={THEME_PALETTE_OPTIONS}
+              value={settings.themePreset}
+              onValueChange={(val) => {
+                if (val) void updateSettings({ themePreset: val as ThemePreset });
+              }}
+            />
             <GlassSelect
               label="Performance Mode"
               placeholder="Select performance"
-              className="w-full sm:max-w-sm"
+              className="w-full"
               options={PERFORMANCE_OPTIONS}
               value={settings.performanceMode}
               onValueChange={(val) => {

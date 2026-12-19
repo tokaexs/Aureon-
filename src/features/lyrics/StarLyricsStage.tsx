@@ -139,16 +139,22 @@ export const StarLyricsStage = memo(function StarLyricsStage({ withBackdrop = fa
   }, [lyrics?.trackId]);
 
   useEffect(() => {
-    if (!lyrics || lyrics.lines.length === 0 || !lyrics.isSynced) {
+    if (!lyrics || lyrics.lines.length === 0) {
       setActiveIndex(0);
       return;
     }
     const computeIndex = () => {
       const effectiveMs = getLiveProgressMs() + 250 + lyricOffsetMs;
       let idx = 0;
-      for (let i = 0; i < lyrics.lines.length; i++) {
-        const t = lyrics.lines[i].timeMs;
-        if (t !== null && effectiveMs >= t) idx = i;
+      if (!lyrics.isSynced) {
+        const dur = Math.max(10_000, getPlaybackClockSnapshot().durationMs || track?.durationMs || 180_000);
+        const ratio = Math.max(0, Math.min(0.999, effectiveMs / dur));
+        idx = Math.floor(ratio * lyrics.lines.length);
+      } else {
+        for (let i = 0; i < lyrics.lines.length; i++) {
+          const t = lyrics.lines[i].timeMs;
+          if (t !== null && effectiveMs >= t) idx = i;
+        }
       }
       setActiveIndex((prev) => {
         if (prev === idx) return prev;
@@ -186,7 +192,7 @@ export const StarLyricsStage = memo(function StarLyricsStage({ withBackdrop = fa
       unsub();
       if (rafId) cancelAnimationFrame(rafId);
     };
-  }, [lyrics, lyricOffsetMs, reducedMotion]);
+  }, [lyrics, lyricOffsetMs, reducedMotion, track?.durationMs]);
 
   const visibleWindow = useMemo(() => {
     if (!lyrics || lyrics.lines.length === 0) return [];

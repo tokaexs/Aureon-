@@ -1,5 +1,5 @@
 import { getLiveProgressMs } from '@/utils/playbackClock';
-import { getBeatState, getSongBpm } from '@/utils/starBeat';
+import { getBeatState, getSongBpm, getTapBeatOverride } from '@/utils/starBeat';
 
 const BAND_COUNT = 64;
 
@@ -28,9 +28,13 @@ class SonoraAudioEngine {
   private sourceMode: AudioSourceMode = 'reactive-synth';
   private prevBass = 0;
   private avgBass = 0.15;
+  private bassDev = 0.04;
+  private smoothBass = 0;
   private sinceBeat = 1;
   private lastBeatIndex = -1;
   private smoothPulse = 0;
+  private liveOnsetsMs: number[] = [];
+  private liveBpm: number | null = null;
   private listeners = new Set<() => void>();
 
   getMode(): AudioSourceMode {
@@ -87,10 +91,13 @@ class SonoraAudioEngine {
     const AudioCtx = window.AudioContext || (window as unknown as { webkitAudioContext: typeof AudioContext }).webkitAudioContext;
     if (!AudioCtx) return;
     const ctx = new AudioCtx();
+    if (ctx.state === 'suspended') {
+      void ctx.resume().catch(() => {});
+    }
     const src = ctx.createMediaStreamSource(stream);
     const analyser = ctx.createAnalyser();
-    analyser.fftSize = 256;
-    analyser.smoothingTimeConstant = 0.72;
+    analyser.fftSize = 512;
+    analyser.smoothingTimeConstant = 0.62;
     src.connect(analyser);
 
     this.ctx = ctx;
@@ -116,18 +123,21 @@ class SonoraAudioEngine {
     }
     this.analyser = null;
     this.sourceMode = 'reactive-synth';
+    this.liveOnsetsMs = [];
+    this.liveBpm = null;
+    this.smoothBass = 0;
     this.notify();
   }
 
   sample(dt: number, vibeEnergy: number, trackId: string | undefined, isPlaying: boolean): AudioFrame {
     const bpm = getSongBpm(vibeEnergy, trackId);
     const progressMs = getLiveProgressMs();
-    const beat = getBeatState(progressMs, bpm, isPlaying);
+    const tapAnchorMs = getTapBeatOverride(trackId)?.phaseAnchorMs ?? 0;
+    const beat = getBeatState(progressMs, bpm, isPlaying, tapAnchorMs);
 
     if (this.analyser && this.ctx && this.ctx.state === 'running') {
       this.analyser.getByteFrequencyData(this.freqBuf);
       const binLen = this.freqBuf.length;
-      let bassSum = 0;
       let midSum = 0;
       let highSum = 0;
 
@@ -136,31 +146,64 @@ class SonoraAudioEngine {
         const val = this.freqBuf[idx];
         this.bands[i] = val;
         const norm = val / 255;
-        if (i < 10) bassSum += norm;
-        else if (i < 34) midSum += norm;
-        else highSum += norm;
+        if (i >= 10 && i < 34) midSum += norm;
+        else if (i >= 34) highSum += norm;
       }
 
-      const bass = bassSum / 10;
+      // Strict kick-drum transient isolation (bins 1..2 = ~45-185Hz at 48kHz with fftSize 512)
+      const kickBins = Math.min(2, binLen - 1);
+      let rawKick = 0;
+      for (let b = 1; b <= kickBins; b++) {
+        rawKick += this.freqBuf[b] / 255;
+      }
+      const instantBass = rawKick / Math.max(1, kickBins);
+      const attack = instantBass > this.smoothBass ? 32 : 12;
+      this.smoothBass += (instantBass - this.smoothBass) * (1 - Math.exp(-dt * attack));
+
       const mid = midSum / 24;
       const high = highSum / 30;
-      const energy = Math.min(1.4, 0.55 + bass * 0.55 + mid * 0.35);
-      this.avgBass = this.avgBass * 0.92 + bass * 0.08;
-      const deltaThresh = Math.max(0.032, this.avgBass * 0.24);
-      const hit = bass - this.prevBass > deltaThresh && this.sinceBeat > 0.19;
+      const energy = Math.min(1.4, 0.55 + this.smoothBass * 0.65 + mid * 0.28);
+
+      // Pure percussive onset flux (ignores sustained vocals/pads/basslines)
+      const flux = Math.max(0, instantBass - this.prevBass);
+      this.avgBass = this.avgBass * 0.9 + instantBass * 0.1;
+      this.bassDev = this.bassDev * 0.88 + flux * 0.12;
+      const dynamicThresh = Math.max(0.042, this.bassDev * 2.1);
+      const minBeatInterval = this.liveBpm ? Math.max(0.2, (60 / this.liveBpm) * 0.6) : 0.22;
+      const hit = flux > dynamicThresh && this.sinceBeat > minBeatInterval && instantBass > 0.06;
 
       if (hit) {
+        const nowMs = performance.now();
+        const lastOnset = this.liveOnsetsMs[this.liveOnsetsMs.length - 1];
+        if (!lastOnset || nowMs - lastOnset > 2200) {
+          this.liveOnsetsMs = [nowMs];
+        } else {
+          this.liveOnsetsMs = [...this.liveOnsetsMs.slice(-7), nowMs];
+          if (this.liveOnsetsMs.length >= 3) {
+            const intervals: number[] = [];
+            for (let k = 1; k < this.liveOnsetsMs.length; k++) {
+              const gap = this.liveOnsetsMs[k] - this.liveOnsetsMs[k - 1];
+              if (gap >= 320 && gap <= 1100) intervals.push(gap);
+            }
+            if (intervals.length >= 2) {
+              intervals.sort((x, y) => x - y);
+              const med = intervals[Math.floor(intervals.length / 2)];
+              const est = Math.round(Math.min(185, Math.max(55, 60_000 / med)));
+              this.liveBpm = this.liveBpm ? Math.round(this.liveBpm * 0.7 + est * 0.3) : est;
+            }
+          }
+        }
         this.smoothPulse = 1;
         this.sinceBeat = 0;
       } else {
-        this.smoothPulse = Math.max(0, this.smoothPulse - dt * 4.8);
+        this.smoothPulse = Math.max(0, this.smoothPulse - dt * 6.5);
         this.sinceBeat += dt;
       }
-      this.prevBass = bass;
+      this.prevBass = instantBass;
 
       return {
         bands: this.bands,
-        bass,
+        bass: this.smoothBass,
         mid,
         high,
         energy,
@@ -169,7 +212,7 @@ class SonoraAudioEngine {
         beatIndex: beat.beatIndex,
         isBarDownbeat: beat.isBarDownbeat,
         isLiveAudio: true,
-        bpm,
+        bpm: this.liveBpm ?? bpm,
       };
     }
 

@@ -29,10 +29,17 @@ export function syncPlaybackClock(params: {
   trackId: string | null;
   forceSnap?: boolean;
   maxDriftMs?: number;
+  sampledAt?: number;
+  skipDriftNudge?: boolean;
 }): void {
   const now = performance.now();
+  const ageMs =
+    params.isPlaying && params.sampledAt
+      ? Math.max(0, Math.min(800, Date.now() - params.sampledAt))
+      : 0;
+  const targetProgressMs = params.progressMs + ageMs;
   const live = getLiveProgressMs();
-  const drift = Math.abs(live - params.progressMs);
+  const drift = Math.abs(live - targetProgressMs);
   const trackChanged = params.trackId !== state.trackId;
   const playStateChanged = params.isPlaying !== state.isPlaying;
   const durationChanged = params.durationMs !== state.durationMs;
@@ -41,15 +48,23 @@ export function syncPlaybackClock(params: {
 
   // Avoid snap-back jitter from polling unless track/playstate changed or real seek (> maxDrift)
   if (params.forceSnap || trackChanged || playStateChanged || !params.isPlaying || drift > maxDrift) {
-    state.anchorMs = Math.max(0, Math.min(params.durationMs || 1, params.progressMs));
+    state.anchorMs = Math.max(0, Math.min(params.durationMs || 1, targetProgressMs));
     state.anchorPerfNow = now;
     state.durationMs = Math.max(1, params.durationMs || 1);
     state.isPlaying = params.isPlaying;
     state.trackId = params.trackId;
     listeners.forEach((fn) => fn());
-  } else if (durationChanged) {
-    state.durationMs = Math.max(1, params.durationMs || 1);
-    listeners.forEach((fn) => fn());
+  } else {
+    // Converge small drift (120ms..maxDrift) smoothly within 1-2 polls instead of lingering
+    if (!params.skipDriftNudge && drift > 120) {
+      const step = Math.sign(targetProgressMs - live) * Math.min(220, drift * 0.5);
+      state.anchorMs = Math.max(0, Math.min(params.durationMs || 1, live + step));
+      state.anchorPerfNow = now;
+    }
+    if (durationChanged) {
+      state.durationMs = Math.max(1, params.durationMs || 1);
+      listeners.forEach((fn) => fn());
+    }
   }
 }
 

@@ -24,6 +24,7 @@ export const LyricsStage = memo(function LyricsStage({
 }: LyricsStageProps) {
   const { data: lyrics, isLoading } = useLyricsQuery();
   const track = useSonoraStore((s) => s.playback.track);
+  const lyricOffsetMs = useSonoraStore((s) => s.lyricOffsetMs);
   const setRoute = useSonoraStore((s) => s.setRoute);
 
   const containerRef = useRef<HTMLDivElement | null>(null);
@@ -36,14 +37,21 @@ export const LyricsStage = memo(function LyricsStage({
   // Track active lyric index cleanly without re-rendering on every tick;
   // React state only updates when the active line actually changes (~every 3-5s).
   useEffect(() => {
-    if (!lyrics || !lyrics.isSynced || lyrics.lines.length === 0) {
+    if (!lyrics || lyrics.lines.length === 0) {
       setActiveIndex(-1);
       return;
     }
 
     const computeIndex = () => {
       // Slight +250ms vocal-sync lead to compensate for Spotify API polling latency
-      const effectiveMs = getLiveProgressMs() + 250;
+      const effectiveMs = getLiveProgressMs() + 250 + lyricOffsetMs;
+      if (!lyrics.isSynced) {
+        const dur = Math.max(10_000, getPlaybackClockSnapshot().durationMs || track?.durationMs || 180_000);
+        const ratio = Math.max(0, Math.min(0.999, effectiveMs / dur));
+        const idx = Math.floor(ratio * lyrics.lines.length);
+        setActiveIndex((prev) => (prev === idx ? prev : idx));
+        return;
+      }
       let idx = 0;
       for (let i = 0; i < lyrics.lines.length; i++) {
         const t = lyrics.lines[i].timeMs;
@@ -84,7 +92,7 @@ export const LyricsStage = memo(function LyricsStage({
       unsub();
       if (rafId) cancelAnimationFrame(rafId);
     };
-  }, [lyrics]);
+  }, [lyrics, lyricOffsetMs, track?.durationMs]);
 
   // Buttery 60fps damped scroll to keep active lyric centered
   useEffect(() => {

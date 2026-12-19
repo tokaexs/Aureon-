@@ -180,8 +180,8 @@ export function createTunnel(segments = 16) {
     update(dt: number, speed: number, pulse: number) {
       travelled = (travelled + dt * speed) % SEG;
       group.position.z = travelled + SEG;
-      const glow = Math.max(0.18, 0.65 + pulse * 0.95);
-      const washGlow = Math.max(0.2, 0.72 + pulse * 0.75);
+      const glow = Math.max(0.14, 0.38 + pulse * 1.95);
+      const washGlow = Math.max(0.18, 0.45 + pulse * 1.55);
       for (const k of ['lamp', 'amber', 'violet', 'core'] as const) {
         mats[k].color.copy(mats[k].userData.base as THREE.Color).multiplyScalar(glow);
       }
