@@ -1,6 +1,8 @@
 import crypto from 'node:crypto';
 import http from 'node:http';
+import os from 'node:os';
 import { shell } from 'electron';
+import { launchSpotifyInBackground } from './spotifyCompanion';
 import { clearTokens, loadSettings, loadTokens, saveSettings, saveTokens, StoredTokens } from './store';
 
 const SPOTIFY_AUTH_URL = 'https://accounts.spotify.com/authorize';
@@ -569,6 +571,40 @@ export async function getPlaylistTracks(playlistId: string, maxTracks = 1000) {
   return allTracks.slice(0, maxTracks);
 }
 
+interface SpotifyConnectDeviceRaw {
+  id: string | null;
+  is_active: boolean;
+  is_restricted: boolean;
+  name: string;
+  type: string;
+}
+
+async function resolvePreferredDeviceId(): Promise<string | null> {
+  try {
+    const res = await spotifyFetch('/me/player/devices');
+    if (!res.ok) return null;
+    const data = (await res.json()) as { devices?: SpotifyConnectDeviceRaw[] };
+    const devices = (data.devices || []).filter((d) => Boolean(d.id) && !d.is_restricted);
+    if (devices.length === 0) return null;
+
+    const active = devices.find((d) => d.is_active);
+    if (active?.id) return active.id;
+
+    const hostLower = os.hostname().toLowerCase();
+    const localComputer = devices.find(
+      (d) => d.type.toLowerCase() === 'computer' && d.name.toLowerCase().includes(hostLower)
+    );
+    if (localComputer?.id) return localComputer.id;
+
+    const anyComputer = devices.find((d) => d.type.toLowerCase() === 'computer');
+    if (anyComputer?.id) return anyComputer.id;
+
+    return devices[0].id;
+  } catch {
+    return null;
+  }
+}
+
 export async function controlPlayback(
   action: 'play' | 'pause' | 'next' | 'previous' | 'seek' | 'volume' | 'shuffle' | 'repeat',
   value?: number,
@@ -617,7 +653,39 @@ export async function controlPlayback(
       }
     }
 
-    const res = await spotifyFetch(endpoint, { method, body });
+    let res = await spotifyFetch(endpoint, { method, body });
+    if (res.status === 404) {
+      let deviceId = await resolvePreferredDeviceId();
+      if (!deviceId && loadSettings().autoManageSpotify) {
+        await launchSpotifyInBackground();
+        for (let attempt = 0; attempt < 3 && !deviceId; attempt++) {
+          await new Promise((r) => setTimeout(r, 1200));
+          deviceId = await resolvePreferredDeviceId();
+        }
+      }
+
+      if (deviceId) {
+        const sep = endpoint.includes('?') ? '&' : '?';
+        const targetedEndpoint = `${endpoint}${sep}device_id=${encodeURIComponent(deviceId)}`;
+
+        if (action !== 'play') {
+          await spotifyFetch('/me/player', {
+            method: 'PUT',
+            body: JSON.stringify({ device_ids: [deviceId], play: false }),
+          }).catch(() => {});
+        }
+
+        res = await spotifyFetch(targetedEndpoint, { method, body });
+        if (res.status === 404) {
+          await spotifyFetch('/me/player', {
+            method: 'PUT',
+            body: JSON.stringify({ device_ids: [deviceId], play: action === 'play' }),
+          }).catch(() => {});
+          res = await spotifyFetch(targetedEndpoint, { method, body });
+        }
+      }
+    }
+
     if (res.status === 204 || res.status === 200 || res.status === 202) {
       return { ok: true };
     }

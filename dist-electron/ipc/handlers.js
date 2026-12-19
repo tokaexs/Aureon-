@@ -6,6 +6,7 @@ const electron_1 = require("electron");
 const fullscreen_1 = require("../services/fullscreen");
 const lyrics_1 = require("../services/lyrics");
 const spotify_1 = require("../services/spotify");
+const spotifyCompanion_1 = require("../services/spotifyCompanion");
 const ytmusic_1 = require("../services/ytmusic");
 const store_1 = require("../services/store");
 function assertTrustedSender(event) {
@@ -166,7 +167,12 @@ function registerIpcHandlers(getMainWindow) {
         if (!partial || typeof partial !== 'object') {
             throw new Error('Invalid settings payload');
         }
-        return (0, store_1.saveSettings)(partial);
+        const payload = partial;
+        const saved = (0, store_1.saveSettings)(payload);
+        if (payload.autoManageSpotify === true) {
+            void (0, spotifyCompanion_1.launchSpotifyInBackground)(getMainWindow);
+        }
+        return saved;
     });
     // System
     electron_1.ipcMain.handle('system:open-external', async (event, rawUrl) => {

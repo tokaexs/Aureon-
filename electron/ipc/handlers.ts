@@ -11,6 +11,7 @@ import {
   getUserPlaylists,
   startSpotifyOAuth,
 } from '../services/spotify';
+import { launchSpotifyInBackground } from '../services/spotifyCompanion';
 import {
   connectYtMusic,
   controlYtMusicPlayback,
@@ -208,7 +209,12 @@ export function registerIpcHandlers(getMainWindow: () => BrowserWindow | null): 
     if (!partial || typeof partial !== 'object') {
       throw new Error('Invalid settings payload');
     }
-    return saveSettings(partial as Partial<StoredSettings>);
+    const payload = partial as Partial<StoredSettings>;
+    const saved = saveSettings(payload);
+    if (payload.autoManageSpotify === true) {
+      void launchSpotifyInBackground(getMainWindow);
+    }
+    return saved;
   });
 
   // System

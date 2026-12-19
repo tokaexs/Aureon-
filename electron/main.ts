@@ -13,6 +13,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { registerIpcHandlers } from './ipc/handlers';
 import { emitWindowStateTo, isWindowFullscreenOrSpanning, setAppFullscreen } from './services/fullscreen';
+import { closeSpotifyOnAppExit, launchSpotifyInBackground } from './services/spotifyCompanion';
 import { setYtMusicAppQuitting } from './services/ytmusic';
 
 function loadEnvFile(): void {
@@ -355,6 +356,7 @@ if (!gotLock) {
     buildAppMenu();
     createMainWindow();
     createTray();
+    void launchSpotifyInBackground(() => mainWindow);
 
     app.on('activate', () => {
       if (BrowserWindow.getAllWindows().length === 0) {
@@ -368,6 +370,7 @@ if (!gotLock) {
   app.on('before-quit', () => {
     isQuitting = true;
     setYtMusicAppQuitting(true);
+    closeSpotifyOnAppExit();
   });
 
   app.on('window-all-closed', () => {

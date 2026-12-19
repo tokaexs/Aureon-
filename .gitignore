@@ -13,3 +13,8 @@ release/
 dist/
 node_modules/
 
+# Local 3D intro, film & animation projects
+aureon-3d-intro/
+aureon-ai-film/
+logo-animation/
+

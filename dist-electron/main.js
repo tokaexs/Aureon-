@@ -8,6 +8,7 @@ const node_fs_1 = __importDefault(require("node:fs"));
 const node_path_1 = __importDefault(require("node:path"));
 const handlers_1 = require("./ipc/handlers");
 const fullscreen_1 = require("./services/fullscreen");
+const spotifyCompanion_1 = require("./services/spotifyCompanion");
 const ytmusic_1 = require("./services/ytmusic");
 function loadEnvFile() {
     const candidates = [
@@ -332,6 +333,7 @@ else {
         buildAppMenu();
         createMainWindow();
         createTray();
+        void (0, spotifyCompanion_1.launchSpotifyInBackground)(() => mainWindow);
         electron_1.app.on('activate', () => {
             if (electron_1.BrowserWindow.getAllWindows().length === 0) {
                 createMainWindow();
@@ -344,6 +346,7 @@ else {
     electron_1.app.on('before-quit', () => {
         isQuitting = true;
         (0, ytmusic_1.setYtMusicAppQuitting)(true);
+        (0, spotifyCompanion_1.closeSpotifyOnAppExit)();
     });
     electron_1.app.on('window-all-closed', () => {
         if (process.platform !== 'darwin') {
