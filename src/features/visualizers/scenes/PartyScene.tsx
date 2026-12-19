@@ -9,6 +9,8 @@ import { getSongThemeProfile } from '@/utils/songThemeProfile';
 import { createTunnel, TunnelThemeColors } from './tunnel';
 import { createDirector, createPulses } from './choreo';
 import { createJourney } from './journey';
+import { PartyStageRig } from './PartyStageRig';
+import { PartyGoldWall } from './PartyGoldWall';
 
 /** AUREON · Party mode: flight through a theme-reactive neon mirror corridor. */
 interface SceneProps {
@@ -141,6 +143,7 @@ export default function PartyScene({
   const mood = useSonoraStore((s) => s.vibe.mood);
   const vibeEnergy = useSonoraStore((s) => s.vibe.energy);
   const trackId = useSonoraStore((s) => s.playback.track?.id);
+  const partyStageMode = useSonoraStore((s) => s.partyStageMode);
 
   const profile = useMemo(() => getSongThemeProfile(trackId, vibeEnergy), [trackId, vibeEnergy]);
 
@@ -187,6 +190,7 @@ export default function PartyScene({
   }, [camera]);
 
   useFrame(({ clock }, delta) => {
+    if (partyStageMode === 'stage' || partyStageMode === 'gold') return;
     const dt = Math.min(delta, 0.05);
     const a = audioEngine.sample(dt, intensity, trackId, isPlaying);
     const active = isPlaying && !reducedMotion;
@@ -248,6 +252,44 @@ export default function PartyScene({
     camera.position.set(0, 0, 0);
     camera.rotation.z = reducedMotion ? 0 : Math.sin(clock.elapsedTime * 0.25) * 0.05;
   });
+
+  if (partyStageMode === 'gold') {
+    return (
+      <>
+        <PartyGoldWall
+          palette={palette}
+          intensity={intensity}
+          isPlaying={isPlaying}
+          reducedMotion={reducedMotion}
+          lowPerformance={lowPerformance}
+          trackId={trackId}
+        />
+        <EffectComposer multisampling={0}>
+          <Bloom mipmapBlur levels={2} intensity={0.62} luminanceThreshold={0.72} radius={0.48} />
+          <Vignette offset={0.25} darkness={0.55} />
+        </EffectComposer>
+      </>
+    );
+  }
+
+  if (partyStageMode === 'stage') {
+    return (
+      <>
+        <PartyStageRig
+          palette={palette}
+          intensity={intensity}
+          isPlaying={isPlaying}
+          reducedMotion={reducedMotion}
+          lowPerformance={lowPerformance}
+          trackId={trackId}
+        />
+        <EffectComposer multisampling={0}>
+          <Bloom mipmapBlur levels={2} intensity={0.32} luminanceThreshold={0.85} radius={0.45} />
+          <Vignette offset={0.25} darkness={0.5} />
+        </EffectComposer>
+      </>
+    );
+  }
 
   return (
     <>

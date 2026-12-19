@@ -14,6 +14,8 @@ export type VisualizerMode =
   | 'code-ide'
   | 'crt-code'
   | 'orbit-kinetic'
+  | 'dj'
+  | 'plasma-wave'
   | 'hogwarts';
 
 export type HogwartsHouseId = 'gryffindor' | 'slytherin' | 'ravenclaw' | 'hufflepuff';

@@ -1,4 +1,4 @@
-import { AppWindow, BookOpen, Box, Code2, CreditCard, Droplets, Flame, Globe2, Leaf, MicVocal, Newspaper, Orbit, Sparkles, Star, Terminal, WandSparkles, Zap } from 'lucide-react';
+import { AppWindow, BookOpen, Box, Code2, CreditCard, Disc3, Droplets, Flame, Globe2, Leaf, MicVocal, Newspaper, Orbit, Sparkles, Star, Terminal, WandSparkles, Waves, Zap } from 'lucide-react';
 import type { VisualizerMode } from '@/types/sonora';
 
 export interface ThemeDefinition {
@@ -133,6 +133,30 @@ export const THEME_REGISTRY: ThemeDefinition[] = [
     tags: ['OLED Neon', 'iOS Cards', 'Beat Bezel'],
     tintClass: 'from-violet-600/24 via-fuchsia-600/14 to-transparent',
     icon: CreditCard,
+  },
+  {
+    id: 'dj',
+    label: 'DJ Mode',
+    shortLabel: 'DJ',
+    title: 'DJ MODE',
+    subtitle: 'Dual Turntable Decks, Live Mixer & VU Meters',
+    description:
+      'Flagship club DJ console with spinning vinyl platters, interactive waveform scrubbing, 3-band EQ knobs, LED VU meters, crossfader, and live FX pads.',
+    tags: ['Turntables', 'Live Mixer', 'FX Pads'],
+    tintClass: 'from-fuchsia-600/24 via-cyan-500/16 to-transparent',
+    icon: Disc3,
+  },
+  {
+    id: 'plasma-wave',
+    label: 'Plasma Wave',
+    shortLabel: 'Plasma',
+    title: 'PLASMA WAVE',
+    subtitle: 'Cyan-to-Magenta Audio Smoke Shader',
+    description:
+      'Real-time domain-warped GLSL plasma smoke wave with an incandescent cyan core blooming into royal violet and neon magenta edges on every beat.',
+    tags: ['WebGL Shader', 'Smoke Wave', 'Audio Reactive'],
+    tintClass: 'from-cyan-500/24 via-fuchsia-500/18 to-transparent',
+    icon: Waves,
   },
   {
     id: 'desktop-editorial',

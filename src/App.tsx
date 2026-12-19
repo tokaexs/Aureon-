@@ -304,6 +304,8 @@ function SonoraShell() {
           visualizer === 'scrapbook' ||
           visualizer === 'kinetic-flow' ||
           visualizer === 'neon-cards' ||
+          visualizer === 'dj' ||
+          visualizer === 'plasma-wave' ||
           visualizer === 'desktop-editorial' ||
           visualizer === 'studio-ui' ||
           visualizer === 'code-ide' ||
@@ -319,7 +321,8 @@ function SonoraShell() {
       ? windowState.primaryDisplayInset
       : null;
 
-  const isInteractive3D = route === 'now-playing' && visualizer === 'universe';
+  const isInteractive3D =
+    route === 'now-playing' && (visualizer === 'universe' || visualizer === 'dj');
 
   return (
     <MotionConfig reducedMotion={reducedMotion ? 'always' : 'user'}>

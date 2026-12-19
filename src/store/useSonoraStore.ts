@@ -54,6 +54,8 @@ const ALL_VALID_THEMES = new Set<VisualizerMode>([
   'scrapbook',
   'kinetic-flow',
   'neon-cards',
+  'dj',
+  'plasma-wave',
   'desktop-editorial',
   'studio-ui',
   'code-ide',
@@ -161,6 +163,7 @@ interface SonoraStoreState {
   miniPlayer: boolean;
   lyricOffsetMs: number;
   starFormationOverride: StarFormationOverride;
+  partyStageMode: 'tunnel' | 'stage' | 'gold';
   hogwartsHouseOverride: HogwartsHouseOverride;
   hogwartsSortNonce: number;
   particleDensity: number;
@@ -187,6 +190,7 @@ interface SonoraStoreState {
   setMiniPlayer: (enabled: boolean) => void;
   setLyricOffsetMs: (offsetMs: number) => void;
   setStarFormationOverride: (formation: StarFormationOverride) => void;
+  setPartyStageMode: (mode: 'tunnel' | 'stage' | 'gold') => void;
   setHogwartsHouseOverride: (house: HogwartsHouseOverride) => void;
   rerollHogwartsHouse: () => void;
   setParticleDensity: (density: number) => void;
@@ -245,6 +249,7 @@ export const useSonoraStore = create<SonoraStoreState>((set, get) => ({
   miniPlayer: false,
   lyricOffsetMs: 250,
   starFormationOverride: 'auto',
+  partyStageMode: 'tunnel',
   hogwartsHouseOverride: 'auto',
   hogwartsSortNonce: 0,
   particleDensity: 1,
@@ -314,6 +319,7 @@ export const useSonoraStore = create<SonoraStoreState>((set, get) => ({
     set({ lyricOffsetMs: Math.max(-5000, Math.min(5000, Math.round(lyricOffsetMs))) }),
 
   setStarFormationOverride: (starFormationOverride) => set({ starFormationOverride }),
+  setPartyStageMode: (partyStageMode) => set({ partyStageMode }),
 
   setHogwartsHouseOverride: (hogwartsHouseOverride) => set({ hogwartsHouseOverride }),
 

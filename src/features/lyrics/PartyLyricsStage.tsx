@@ -23,6 +23,8 @@ export const PartyLyricsStage = memo(function PartyLyricsStage() {
   const vibeEnergy = useSonoraStore((s) => s.vibe.energy);
   const lyricOffsetMs = useSonoraStore((s) => s.lyricOffsetMs);
   const reducedMotion = useSonoraStore((s) => s.settings.reducedMotion);
+  const partyStageMode = useSonoraStore((s) => s.partyStageMode);
+  const setPartyStageMode = useSonoraStore((s) => s.setPartyStageMode);
 
   const profile = useMemo(() => getSongThemeProfile(track?.id, vibeEnergy), [track?.id, vibeEnergy]);
 
@@ -221,8 +223,29 @@ export const PartyLyricsStage = memo(function PartyLyricsStage() {
 
   return (
     <div className="pointer-events-none relative flex h-full w-full flex-col items-center justify-end px-4 pb-6 text-center select-none">
-      {/* Tap Tempo + Mic Beat Sync controls (zero Screen Recording needed) */}
+      {/* Stage/Tunnel toggle + Tap Tempo + Mic Beat Sync controls */}
       <div className="pointer-events-auto absolute right-5 top-3 z-20 flex items-center gap-2">
+        <div className="flex items-center overflow-hidden rounded-full border border-white/12 bg-black/50 p-0.5 backdrop-blur-md">
+          {(['tunnel', 'stage', 'gold'] as const).map((m) => {
+            const active = partyStageMode === m;
+            return (
+              <button
+                key={m}
+                type="button"
+                onClick={() => setPartyStageMode(m)}
+                className={`cursor-pointer rounded-full px-2.5 py-0.5 text-[10px] font-bold uppercase tracking-wider transition-all ${
+                  active
+                    ? m === 'gold'
+                      ? 'bg-gradient-to-r from-cyan-400 via-violet-500 to-rose-500 text-white shadow-[0_0_12px_rgba(34,211,238,0.5)]'
+                      : 'bg-gradient-to-r from-cyan-500 to-rose-500 text-white shadow-[0_0_12px_rgba(244,63,94,0.45)]'
+                    : 'text-white/55 hover:text-white'
+                }`}
+              >
+                {m === 'tunnel' ? 'Tunnel' : m === 'stage' ? 'Stage' : 'Prism'}
+              </button>
+            );
+          })}
+        </div>
         <div className="flex items-center overflow-hidden rounded-full border border-white/12 bg-black/50 backdrop-blur-md">
           <button
             type="button"

@@ -45,6 +45,12 @@ const CRTCodeStage = lazy(() =>
 const OrbitKineticStage = lazy(() =>
   import('@/features/lyrics/OrbitKineticStage').then((m) => ({ default: m.OrbitKineticStage }))
 );
+const DJModeStage = lazy(() =>
+  import('./DJModeStage').then((m) => ({ default: m.DJModeStage }))
+);
+const PlasmaWaveStage = lazy(() =>
+  import('./PlasmaWaveStage').then((m) => ({ default: m.PlasmaWaveStage }))
+);
 
 interface VisualEngineProps {
   modeOverride?: VisualizerMode;
@@ -135,6 +141,8 @@ export const VisualEngine = memo(function VisualEngine({
     activeMode === 'scrapbook' ||
     activeMode === 'kinetic-flow' ||
     activeMode === 'neon-cards' ||
+    activeMode === 'dj' ||
+    activeMode === 'plasma-wave' ||
     activeMode === 'desktop-editorial' ||
     activeMode === 'studio-ui' ||
     activeMode === 'code-ide' ||
@@ -143,7 +151,7 @@ export const VisualEngine = memo(function VisualEngine({
   const lowPerformance = performanceMode === 'low';
 
   const dpr: [number, number] = useMemo(() => {
-    if (activeMode === 'universe') {
+    if (activeMode === 'universe' || activeMode === 'party') {
       if (performanceMode === 'low') return [0.85, 1];
       if (performanceMode === 'balanced') return [1, 1.5];
       return [1, 2];
@@ -194,6 +202,8 @@ export const VisualEngine = memo(function VisualEngine({
           {activeMode === 'scrapbook' && <ScrapbookStage />}
           {activeMode === 'kinetic-flow' && <KineticFlowStage />}
           {activeMode === 'neon-cards' && <NeonCardsStage />}
+          {activeMode === 'dj' && <DJModeStage />}
+          {activeMode === 'plasma-wave' && <PlasmaWaveStage />}
           {activeMode === 'desktop-editorial' && <EditorialOSStage />}
           {activeMode === 'studio-ui' && <StudioUIStage />}
           {activeMode === 'code-ide' && <CodeIDEStage />}
