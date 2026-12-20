@@ -38,6 +38,7 @@ export interface StoredSettings {
     | 'orbit-kinetic'
     | 'dj'
     | 'plasma-wave'
+    | 'doom'
     | 'lyric-cover'
     | 'periodic-table'
     | 'hogwarts';

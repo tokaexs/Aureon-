@@ -1,4 +1,4 @@
-import { AppWindow, Atom, BookOpen, Box, Code2, CreditCard, Disc3, Droplets, Flame, Globe2, Image, Leaf, MicVocal, Newspaper, Orbit, Sparkles, Star, Terminal, WandSparkles, Waves, Zap } from 'lucide-react';
+import { AppWindow, Atom, BookOpen, Box, Code2, CreditCard, Disc3, Droplets, Flame, Globe2, Image, Leaf, MicVocal, Newspaper, Orbit, Shield, Sparkles, Star, Terminal, WandSparkles, Waves, Zap } from 'lucide-react';
 import type { VisualizerMode } from '@/types/sonora';
 
 export interface ThemeDefinition {
@@ -157,6 +157,18 @@ export const THEME_REGISTRY: ThemeDefinition[] = [
     tags: ['WebGL Shader', 'Smoke Wave', 'Audio Reactive'],
     tintClass: 'from-cyan-500/24 via-fuchsia-500/18 to-transparent',
     icon: Waves,
+  },
+  {
+    id: 'doom',
+    label: 'Doom',
+    shortLabel: 'Doom',
+    title: 'DOOM',
+    subtitle: 'Armored Emerald Mist, Hex Lattice & Arcane Rings',
+    description:
+      'Latverian emerald-and-obsidian WebGL mist with a shimmering armored hex grid, counter-rotating arcane rings, rising lime-gold embers, and synced lyrics.',
+    tags: ['Emerald Shader', 'Arcane Rings', 'Synced Lyrics'],
+    tintClass: 'from-emerald-500/24 via-lime-500/14 to-transparent',
+    icon: Shield,
   },
   {
     id: 'lyric-cover',

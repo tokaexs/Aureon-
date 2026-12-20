@@ -16,6 +16,7 @@ export type VisualizerMode =
   | 'orbit-kinetic'
   | 'dj'
   | 'plasma-wave'
+  | 'doom'
   | 'lyric-cover'
   | 'hogwarts'
   | 'periodic-table';
