@@ -1,4 +1,4 @@
-import { useLayoutEffect, useMemo, useRef } from 'react';
+import { useEffect, useLayoutEffect, useMemo, useRef } from 'react';
 import { useFrame } from '@react-three/fiber';
 import * as THREE from 'three';
 
@@ -113,6 +113,10 @@ export function ClubLayer({ audio, cols, move, lowPerformance }: Props) {
   const back = useRef<THREE.Mesh>(null);
   const dummy = useMemo(() => new THREE.Object3D(), []);
   const [texA, texB] = useMemo(() => [crowdTexture(11), crowdTexture(97)], []);
+  useEffect(() => () => {
+    texA.dispose();
+    texB.dispose();
+  }, [texA, texB]);
   const bits = useMemo(
     () =>
       Array.from({ length: count }, () => ({

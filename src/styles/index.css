@@ -1,6 +1,42 @@
 @import "tailwindcss";
 @custom-variant dark (&:where(.dark, .dark *));
 
+@property --sonora-primary {
+  syntax: "<color>";
+  inherits: true;
+  initial-value: #8b5cf6;
+}
+@property --sonora-secondary {
+  syntax: "<color>";
+  inherits: true;
+  initial-value: #4f46e5;
+}
+@property --sonora-accent {
+  syntax: "<color>";
+  inherits: true;
+  initial-value: #3b82f6;
+}
+@property --sonora-glow {
+  syntax: "<color>";
+  inherits: true;
+  initial-value: rgba(139, 92, 246, 0.45);
+}
+@property --sonora-background {
+  syntax: "<color>";
+  inherits: true;
+  initial-value: #05050a;
+}
+@property --sonora-glass-tint {
+  syntax: "<color>";
+  inherits: true;
+  initial-value: rgba(14, 13, 22, 0.84);
+}
+@property --sonora-glass-border {
+  syntax: "<color>";
+  inherits: true;
+  initial-value: rgba(255, 255, 255, 0.09);
+}
+
 @theme {
   --color-void: #040407;
   --color-midnight: #090912;
@@ -24,10 +60,31 @@
     --sonora-secondary: #4f46e5;
     --sonora-accent: #3b82f6;
     --sonora-glow: rgba(139, 92, 246, 0.45);
+    --sonora-background: #05050a;
+    --sonora-glass-tint: rgba(14, 13, 22, 0.84);
+    --sonora-glass-border: rgba(255, 255, 255, 0.09);
+    --sonora-text-muted: rgba(248, 250, 252, 0.68);
+    --sonora-radius-panel: 24px;
+    --sonora-radius-control: 12px;
+    --sonora-hairline: rgba(255, 255, 255, 0.1);
+    transition-property: --sonora-primary, --sonora-secondary, --sonora-accent, --sonora-glow, --sonora-background, --sonora-glass-tint, --sonora-glass-border;
+    transition-duration: 600ms;
+    transition-timing-function: cubic-bezier(0.22, 1, 0.36, 1);
   }
 
   * {
     box-sizing: border-box;
+  }
+
+  :where(button, a, input, select, textarea, [role="button"]):focus-visible {
+    outline: 2px solid color-mix(in srgb, var(--sonora-accent) 75%, white);
+    outline-offset: 2px;
+  }
+
+  .font-mono,
+  time,
+  [data-time] {
+    font-variant-numeric: tabular-nums;
   }
 
   html,
@@ -54,27 +111,27 @@
 }
 
 .glass-surface {
-  background: rgba(14, 13, 22, 0.84);
+  background: var(--sonora-glass-tint, rgba(14, 13, 22, 0.84));
   backdrop-filter: blur(20px);
   -webkit-backdrop-filter: blur(20px);
-  border: 1px solid rgba(255, 255, 255, 0.09);
+  border: 1px solid var(--sonora-glass-border, rgba(255, 255, 255, 0.09));
   box-shadow: 0 20px 50px -16px rgba(0, 0, 0, 0.72);
 }
 
 .sonora-glass-panel {
-  background: rgba(13, 12, 21, 0.84);
+  background: var(--sonora-glass-tint, rgba(13, 12, 21, 0.84));
   backdrop-filter: blur(22px);
   -webkit-backdrop-filter: blur(22px);
-  border: 1px solid rgba(255, 255, 255, 0.09);
+  border: 1px solid var(--sonora-glass-border, rgba(255, 255, 255, 0.09));
   box-shadow: 0 22px 54px -14px rgba(0, 0, 0, 0.75);
   transform: translateZ(0);
 }
 
 .liquid-glass-card {
-  background: rgba(14, 13, 22, 0.82);
+  background: var(--sonora-glass-tint, rgba(14, 13, 22, 0.82));
   backdrop-filter: blur(20px);
   -webkit-backdrop-filter: blur(20px);
-  border: 1px solid rgba(255, 255, 255, 0.09);
+  border: 1px solid var(--sonora-glass-border, rgba(255, 255, 255, 0.09));
   box-shadow: 0 20px 48px -12px rgba(0, 0, 0, 0.65);
   transition: border-color 0.25s ease, background-color 0.25s ease;
   transform: translateZ(0);
@@ -121,6 +178,41 @@
 /* Subtle matte backdrop stabilizer */
 .film-grain {
   background: transparent;
+}
+
+/* Keep glass layers readable while lowering the cost of stacked blur passes. */
+[data-performance-mode="balanced"] [class*="backdrop-blur-2xl"],
+[data-performance-mode="balanced"] [class*="backdrop-blur-3xl"] {
+  -webkit-backdrop-filter: blur(8px) !important;
+  backdrop-filter: blur(8px) !important;
+}
+
+[data-performance-mode="low"] [class*="backdrop-blur-"],
+[data-performance-mode="low"] .glass-surface,
+[data-performance-mode="low"] .sonora-glass-panel,
+[data-performance-mode="low"] .liquid-glass-card,
+[data-performance-mode="low"] .glass-pill {
+  -webkit-backdrop-filter: blur(4px) !important;
+  backdrop-filter: blur(4px) !important;
+}
+
+[data-reduced-motion="true"] *,
+[data-reduced-motion="true"] *::before,
+[data-reduced-motion="true"] *::after {
+  scroll-behavior: auto !important;
+  animation-duration: 0.01ms !important;
+  animation-iteration-count: 1 !important;
+  transition-duration: 0.01ms !important;
+}
+
+[data-contrast-safe] [class~="text-white/25"],
+[data-contrast-safe] [class~="text-white/30"],
+[data-contrast-safe] [class~="text-white/35"],
+[data-contrast-safe] [class~="text-white/40"],
+[data-contrast-safe] [class~="text-white/45"],
+[data-contrast-safe] [class~="text-white/50"],
+[data-contrast-safe] [class~="text-white/55"] {
+  color: var(--sonora-text-muted) !important;
 }
 
 /* Hide scrollbars cleanly in lyrics stage while preserving scroll */

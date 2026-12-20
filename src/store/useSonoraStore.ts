@@ -33,6 +33,21 @@ const STORAGE_LIKES_KEY = 'sonora_liked_tracks_v1';
 const STORAGE_PLAYLISTS_KEY = 'sonora_custom_playlists_v1';
 const STORAGE_PRESETS_KEY = 'sonora_visualizer_presets_v1';
 const STORAGE_TOP_BAR_THEMES_KEY = 'sonora_top_bar_themes_v1';
+const STORAGE_LYRIC_OFFSET_KEY = 'sonora_lyric_offset_ms_v1';
+let paletteRequestToken = 0;
+
+function normalizeLyricOffsetMs(value: number): number {
+  return Math.max(-2000, Math.min(2000, Math.round(value / 50) * 50));
+}
+
+function loadStoredLyricOffsetMs(): number {
+  try {
+    const stored = localStorage.getItem(STORAGE_LYRIC_OFFSET_KEY);
+    return stored === null ? 0 : normalizeLyricOffsetMs(Number(stored) || 0);
+  } catch {
+    return 0;
+  }
+}
 
 const DEFAULT_TOP_BAR_THEMES: VisualizerMode[] = [
   'ambient',
@@ -249,7 +264,7 @@ export const useSonoraStore = create<SonoraStoreState>((set, get) => ({
   queueOpen: false,
   searchOpen: false,
   miniPlayer: false,
-  lyricOffsetMs: 250,
+  lyricOffsetMs: loadStoredLyricOffsetMs(),
   starFormationOverride: 'auto',
   partyStageMode: 'tunnel',
   hogwartsHouseOverride: 'auto',
@@ -317,8 +332,15 @@ export const useSonoraStore = create<SonoraStoreState>((set, get) => ({
 
   setMiniPlayer: (miniPlayer) => set({ miniPlayer }),
 
-  setLyricOffsetMs: (lyricOffsetMs) =>
-    set({ lyricOffsetMs: Math.max(-5000, Math.min(5000, Math.round(lyricOffsetMs))) }),
+  setLyricOffsetMs: (lyricOffsetMs) => {
+    const normalized = normalizeLyricOffsetMs(lyricOffsetMs);
+    try {
+      localStorage.setItem(STORAGE_LYRIC_OFFSET_KEY, String(normalized));
+    } catch {
+      // Keep the in-memory adjustment when browser storage is unavailable.
+    }
+    set({ lyricOffsetMs: normalized });
+  },
 
   setStarFormationOverride: (starFormationOverride) => set({ starFormationOverride }),
   setPartyStageMode: (partyStageMode) => set({ partyStageMode }),
@@ -334,7 +356,10 @@ export const useSonoraStore = create<SonoraStoreState>((set, get) => ({
   setParticleDensity: (particleDensity) =>
     set({ particleDensity: Math.max(0.5, Math.min(1.5, particleDensity)) }),
 
-  setColorLock: (colorLock) => set({ colorLock }),
+  setColorLock: (colorLock) => {
+    if (colorLock) paletteRequestToken++;
+    set({ colorLock });
+  },
 
   setBeatSync: (beatSync) => set({ beatSync }),
 
@@ -612,8 +637,10 @@ export const useSonoraStore = create<SonoraStoreState>((set, get) => ({
 
   refreshPaletteForArtwork: async (artUrl) => {
     if (get().colorLock) return;
+    const requestToken = ++paletteRequestToken;
     const preset = get().settings.themePreset;
     const basePalette = await extractPaletteFromArtwork(artUrl, preset);
+    if (requestToken !== paletteRequestToken || get().colorLock) return;
     const vibe = deriveSongVibe(get().playback.track, basePalette);
     const palette = preset === 'auto' && vibe.moodPalette ? vibe.moodPalette : basePalette;
     applyPaletteCssVars(palette, vibe);

@@ -20,6 +20,7 @@ import { getElectronAPI } from '@/services/electronBridge';
 import { selectShouldHideFullscreenHud, useSonoraStore } from '@/store/useSonoraStore';
 import { RecentlyPlayedItem } from '@/types/sonora';
 import { getLiveProgressMs, syncPlaybackClock } from '@/utils/playbackClock';
+import { pageTransition, pageVariants } from '@/utils/motion';
 
 const ConnectSpotifyPage = lazy(() =>
   import('@/pages/ConnectSpotifyPage').then((m) => ({ default: m.ConnectSpotifyPage }))
@@ -43,8 +44,6 @@ const queryClient = new QueryClient({
   },
 });
 
-const PAGE_EASE = [0.22, 1, 0.36, 1] as const;
-
 export type PlaybackAction =
   | 'play'
   | 'pause'
@@ -66,6 +65,7 @@ function SonoraShell() {
   const loadSettings = useSonoraStore((s) => s.loadSettings);
   const autoHideHudInFullscreen = useSonoraStore((s) => s.settings.autoHideHudInFullscreen);
   const reducedMotion = useSonoraStore((s) => s.settings.reducedMotion);
+  const performanceMode = useSonoraStore((s) => s.settings.performanceMode);
   const isFullScreen = useSonoraStore((s) => s.windowState.isFullScreen);
   const windowState = useSonoraStore((s) => s.windowState);
   const miniPlayer = useSonoraStore((s) => s.miniPlayer);
@@ -334,17 +334,22 @@ function SonoraShell() {
 
   const isInteractive3D =
     route === 'now-playing' && (visualizer === 'universe' || visualizer === 'dj');
+  const isVisualStageActive =
+    route === 'welcome' || route === 'now-playing' || route === 'lyrics' || route === 'visualizers';
 
   return (
     <MotionConfig reducedMotion={reducedMotion ? 'always' : 'user'}>
       <main
+        data-performance-mode={performanceMode}
+        data-reduced-motion={reducedMotion}
+        data-contrast-safe="true"
         className={`relative flex h-screen w-screen overflow-hidden bg-void text-white select-none ${
           shouldHideHud ? 'cursor-none' : ''
         }`}
       >
         {/* Full-Bleed Persistent 3D Visual Engine across entire window / all monitors */}
         <div className="fixed inset-0 z-0">
-          <VisualEngine modeOverride={modeOverride} />
+          <VisualEngine modeOverride={modeOverride} isActive={isVisualStageActive} />
           <div
             className={`pointer-events-none absolute inset-0 bg-void/72 transition-opacity duration-500 ease-out will-change-[opacity] ${
               dimBackground ? 'opacity-100' : 'opacity-0'
@@ -399,10 +404,11 @@ function SonoraShell() {
                 <AnimatePresence mode="wait" initial={false}>
                   <motion.div
                     key={route}
-                    initial={{ opacity: 0, y: 8 }}
-                    animate={{ opacity: 1, y: 0 }}
-                    exit={{ opacity: 0, y: -6 }}
-                    transition={{ duration: 0.16, ease: PAGE_EASE }}
+                    variants={pageVariants}
+                    initial="initial"
+                    animate="animate"
+                    exit="exit"
+                    transition={pageTransition}
                     className={`flex flex-1 flex-col min-h-0 w-full h-full will-change-[transform,opacity] ${
                       isInteractive3D ? 'pointer-events-none' : ''
                     }`}

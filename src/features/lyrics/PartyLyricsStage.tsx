@@ -5,7 +5,7 @@ import { toast } from '@/components/liquid-glass/glass-toast';
 import { useSyncedLyricIndex } from '@/hooks/useSyncedLyricIndex';
 import { useSonoraStore } from '@/store/useSonoraStore';
 import { audioEngine } from '@/utils/audioAnalyser';
-import { getLiveProgressMs, getPlaybackClockSnapshot, subscribePlaybackClock } from '@/utils/playbackClock';
+import { getLiveProgressMs, subscribePlaybackClock } from '@/utils/playbackClock';
 import { getSongThemeProfile } from '@/utils/songThemeProfile';
 import {
   clearTapBeatOverride,
@@ -62,12 +62,16 @@ export const PartyLyricsStage = memo(function PartyLyricsStage() {
     });
   }, [words]);
 
-  // Smooth word-by-word progress within the active line
-  const [lineProgress, setLineProgress] = useState(1);
+  // Smooth word-by-word progress driven via DOM ref (60/120fps); only update React when active word changes
+  const progressFillRef = useRef<HTMLDivElement | null>(null);
+  const [activeWordIdx, setActiveWordIdx] = useState(0);
 
   useEffect(() => {
     if (!lyrics?.isSynced || !activeLine || activeLine.timeMs === null || words.length <= 1) {
-      setLineProgress(1);
+      setActiveWordIdx(Math.max(0, words.length - 1));
+      if (progressFillRef.current) {
+        progressFillRef.current.style.transform = 'scaleX(1)';
+      }
       return;
     }
 
@@ -83,31 +87,19 @@ export const PartyLyricsStage = memo(function PartyLyricsStage() {
     const update = () => {
       const nowMs = getLiveProgressMs() + lyricOffsetMs;
       const p = Math.max(0, Math.min(1, (nowMs - startMs) / spanMs));
-      setLineProgress(p);
+      if (progressFillRef.current) {
+        progressFillRef.current.style.transform = `scaleX(${p.toFixed(4)})`;
+      }
+      let nextIdx = 0;
+      for (let i = 0; i < wordThresholds.length; i++) {
+        if (p >= wordThresholds[i]) nextIdx = i;
+      }
+      setActiveWordIdx((prev) => (prev === nextIdx ? prev : nextIdx));
     };
 
     update();
-    let rafId = 0;
-    let last = 0;
-    const loop = (t: number) => {
-      if (t - last >= 40) {
-        last = t;
-        update();
-      }
-      rafId = getPlaybackClockSnapshot().isPlaying ? requestAnimationFrame(loop) : 0;
-    };
-    const kick = () => {
-      update();
-      if (rafId) cancelAnimationFrame(rafId);
-      if (getPlaybackClockSnapshot().isPlaying) rafId = requestAnimationFrame(loop);
-    };
-    kick();
-    const unsub = subscribePlaybackClock(kick);
-    return () => {
-      unsub();
-      if (rafId) cancelAnimationFrame(rafId);
-    };
-  }, [lyrics?.isSynced, activeLine, nextLine?.timeMs, track?.durationMs, words.length, lyricOffsetMs]);
+    return subscribePlaybackClock(update);
+  }, [lyrics?.isSynced, activeLine, nextLine?.timeMs, track?.durationMs, words.length, wordThresholds, lyricOffsetMs]);
 
   const [liveAudio, setLiveAudio] = useState(() => audioEngine.isLiveActive());
   const tapTimesRef = useRef<number[]>([]);
@@ -214,13 +206,6 @@ export const PartyLyricsStage = memo(function PartyLyricsStage() {
 
   const hasVisibleLyrics = lines.length > 0 && Boolean(activeLine);
 
-  let activeWordIdx = 0;
-  if (words.length > 1) {
-    for (let i = 0; i < wordThresholds.length; i++) {
-      if (lineProgress >= wordThresholds[i]) activeWordIdx = i;
-    }
-  }
-
   return (
     <div className="pointer-events-none relative flex h-full w-full flex-col items-center justify-end px-4 pb-6 text-center select-none">
       {/* Stage/Tunnel toggle + Tap Tempo + Mic Beat Sync controls */}
@@ -233,7 +218,7 @@ export const PartyLyricsStage = memo(function PartyLyricsStage() {
                 key={m}
                 type="button"
                 onClick={() => setPartyStageMode(m)}
-                className={`cursor-pointer rounded-full px-2.5 py-0.5 text-[10px] font-bold uppercase tracking-wider transition-all ${
+                className={`cursor-pointer rounded-full px-2.5 py-0.5 text-[10px] font-bold uppercase tracking-wider transition-[background-color,color,box-shadow] duration-150 ${
                   active
                     ? m === 'gold'
                       ? 'bg-gradient-to-r from-cyan-400 via-violet-500 to-rose-500 text-white shadow-[0_0_12px_rgba(34,211,238,0.5)]'
@@ -259,7 +244,7 @@ export const PartyLyricsStage = memo(function PartyLyricsStage() {
             type="button"
             onClick={handleTapTempo}
             title="Tap 2+ times on the beat to lock Party Mode to the exact tempo and phase"
-            className={`flex cursor-pointer items-center gap-1.5 px-3 py-1 text-[11px] font-medium transition-all active:scale-95 ${
+            className={`flex cursor-pointer items-center gap-1.5 px-3 py-1 text-[11px] font-medium transition-[color,transform] duration-150 active:scale-95 ${
               tapBpm ? 'text-white' : 'text-white/70 hover:text-white'
             }`}
           >
@@ -293,7 +278,7 @@ export const PartyLyricsStage = memo(function PartyLyricsStage() {
           type="button"
           onClick={() => void toggleMicAudio()}
           title={liveAudio ? 'Using live audio FFT beat sync (click to disable)' : 'Use microphone for live speaker beat sync'}
-          className={`flex cursor-pointer items-center gap-1.5 rounded-full border px-3 py-1 text-[11px] font-semibold backdrop-blur-md transition-all ${
+          className={`flex cursor-pointer items-center gap-1.5 rounded-full border px-3 py-1 text-[11px] font-semibold backdrop-blur-md transition-[background-color,border-color,color,box-shadow] duration-150 ${
             liveAudio
               ? 'border-green-400/80 bg-green-500/35 text-green-100 shadow-[0_0_20px_rgba(34,197,94,0.6)]'
               : 'border-white/12 bg-black/50 text-white/65 hover:border-white/25 hover:text-white'
@@ -329,7 +314,7 @@ export const PartyLyricsStage = memo(function PartyLyricsStage() {
             onClick={() => seekToLine(activeLine.timeMs)}
             className="cursor-pointer border-0 bg-transparent p-0 text-center focus:outline-none"
           >
-            <p className="font-display text-xl sm:text-2xl lg:text-[1.85rem] font-bold leading-[1.28] tracking-[-0.015em]">
+            <p className="max-w-full break-words [overflow-wrap:anywhere] font-display text-xl sm:text-2xl lg:text-[1.85rem] font-bold leading-[1.28] tracking-[-0.015em]">
               {words.map((word, wi) => {
                 const isLit = !lyrics?.isSynced || wi <= activeWordIdx;
                 const isCurrent = lyrics?.isSynced && wi === activeWordIdx;
@@ -369,9 +354,10 @@ export const PartyLyricsStage = memo(function PartyLyricsStage() {
           {lyrics?.isSynced && (
             <div className="mt-3 h-[2px] w-full overflow-hidden rounded-full bg-white/10">
               <div
-                className="h-full origin-left rounded-full"
+                ref={progressFillRef}
+                className="h-full origin-left rounded-full will-change-transform"
                 style={{
-                  transform: `scaleX(${lineProgress})`,
+                  transform: 'scaleX(0)',
                   background: `linear-gradient(90deg, ${primaryGlow}, ${secondaryGlow})`,
                 }}
               />

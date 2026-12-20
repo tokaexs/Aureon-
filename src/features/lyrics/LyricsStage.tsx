@@ -1,15 +1,8 @@
 import { memo, useEffect, useRef, useState } from 'react';
 import { MicVocal, Sparkles } from 'lucide-react';
 import { GlassButton } from '@/components/liquid-glass/glass-button';
-import { useLyricsQuery } from '@/hooks/useLyricsQuery';
-import { getElectronAPI } from '@/services/electronBridge';
+import { useSyncedLyricIndex } from '@/hooks/useSyncedLyricIndex';
 import { useSonoraStore } from '@/store/useSonoraStore';
-import {
-  getLiveProgressMs,
-  getPlaybackClockSnapshot,
-  subscribePlaybackClock,
-  syncPlaybackClock,
-} from '@/utils/playbackClock';
 
 interface LyricsStageProps {
   compact?: boolean;
@@ -22,83 +15,20 @@ export const LyricsStage = memo(function LyricsStage({
   align = 'center',
   hideHeader = false,
 }: LyricsStageProps) {
-  const { data: lyrics, isLoading } = useLyricsQuery();
-  const track = useSonoraStore((s) => s.playback.track);
-  const lyricOffsetMs = useSonoraStore((s) => s.lyricOffsetMs);
+  const { lyrics, isLoading, track, activeIndex, seekToLine } = useSyncedLyricIndex();
   const setRoute = useSonoraStore((s) => s.setRoute);
 
   const containerRef = useRef<HTMLDivElement | null>(null);
   const activeLineRef = useRef<HTMLDivElement | null>(null);
   const scrollRafRef = useRef<number>(0);
-  const api = getElectronAPI();
-
-  const [activeIndex, setActiveIndex] = useState(-1);
-
-  // Track active lyric index cleanly without re-rendering on every tick;
-  // React state only updates when the active line actually changes (~every 3-5s).
-  useEffect(() => {
-    if (!lyrics || lyrics.lines.length === 0) {
-      setActiveIndex(-1);
-      return;
-    }
-
-    const computeIndex = () => {
-      // Slight +250ms vocal-sync lead to compensate for Spotify API polling latency
-      const effectiveMs = getLiveProgressMs() + lyricOffsetMs;
-      if (!lyrics.isSynced) {
-        const dur = Math.max(10_000, getPlaybackClockSnapshot().durationMs || track?.durationMs || 180_000);
-        const ratio = Math.max(0, Math.min(0.999, effectiveMs / dur));
-        const idx = Math.floor(ratio * lyrics.lines.length);
-        setActiveIndex((prev) => (prev === idx ? prev : idx));
-        return;
-      }
-      let idx = 0;
-      for (let i = 0; i < lyrics.lines.length; i++) {
-        const t = lyrics.lines[i].timeMs;
-        if (t !== null && effectiveMs >= t) {
-          idx = i;
-        }
-      }
-      setActiveIndex((prev) => (prev === idx ? prev : idx));
-    };
-
-    computeIndex();
-
-    let rafId = 0;
-    let lastCheck = 0;
-    const loop = (now: number) => {
-      if (now - lastCheck >= 50) {
-        lastCheck = now;
-        computeIndex();
-      }
-      if (getPlaybackClockSnapshot().isPlaying) {
-        rafId = requestAnimationFrame(loop);
-      } else {
-        rafId = 0;
-      }
-    };
-
-    const kick = () => {
-      computeIndex();
-      if (rafId) cancelAnimationFrame(rafId);
-      if (getPlaybackClockSnapshot().isPlaying) {
-        rafId = requestAnimationFrame(loop);
-      }
-    };
-
-    kick();
-    const unsub = subscribePlaybackClock(kick);
-    return () => {
-      unsub();
-      if (rafId) cancelAnimationFrame(rafId);
-    };
-  }, [lyrics, lyricOffsetMs, track?.durationMs]);
-
+  const resumeTimerRef = useRef<number | null>(null);
+  const [autoScrollPaused, setAutoScrollPaused] = useState(false);
+  const [showResumeSync, setShowResumeSync] = useState(false);
   // Buttery 60fps damped scroll to keep active lyric centered
   useEffect(() => {
     const container = containerRef.current;
     const activeEl = activeLineRef.current;
-    if (!container || !activeEl) return;
+    if (!container || !activeEl || autoScrollPaused) return;
 
     const cRect = container.getBoundingClientRect();
     const aRect = activeEl.getBoundingClientRect();
@@ -131,27 +61,46 @@ export const LyricsStage = memo(function LyricsStage({
         scrollRafRef.current = 0;
       }
     };
-  }, [activeIndex, lyrics?.trackId]);
+  }, [activeIndex, lyrics?.trackId, autoScrollPaused]);
 
-  const cancelAutoScroll = () => {
+  useEffect(() => () => {
+    if (resumeTimerRef.current !== null) window.clearTimeout(resumeTimerRef.current);
+  }, []);
+
+  const pauseAutoScroll = () => {
     if (scrollRafRef.current) {
       cancelAnimationFrame(scrollRafRef.current);
       scrollRafRef.current = 0;
     }
+    const container = containerRef.current;
+    const activeEl = activeLineRef.current;
+    if (container && activeEl) {
+      const containerRect = container.getBoundingClientRect();
+      const activeRect = activeEl.getBoundingClientRect();
+      const targetTop = container.scrollTop + activeRect.top - containerRect.top -
+        container.clientHeight / 2 + activeRect.height / 2;
+      setShowResumeSync(Math.abs(targetTop - container.scrollTop) > 18);
+    }
+    setAutoScrollPaused(true);
+    if (resumeTimerRef.current !== null) window.clearTimeout(resumeTimerRef.current);
+    resumeTimerRef.current = window.setTimeout(() => {
+      resumeTimerRef.current = null;
+      setAutoScrollPaused(false);
+      setShowResumeSync(false);
+    }, 4000);
+  };
+
+  const resumeAutoScroll = () => {
+    if (resumeTimerRef.current !== null) {
+      window.clearTimeout(resumeTimerRef.current);
+      resumeTimerRef.current = null;
+    }
+    setAutoScrollPaused(false);
+    setShowResumeSync(false);
   };
 
   const handleLineClick = (timeMs: number | null) => {
-    if (timeMs === null) return;
-    if (api && track) {
-      syncPlaybackClock({
-        progressMs: timeMs,
-        durationMs: track.durationMs,
-        isPlaying: getPlaybackClockSnapshot().isPlaying,
-        trackId: track.id,
-        forceSnap: true,
-      });
-      void api.spotify.controlPlayback('seek', timeMs);
-    }
+    seekToLine(timeMs);
   };
 
   if (!track) {
@@ -217,12 +166,21 @@ export const LyricsStage = memo(function LyricsStage({
       {/* Typography Stream with Top/Bottom Fade & Centered Padding */}
       <div
         ref={containerRef}
-        onWheel={cancelAutoScroll}
-        onTouchStart={cancelAutoScroll}
+        onWheel={pauseAutoScroll}
+        onTouchStart={pauseAutoScroll}
         className={`relative flex-1 min-h-0 w-full overflow-y-auto no-scrollbar lyrics-mask py-24 space-y-5 ${
           isLeft ? 'text-left pl-5 pr-2' : 'text-center px-3 mx-auto max-w-3xl'
         }`}
       >
+        {autoScrollPaused && showResumeSync && (
+          <button
+            type="button"
+            onClick={resumeAutoScroll}
+            className="sticky top-2 z-10 mx-auto mb-2 block rounded-full border border-white/15 bg-black/75 px-3 py-1.5 text-[11px] font-medium text-white/80 shadow-lg backdrop-blur-md transition-colors hover:bg-black/90 hover:text-white"
+          >
+            Resume lyric sync
+          </button>
+        )}
         {lyrics.lines.map((line, i) => {
           const isCurrent = lyrics.isSynced && i === activeIndex;
           const isPast = lyrics.isSynced && i < activeIndex;
@@ -245,7 +203,7 @@ export const LyricsStage = memo(function LyricsStage({
                 transform: isCurrent ? 'scale(1.02) translateZ(0)' : 'scale(0.985) translateZ(0)',
                 willChange: 'opacity, transform',
               }}
-              className={`relative font-sans leading-snug select-text transition-[opacity,transform] duration-500 ease-[cubic-bezier(0.22,1,0.36,1)] ${
+              className={`relative max-w-full break-words [overflow-wrap:anywhere] font-sans leading-snug select-text transition-[opacity,transform] duration-500 ease-[cubic-bezier(0.22,1,0.36,1)] ${
                 isLeft ? 'origin-left' : 'origin-center'
               } ${line.timeMs !== null ? 'cursor-pointer hover:opacity-95' : ''}`}
             >

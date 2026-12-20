@@ -5,6 +5,7 @@ import { GlassCard } from '@/components/liquid-glass/glass-card';
 import { toast } from '@/components/liquid-glass/glass-toast';
 import { getElectronAPI } from '@/services/electronBridge';
 import { useSonoraStore } from '@/store/useSonoraStore';
+import { modalVariants, overlayTransition, pageTransition } from '@/utils/motion';
 
 export function GlobalSearchModal() {
   const api = getElectronAPI();
@@ -72,15 +73,16 @@ export function GlobalSearchModal() {
           initial={{ opacity: 0 }}
           animate={{ opacity: 1 }}
           exit={{ opacity: 0 }}
-          transition={{ duration: 0.18 }}
+          transition={overlayTransition}
           className="fixed inset-0 z-50 flex items-start justify-center bg-black/55 backdrop-blur-md px-4 pt-20"
           onClick={() => setSearchOpen(false)}
         >
           <motion.div
-            initial={{ opacity: 0, y: -12, scale: 0.98 }}
-            animate={{ opacity: 1, y: 0, scale: 1 }}
-            exit={{ opacity: 0, y: -10, scale: 0.98 }}
-            transition={{ duration: 0.22, ease: [0.22, 1, 0.36, 1] }}
+            variants={modalVariants}
+            initial="initial"
+            animate="animate"
+            exit="exit"
+            transition={pageTransition}
             className="w-full max-w-2xl"
             onClick={(e) => e.stopPropagation()}
           >

@@ -1,15 +1,9 @@
-import { memo, useEffect, useMemo, useRef, useState } from 'react';
+import { memo, useEffect, useMemo, useRef } from 'react';
 import { AnimatePresence, motion } from 'framer-motion';
 import { Sparkles, Star } from 'lucide-react';
-import { useLyricsQuery } from '@/hooks/useLyricsQuery';
-import { getElectronAPI } from '@/services/electronBridge';
+import { useSyncedLyricIndex } from '@/hooks/useSyncedLyricIndex';
 import { useSonoraStore } from '@/store/useSonoraStore';
-import {
-  getLiveProgressMs,
-  getPlaybackClockSnapshot,
-  subscribePlaybackClock,
-  syncPlaybackClock,
-} from '@/utils/playbackClock';
+import { getPlaybackClockSnapshot } from '@/utils/playbackClock';
 import { audioEngine } from '@/utils/audioAnalyser';
 import { getStarEnvironment, hexToRgb, type StarFormation } from '@/utils/starBeat';
 
@@ -95,16 +89,14 @@ interface Props {
 }
 
 export const StarLyricsStage = memo(function StarLyricsStage({ withBackdrop = false }: Props) {
-  const { data: lyrics, isLoading } = useLyricsQuery();
+  const { lyrics, isLoading, activeIndex, lineProgressRef, seekToLine } = useSyncedLyricIndex();
   const track = useSonoraStore((s) => s.playback.track);
   const palette = useSonoraStore((s) => s.palette);
   const vibeEnergy = useSonoraStore((s) => s.vibe.energy);
   const starFormationOverride = useSonoraStore((s) => s.starFormationOverride);
-  const lyricOffsetMs = useSonoraStore((s) => s.lyricOffsetMs);
   const isSpanningMonitors = useSonoraStore((s) => Boolean(s.windowState.isSpanningMonitors));
   const displayCount = useSonoraStore((s) => s.windowState.displayCount ?? 1);
   const reducedMotion = useSonoraStore((s) => s.settings.reducedMotion);
-  const api = getElectronAPI();
 
   const starEnv = useMemo(
     () => getStarEnvironment(track?.id, vibeEnergy, starFormationOverride),
@@ -119,7 +111,6 @@ export const StarLyricsStage = memo(function StarLyricsStage({ withBackdrop = fa
     [palette.primary, palette.secondary, palette.accent],
   );
 
-  const [activeIndex, setActiveIndex] = useState(0);
   const stageRef = useRef<HTMLDivElement | null>(null);
   const canvasRef = useRef<HTMLCanvasElement | null>(null);
   const ringRef = useRef<SVGCircleElement | null>(null);
@@ -139,60 +130,14 @@ export const StarLyricsStage = memo(function StarLyricsStage({ withBackdrop = fa
   }, [lyrics?.trackId]);
 
   useEffect(() => {
-    if (!lyrics || lyrics.lines.length === 0) {
-      setActiveIndex(0);
-      return;
+    if (activeIndex === prevActiveRef.current) return;
+    if (activeIndex < prevActiveRef.current - 2) posMapRef.current.clear();
+    if (!reducedMotion) {
+      lineTransitionBoostRef.current = 1;
+      window.dispatchEvent(new CustomEvent('sonora:star-burst'));
     }
-    const computeIndex = () => {
-      const effectiveMs = getLiveProgressMs() + lyricOffsetMs;
-      let idx = 0;
-      if (!lyrics.isSynced) {
-        const dur = Math.max(10_000, getPlaybackClockSnapshot().durationMs || track?.durationMs || 180_000);
-        const ratio = Math.max(0, Math.min(0.999, effectiveMs / dur));
-        idx = Math.floor(ratio * lyrics.lines.length);
-      } else {
-        for (let i = 0; i < lyrics.lines.length; i++) {
-          const t = lyrics.lines[i].timeMs;
-          if (t !== null && effectiveMs >= t) idx = i;
-        }
-      }
-      setActiveIndex((prev) => {
-        if (prev === idx) return prev;
-        // Smooth wrap-around when looping from end of track back to line 0
-        if (idx < prev - 2) {
-          posMapRef.current.clear();
-        }
-        if (!reducedMotion) {
-          lineTransitionBoostRef.current = 1;
-          window.dispatchEvent(new CustomEvent('sonora:star-burst'));
-        }
-        prevActiveRef.current = idx;
-        return idx;
-      });
-    };
-    computeIndex();
-
-    let rafId = 0;
-    let lastCheck = 0;
-    const loop = (now: number) => {
-      if (now - lastCheck >= 50) {
-        lastCheck = now;
-        computeIndex();
-      }
-      rafId = getPlaybackClockSnapshot().isPlaying ? requestAnimationFrame(loop) : 0;
-    };
-    const kick = () => {
-      computeIndex();
-      if (rafId) cancelAnimationFrame(rafId);
-      if (getPlaybackClockSnapshot().isPlaying) rafId = requestAnimationFrame(loop);
-    };
-    kick();
-    const unsub = subscribePlaybackClock(kick);
-    return () => {
-      unsub();
-      if (rafId) cancelAnimationFrame(rafId);
-    };
-  }, [lyrics, lyricOffsetMs, reducedMotion, track?.durationMs]);
+    prevActiveRef.current = activeIndex;
+  }, [activeIndex, reducedMotion]);
 
   const visibleWindow = useMemo(() => {
     if (!lyrics || lyrics.lines.length === 0) return [];
@@ -421,12 +366,7 @@ export const StarLyricsStage = memo(function StarLyricsStage({ withBackdrop = fa
 
       // Progress ring on the active node
       if (ringRef.current && lyrics) {
-        const a = lyrics.lines[activeIndex]?.timeMs;
-        const b = lyrics.lines[activeIndex + 1]?.timeMs;
-        let p = 0;
-        if (lyrics.isSynced && a != null && b != null && b > a) {
-          p = Math.min(1, Math.max(0, (getLiveProgressMs() + lyricOffsetMs - a) / (b - a)));
-        }
+        const p = lineProgressRef.current;
         ringRef.current.style.strokeDashoffset = String(RING_C * (1 - p));
       }
 
@@ -611,20 +551,10 @@ export const StarLyricsStage = memo(function StarLyricsStage({ withBackdrop = fa
       if (rafId) cancelAnimationFrame(rafId);
       ro.disconnect();
     };
-  }, [visibleWindow, activeIndex, reducedMotion, lyrics, withBackdrop, backdrop, starEnv, paletteRgb, vibeEnergy, track?.id, lyricOffsetMs]);
+  }, [visibleWindow, activeIndex, reducedMotion, lyrics, withBackdrop, backdrop, starEnv, paletteRgb, vibeEnergy, track?.id, lineProgressRef]);
 
   const handleLineClick = (timeMs: number | null) => {
-    if (timeMs === null) return;
-    if (api && track) {
-      syncPlaybackClock({
-        progressMs: timeMs,
-        durationMs: track.durationMs,
-        isPlaying: getPlaybackClockSnapshot().isPlaying,
-        trackId: track.id,
-        forceSnap: true,
-      });
-      void api.spotify.controlPlayback('seek', timeMs);
-    }
+    seekToLine(timeMs);
   };
 
   if (!track || isLoading) {
@@ -723,7 +653,7 @@ export const StarLyricsStage = memo(function StarLyricsStage({ withBackdrop = fa
                         duration: 0.45,
                         ease: EASE,
                       }}
-                      className="font-display whitespace-nowrap truncate text-xl font-medium leading-[1.18] tracking-[0.01em] text-rose-50 sm:text-3xl xl:text-[34px] [text-shadow:0_0_20px_rgba(244,114,150,0.45)]"
+                      className="min-w-0 flex-1 max-w-full break-words [overflow-wrap:anywhere] font-display text-xl font-medium leading-[1.18] tracking-[0.01em] text-rose-50 sm:text-3xl xl:text-[34px] [text-shadow:0_0_20px_rgba(244,114,150,0.45)]"
                     >
                       {item.text || '···'}
                     </motion.span>

@@ -478,7 +478,7 @@ export const ScrapbookStage = memo(function ScrapbookStage() {
             aria-hidden="true"
             viewBox="0 0 120 120"
             fill="none"
-            className={`pointer-events-none absolute h-20 w-20 opacity-20 transition-all duration-500 ${
+            className={`pointer-events-none absolute h-20 w-20 opacity-20 transition-[transform,opacity] duration-500 ${
               flipCoffee ? 'left-10 top-6' : 'right-10 top-6'
             }`}
           >
@@ -499,7 +499,7 @@ export const ScrapbookStage = memo(function ScrapbookStage() {
           {/* Botanical sprig alternating left/right corner per lyric */}
           <div
             aria-hidden="true"
-            className={`pointer-events-none absolute -bottom-5 hidden sm:block transition-all duration-500 ${
+            className={`pointer-events-none absolute -bottom-5 hidden sm:block transition-[transform,opacity] duration-500 ${
               flipStem ? 'left-8 rotate-[-14deg]' : 'right-8 rotate-[16deg]'
             }`}
           >

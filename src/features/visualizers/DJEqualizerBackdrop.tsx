@@ -1,4 +1,5 @@
 import { useEffect, useRef } from 'react';
+import { useSonoraStore } from '@/store/useSonoraStore';
 import { audioEngine } from '@/utils/audioAnalyser';
 
 interface Props {
@@ -60,8 +61,10 @@ function rowColor(rowFrac: number, alpha = 1): string {
 
 export function DJEqualizerBackdrop({ isPlaying, strobe = false }: Props) {
   const canvasRef = useRef<HTMLCanvasElement | null>(null);
-  const liveRef = useRef({ isPlaying, strobe });
-  liveRef.current = { isPlaying, strobe };
+  const performanceMode = useSonoraStore((s) => s.settings.performanceMode);
+  const reducedMotion = useSonoraStore((s) => s.settings.reducedMotion);
+  const liveRef = useRef({ isPlaying, strobe, performanceMode, reducedMotion });
+  liveRef.current = { isPlaying, strobe, performanceMode, reducedMotion };
 
   useEffect(() => {
     const canvas = canvasRef.current;
@@ -70,13 +73,16 @@ export function DJEqualizerBackdrop({ isPlaying, strobe = false }: Props) {
     if (!ctx) return;
 
     const heights = new Float32Array(COLS_PER_SIDE);
-    const sparks = makeSparks(48);
+    const sparks = makeSparks(performanceMode === 'low' ? 16 : performanceMode === 'balanced' ? 28 : 48);
     let rafId = 0;
     let last = performance.now();
     let elapsed = 0;
+    let hidden = typeof document !== 'undefined' && document.visibilityState === 'hidden';
 
     const resize = () => {
-      const dpr = Math.min(window.devicePixelRatio || 1, 1.5);
+      const { performanceMode: mode } = liveRef.current;
+      const cap = mode === 'low' ? 1 : mode === 'balanced' ? 1.25 : 1.5;
+      const dpr = Math.min(window.devicePixelRatio || 1, cap);
       const w = Math.max(1, Math.floor(canvas.clientWidth * dpr));
       const h = Math.max(1, Math.floor(canvas.clientHeight * dpr));
       if (canvas.width !== w || canvas.height !== h) {
@@ -88,6 +94,23 @@ export function DJEqualizerBackdrop({ isPlaying, strobe = false }: Props) {
     const ro = new ResizeObserver(resize);
     ro.observe(canvas);
     resize();
+
+    const startLoop = () => {
+      if (!rafId && !hidden) {
+        last = performance.now();
+        rafId = requestAnimationFrame(frame);
+      }
+    };
+    const onVisibility = () => {
+      hidden = document.visibilityState === 'hidden';
+      if (hidden && rafId) {
+        cancelAnimationFrame(rafId);
+        rafId = 0;
+      } else {
+        startLoop();
+      }
+    };
+    document.addEventListener('visibilitychange', onVisibility);
 
     const drawQuad = (
       x0: number,
@@ -109,12 +132,14 @@ export function DJEqualizerBackdrop({ isPlaying, strobe = false }: Props) {
     };
 
     const frame = (now: number) => {
-      const dt = Math.min(0.05, (now - last) / 1000);
+      rafId = 0;
+      if (hidden) return;
+      const dt = Math.min(0.05, Math.max(0.001, (now - last) / 1000));
       last = now;
-      elapsed += dt;
+      const { isPlaying: playing, strobe: strobeOn, reducedMotion: still } = liveRef.current;
+      elapsed += still ? 0 : dt;
 
-      const { isPlaying: playing, strobe: strobeOn } = liveRef.current;
-      const sample = audioEngine.sample(dt, 1, undefined, playing);
+      const sample = audioEngine.sample(dt, 1, undefined, playing && !still);
       const bands = sample.bands;
 
       const w = canvas.width;
@@ -123,17 +148,17 @@ export function DJEqualizerBackdrop({ isPlaying, strobe = false }: Props) {
       const horizonY = h * 0.78;
       const halfW = w * 0.52;
 
-      // Update smoothed column heights
+      // Update smoothed column heights with frame-rate-independent exponential damping
       for (let i = 0; i < COLS_PER_SIDE; i++) {
         // i=0 center corner -> i=COLS_PER_SIDE-1 outer wing
         const bIdx = Math.min(
           bands.length - 1,
           Math.floor(((COLS_PER_SIDE - 1 - i) / COLS_PER_SIDE) * (bands.length * 0.72))
         );
-        const raw = playing ? bands[bIdx] ?? 0 : 0.18 + 0.08 * Math.sin(elapsed * 1.4 + i * 0.5);
+        const raw = playing && !still ? bands[bIdx] ?? 0 : 0.18 + 0.08 * Math.sin(elapsed * 1.4 + i * 0.5);
         const target = Math.max(0.16, Math.min(0.95, raw * 1.15 + 0.14 * (i / COLS_PER_SIDE)));
         const rate = target > heights[i] ? 16 : 6;
-        heights[i] += (target - heights[i]) * Math.min(1, dt * rate);
+        heights[i] += (target - heights[i]) * (1 - Math.exp(-dt * rate));
       }
 
       // 1. Deep cobalt-midnight sky backdrop
@@ -255,15 +280,18 @@ export function DJEqualizerBackdrop({ isPlaying, strobe = false }: Props) {
       ctx.fillStyle = cornerGlow;
       ctx.fillRect(0, horizonY - w * 0.22, w, w * 0.44);
 
-      rafId = requestAnimationFrame(frame);
+      if (!still) {
+        rafId = requestAnimationFrame(frame);
+      }
     };
 
-    rafId = requestAnimationFrame(frame);
+    startLoop();
     return () => {
-      cancelAnimationFrame(rafId);
+      if (rafId) cancelAnimationFrame(rafId);
+      document.removeEventListener('visibilitychange', onVisibility);
       ro.disconnect();
     };
-  }, []);
+  }, [performanceMode, reducedMotion]);
 
   return (
     <canvas

@@ -97,7 +97,7 @@ export function RecentlyPlayedPage({
                     <Clock className="h-3 w-3" />
                     {formatRelativeTime(item.playedAt)}
                   </span>
-                  <span className="font-mono">{formatDuration(item.track.durationMs)}</span>
+                  <span className="font-mono tabular-nums">{formatDuration(item.track.durationMs)}</span>
                 </div>
               </motion.button>
             ))}

@@ -320,10 +320,8 @@ export const OrbitKineticStage = memo(function OrbitKineticStage() {
             const scale = 1.2 + past * 0.35;
             const y = -past * 24;
             const opacity = Math.max(0, 1 - past * 1.45);
-            const blur = past * 7;
             el.style.transform = `translate3d(-50%, calc(-50% + ${y.toFixed(1)}px), 0) scale(${scale.toFixed(3)})`;
             el.style.opacity = opacity.toFixed(3);
-            el.style.filter = blur > 0.2 ? `blur(${blur.toFixed(1)}px)` : 'none';
             el.style.zIndex = '35';
             el.style.color = '#ffffff';
           } else {
@@ -344,7 +342,6 @@ export const OrbitKineticStage = memo(function OrbitKineticStage() {
 
             el.style.transform = `translate3d(calc(-50% + ${x.toFixed(1)}px), calc(-50% + ${y.toFixed(1)}px), 0) scale(${scale.toFixed(3)})`;
             el.style.opacity = opacity.toFixed(3);
-            el.style.filter = isHeroSpot ? 'none' : offset > 4.5 ? 'blur(0.8px)' : 'none';
             el.style.zIndex = String(Math.max(1, Math.round(30 - offset * 3)));
             el.style.color = isHeroSpot ? '#ffffff' : 'rgba(255,255,255,0.78)';
           }
@@ -685,7 +682,7 @@ export const OrbitKineticStage = memo(function OrbitKineticStage() {
                           />
 
                           <span
-                            className={`mt-4 inline-flex items-center gap-2 whitespace-nowrap transition-all duration-150 ${
+                            className={`mt-4 inline-flex items-center gap-2 whitespace-nowrap transition-[transform,opacity,color,background-color,border-color] duration-150 ${
                               isCurr
                                 ? 'text-2xl sm:text-4xl font-extrabold text-white'
                                 : reached

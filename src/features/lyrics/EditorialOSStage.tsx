@@ -487,7 +487,7 @@ export const EditorialOSStage = memo(function EditorialOSStage() {
                       return (
                         <p
                           key={ln.lineIndex}
-                          className={`font-sans transition-all duration-200 ${
+                          className={`font-sans transition-[transform,opacity,color,background-color,border-color] duration-200 ${
                             isCurrent
                               ? 'text-xl sm:text-2xl font-bold text-white drop-shadow-[0_2px_18px_rgba(255,255,255,0.28)]'
                               : 'text-sm sm:text-base font-medium text-white/40'

@@ -18,6 +18,7 @@ export function useSpotifySync() {
   const setSpotifyPlaylists = useSonoraStore((s) => s.setSpotifyPlaylists);
   const setRoute = useSonoraStore((s) => s.setRoute);
   const hasAutoRedirectedRef = useRef(false);
+  const playbackRttMsRef = useRef(0);
 
   const statusQuery = useQuery({
     queryKey: ['spotify-status'],
@@ -73,9 +74,12 @@ export function useSpotifySync() {
     queryKey: ['music-playback', activeProvider],
     queryFn: async () => {
       if (!api) throw new Error('Electron bridge unavailable');
-      return activeProvider === 'ytmusic'
-        ? api.ytmusic.getCurrentPlayback()
-        : api.spotify.getCurrentPlayback();
+      const requestStartedAt = performance.now();
+      const playback = activeProvider === 'ytmusic'
+        ? await api.ytmusic.getCurrentPlayback()
+        : await api.spotify.getCurrentPlayback();
+      playbackRttMsRef.current = performance.now() - requestStartedAt;
+      return playback;
     },
     enabled: Boolean(api && isProviderConnected),
     refetchInterval: activeProvider === 'ytmusic' ? 1400 : 3000,
@@ -97,7 +101,7 @@ export function useSpotifySync() {
         forceSnap: false,
         sampledAt: playbackQuery.data.timestamp,
         skipDriftNudge: shouldSkipZeroSnap,
-        maxDriftMs: activeProvider === 'ytmusic' ? (shouldSkipZeroSnap ? 600_000 : 450) : 650,
+        rttMs: playbackRttMsRef.current,
       });
       setPlayback(playbackQuery.data);
     }

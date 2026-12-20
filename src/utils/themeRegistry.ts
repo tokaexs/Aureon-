@@ -11,9 +11,14 @@ export interface ThemeDefinition {
   tags: string[];
   tintClass: string;
   icon: typeof Sparkles;
+  supportsLyricsOverlay: boolean;
+  supportsAudioReactivity: boolean;
+  performanceCost: 'low' | 'medium' | 'high';
 }
 
-export const THEME_REGISTRY: ThemeDefinition[] = [
+type ThemeDefinitionSeed = Omit<ThemeDefinition, 'supportsLyricsOverlay' | 'supportsAudioReactivity' | 'performanceCost'>;
+
+const THEME_DEFINITIONS: ThemeDefinitionSeed[] = [
   {
     id: 'ambient',
     label: 'Ambient',
@@ -255,6 +260,33 @@ export const THEME_REGISTRY: ThemeDefinition[] = [
     icon: Atom,
   },
 ];
+
+const LYRIC_OVERLAY_MODES = new Set<VisualizerMode>([
+  'party', 'star', 'particle-dissolve', 'watercolor', 'scrapbook', 'kinetic-flow',
+  'neon-cards', 'lyric-cover', 'desktop-editorial', 'studio-ui', 'code-ide',
+  'crt-code', 'orbit-kinetic', 'hogwarts', 'periodic-table',
+]);
+const AUDIO_REACTIVE_MODES = new Set<VisualizerMode>([
+  'ambient', 'party', 'star', 'universe', 'particle-dissolve', 'kinetic-flow',
+  'neon-cards', 'dj', 'plasma-wave', 'lyric-cover', 'hogwarts', 'periodic-table',
+]);
+const HIGH_COST_MODES = new Set<VisualizerMode>([
+  'party', 'universe', 'hogwarts', 'dj', 'periodic-table', 'desktop-editorial',
+]);
+const LOW_COST_MODES = new Set<VisualizerMode>([
+  'lyrics', 'watercolor', 'scrapbook', 'studio-ui', 'code-ide', 'crt-code',
+]);
+
+export const THEME_REGISTRY: ThemeDefinition[] = THEME_DEFINITIONS.map((theme) => ({
+  ...theme,
+  supportsLyricsOverlay: LYRIC_OVERLAY_MODES.has(theme.id),
+  supportsAudioReactivity: AUDIO_REACTIVE_MODES.has(theme.id),
+  performanceCost: HIGH_COST_MODES.has(theme.id)
+    ? 'high'
+    : LOW_COST_MODES.has(theme.id)
+      ? 'low'
+      : 'medium',
+}));
 
 export const THEME_BY_ID: Record<VisualizerMode, ThemeDefinition> = Object.fromEntries(
   THEME_REGISTRY.map((t) => [t.id, t])

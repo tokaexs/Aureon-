@@ -1,4 +1,4 @@
-import { CSSProperties, useEffect, useMemo, useRef } from 'react';
+import { CSSProperties, useEffect, useMemo, useRef, useState } from 'react';
 import { useSonoraStore } from '@/store/useSonoraStore';
 import { audioEngine } from '@/utils/audioAnalyser';
 import { resolveHogwartsHouse } from '@/utils/hogwartsHouses';
@@ -19,6 +19,9 @@ export function FullscreenAura() {
   const vibeEnergy = useSonoraStore((s) => s.vibe.energy);
   const beatSync = useSonoraStore((s) => s.beatSync);
   const reducedMotion = useSonoraStore((s) => s.settings.reducedMotion);
+  const [documentVisible, setDocumentVisible] = useState(
+    () => typeof document === 'undefined' || document.visibilityState !== 'hidden'
+  );
 
   const visibility = useSonoraStore((s) => s.settings.ambientLineVisibility ?? 'fullscreen');
   const style = useSonoraStore((s) => s.settings.ambientLineStyle ?? 'mist');
@@ -45,10 +48,16 @@ export function FullscreenAura() {
   const auraRef = useRef<HTMLDivElement | null>(null);
 
   useEffect(() => {
+    const onVisibilityChange = () => setDocumentVisible(document.visibilityState !== 'hidden');
+    document.addEventListener('visibilitychange', onVisibilityChange);
+    return () => document.removeEventListener('visibilitychange', onVisibilityChange);
+  }, []);
+
+  useEffect(() => {
     const el = auraRef.current;
     if (!el) return;
 
-    if (!isActive || reducedMotion) {
+    if (!isActive || !documentVisible || reducedMotion) {
       el.style.setProperty('--aura-boost', '0');
       el.style.setProperty('--aura-angle', '125deg');
       return;
@@ -90,7 +99,7 @@ export function FullscreenAura() {
     return () => {
       if (rafId) cancelAnimationFrame(rafId);
     };
-  }, [isActive, reducedMotion, beatSync, flow, isPlaying, trackId, vibeEnergy]);
+  }, [isActive, documentVisible, reducedMotion, beatSync, flow, isPlaying, trackId, vibeEnergy]);
 
   const showMist = style === 'mist' || style === 'hybrid';
   const showLed = style === 'led' || style === 'hybrid';

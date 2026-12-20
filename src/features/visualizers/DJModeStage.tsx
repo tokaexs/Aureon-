@@ -795,7 +795,7 @@ export function DJModeStage() {
           <button
             type="button"
             onClick={() => void handleToggleMic()}
-            className={`inline-flex items-center gap-1.5 rounded-full border px-3 py-1 text-[11px] font-semibold transition-all cursor-pointer ${
+            className={`inline-flex items-center gap-1.5 rounded-full border px-3 py-1 text-[11px] font-semibold transition-[transform,opacity,color,background-color,border-color,box-shadow] duration-150 cursor-pointer ${
               micActive
                 ? 'border-emerald-400/70 bg-emerald-500/25 text-emerald-200 shadow-[0_0_16px_rgba(16,185,129,0.45)]'
                 : 'border-white/15 bg-white/[0.06] text-white/75 hover:bg-white/[0.12]'
@@ -856,7 +856,7 @@ export function DJModeStage() {
               <p className="truncate text-xs text-white/55">{artistA}</p>
             </div>
             <div className="flex shrink-0 flex-col items-end gap-1">
-              <div className="text-right font-mono text-[11px] text-white/60">
+              <div className="text-right font-mono tabular-nums text-[11px] text-white/60">
                 <p className="text-white font-semibold">{formatDuration(progressMsA)}</p>
                 <p>{formatDuration(durationMsA)}</p>
               </div>
@@ -999,7 +999,7 @@ export function DJModeStage() {
                 djAudioEngine.setCue('A');
                 toast.info('Deck A Cue set', { description: formatDuration(deckAState.currentTimeSec * 1000) });
               }}
-              className="flex h-10 flex-1 items-center justify-center rounded-xl border border-amber-400/45 bg-amber-500/15 text-[11px] font-black tracking-[0.2em] text-amber-300 hover:bg-amber-500/25 active:scale-95 transition-all cursor-pointer"
+              className="flex h-10 flex-1 items-center justify-center rounded-xl border border-amber-400/45 bg-amber-500/15 text-[11px] font-black tracking-[0.2em] text-amber-300 hover:bg-amber-500/25 active:scale-95 transition-[transform,opacity,color,background-color,border-color,box-shadow] duration-150 cursor-pointer"
             >
               CUE
             </button>
@@ -1007,7 +1007,7 @@ export function DJModeStage() {
               type="button"
               aria-label="Previous track"
               onClick={handlePrevA}
-              className="flex h-10 w-10 items-center justify-center rounded-xl border border-white/12 bg-white/[0.06] text-white/80 hover:bg-white/[0.14] active:scale-95 transition-all cursor-pointer"
+              className="flex h-10 w-10 items-center justify-center rounded-xl border border-white/12 bg-white/[0.06] text-white/80 hover:bg-white/[0.14] active:scale-95 transition-[transform,opacity,color,background-color,border-color,box-shadow] duration-150 cursor-pointer"
             >
               <SkipBack className="h-4 w-4" />
             </button>
@@ -1015,7 +1015,7 @@ export function DJModeStage() {
               type="button"
               aria-label={deckAPlaying ? 'Pause Deck A' : 'Play Deck A'}
               onClick={handleTogglePlayA}
-              className="flex h-11 w-14 items-center justify-center rounded-xl border border-white/25 text-white shadow-lg active:scale-95 transition-all cursor-pointer"
+              className="flex h-11 w-14 items-center justify-center rounded-xl border border-white/25 text-white shadow-lg active:scale-95 transition-[transform,opacity,color,background-color,border-color,box-shadow] duration-150 cursor-pointer"
               style={{
                 background: `linear-gradient(135deg, ${accent}, ${secondary})`,
                 boxShadow: `0 0 22px ${accent}55`,
@@ -1028,7 +1028,7 @@ export function DJModeStage() {
                 type="button"
                 aria-label="Loop Deck A"
                 onClick={handleToggleLoopA}
-                className={`flex h-10 w-10 items-center justify-center rounded-xl border transition-all cursor-pointer ${
+                className={`flex h-10 w-10 items-center justify-center rounded-xl border transition-[transform,opacity,color,background-color,border-color,box-shadow] duration-150 cursor-pointer ${
                   deckAState.loop
                     ? 'border-violet-400/70 bg-violet-500/25 text-violet-200'
                     : 'border-white/12 bg-white/[0.06] text-white/70 hover:bg-white/[0.14]'
@@ -1041,7 +1041,7 @@ export function DJModeStage() {
                 type="button"
                 aria-label="Next track"
                 onClick={handleNextA}
-                className="flex h-10 w-10 items-center justify-center rounded-xl border border-white/12 bg-white/[0.06] text-white/80 hover:bg-white/[0.14] active:scale-95 transition-all cursor-pointer"
+                className="flex h-10 w-10 items-center justify-center rounded-xl border border-white/12 bg-white/[0.06] text-white/80 hover:bg-white/[0.14] active:scale-95 transition-[transform,opacity,color,background-color,border-color,box-shadow] duration-150 cursor-pointer"
               >
                 <SkipForward className="h-4 w-4" />
               </button>
@@ -1147,7 +1147,7 @@ export function DJModeStage() {
                   key={id}
                   type="button"
                   onClick={() => toggleFx(id)}
-                  className={`rounded-lg border py-1.5 text-[9px] font-black tracking-[0.14em] uppercase transition-all cursor-pointer ${
+                  className={`rounded-lg border py-1.5 text-[9px] font-black tracking-[0.14em] uppercase transition-[transform,opacity,color,background-color,border-color,box-shadow] duration-150 cursor-pointer ${
                     on
                       ? 'border-fuchsia-400/80 bg-fuchsia-500/30 text-white shadow-[0_0_12px_rgba(217,70,239,0.5)]'
                       : 'border-white/10 bg-white/[0.04] text-white/55 hover:bg-white/[0.1]'
@@ -1218,7 +1218,7 @@ export function DJModeStage() {
 
             {deckBState.loaded ? (
               <div className="flex shrink-0 flex-col items-end gap-1">
-                <div className="text-right font-mono text-[11px] text-white/60">
+                <div className="text-right font-mono tabular-nums text-[11px] text-white/60">
                   <p className="text-white font-semibold">{formatDuration(progressMsB)}</p>
                   <p>{formatDuration(durationMsB)}</p>
                 </div>
@@ -1393,7 +1393,7 @@ export function DJModeStage() {
                   onClick={handleCueB}
                   onContextMenu={handleSetCueB}
                   title="Click to jump to cue • Right-click to set cue"
-                  className="flex h-10 flex-1 items-center justify-center rounded-xl border border-amber-400/45 bg-amber-500/15 text-[11px] font-black tracking-[0.2em] text-amber-300 hover:bg-amber-500/25 active:scale-95 transition-all cursor-pointer"
+                  className="flex h-10 flex-1 items-center justify-center rounded-xl border border-amber-400/45 bg-amber-500/15 text-[11px] font-black tracking-[0.2em] text-amber-300 hover:bg-amber-500/25 active:scale-95 transition-[transform,opacity,color,background-color,border-color,box-shadow] duration-150 cursor-pointer"
                 >
                   CUE
                 </button>
@@ -1401,7 +1401,7 @@ export function DJModeStage() {
                   type="button"
                   aria-label={deckBState.isPlaying ? 'Pause Deck B' : 'Play Deck B'}
                   onClick={handleTogglePlayB}
-                  className="flex h-11 w-14 items-center justify-center rounded-xl border border-white/25 text-white shadow-lg active:scale-95 transition-all cursor-pointer"
+                  className="flex h-11 w-14 items-center justify-center rounded-xl border border-white/25 text-white shadow-lg active:scale-95 transition-[transform,opacity,color,background-color,border-color,box-shadow] duration-150 cursor-pointer"
                   style={{
                     background: `linear-gradient(135deg, ${secondary}, ${accent})`,
                     boxShadow: `0 0 22px ${secondary}55`,
@@ -1418,7 +1418,7 @@ export function DJModeStage() {
                   aria-label="Toggle Deck B loop"
                   onClick={handleToggleLoopB}
                   title={deckBState.loop ? 'Loop On' : 'Loop Off'}
-                  className={`flex h-10 flex-1 items-center justify-center gap-1 rounded-xl border text-[10px] font-bold tracking-[0.14em] uppercase transition-all cursor-pointer ${
+                  className={`flex h-10 flex-1 items-center justify-center gap-1 rounded-xl border text-[10px] font-bold tracking-[0.14em] uppercase transition-[transform,opacity,color,background-color,border-color,box-shadow] duration-150 cursor-pointer ${
                     deckBState.loop
                       ? 'border-cyan-400/70 bg-cyan-500/25 text-cyan-200'
                       : 'border-white/12 bg-white/[0.06] text-white/65 hover:bg-white/[0.14]'
@@ -1464,7 +1464,7 @@ export function DJModeStage() {
                   setPickerDeck('B');
                   setPickerTab('library');
                 }}
-                className="flex h-11 flex-1 items-center justify-center gap-2 rounded-xl border border-cyan-400/45 bg-cyan-500/18 text-xs font-bold tracking-[0.14em] text-cyan-100 uppercase hover:bg-cyan-500/28 active:scale-[0.98] transition-all cursor-pointer"
+                className="flex h-11 flex-1 items-center justify-center gap-2 rounded-xl border border-cyan-400/45 bg-cyan-500/18 text-xs font-bold tracking-[0.14em] text-cyan-100 uppercase hover:bg-cyan-500/28 active:scale-[0.98] transition-[transform,opacity,color,background-color,border-color,box-shadow] duration-150 cursor-pointer"
               >
                 <Search className="h-4 w-4" />
                 Load Track to Deck B
@@ -1476,7 +1476,7 @@ export function DJModeStage() {
                   fileInputRef.current?.click();
                 }}
                 title="Load local audio file"
-                className="flex h-11 w-11 items-center justify-center rounded-xl border border-white/15 bg-white/[0.06] text-white/85 hover:bg-white/[0.14] transition-all cursor-pointer"
+                className="flex h-11 w-11 items-center justify-center rounded-xl border border-white/15 bg-white/[0.06] text-white/85 hover:bg-white/[0.14] transition-[transform,opacity,color,background-color,border-color,box-shadow] duration-150 cursor-pointer"
               >
                 <FolderOpen className="h-4 w-4" />
               </button>

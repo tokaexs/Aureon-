@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { useLyricsQuery } from '@/hooks/useLyricsQuery';
 import { getElectronAPI } from '@/services/electronBridge';
 import { useSonoraStore } from '@/store/useSonoraStore';
@@ -19,6 +19,16 @@ export interface TimedLine {
   words: string[];
 }
 
+export interface LyricPosition {
+  activeIndex: number;
+  nextIndex: number | null;
+  lineProgress: number;
+  timeToNextMs: number;
+  isInstrumentalGap: boolean;
+}
+
+export const LYRIC_LOOKAHEAD_MS = 75;
+
 export function hashSeed(input: string): number {
   let h = 2166136261;
   for (let i = 0; i < input.length; i++) {
@@ -34,17 +44,45 @@ export function splitLyricTokens(text: string): string[] {
 
 const UNSYNCED_WINDOW_MS = 3400;
 
+/** Normalize ordering and duplicate timestamps once when a track's lyrics load. */
+export function normalizeLyricLines(lines: LyricLine[]): LyricLine[] {
+  const sorted = lines
+    .map((line, order) => ({
+      timeMs: line.timeMs,
+      text: line.text.trim(),
+      order,
+    }))
+    .filter((line) => line.text.length > 0)
+    .sort((a, b) => {
+      if (a.timeMs === null) return b.timeMs === null ? a.order - b.order : 1;
+      if (b.timeMs === null) return -1;
+      return a.timeMs - b.timeMs || a.order - b.order;
+    });
+
+  const normalized: LyricLine[] = [];
+  for (const line of sorted) {
+    const previous = normalized[normalized.length - 1];
+    if (previous && line.timeMs !== null && previous.timeMs === line.timeMs) {
+      if (previous.text !== line.text) previous.text = `${previous.text} ${line.text}`;
+      continue;
+    }
+    normalized.push({ timeMs: line.timeMs, text: line.text });
+  }
+  return normalized;
+}
+
 export function buildLineTimings(
   lines: LyricLine[],
   isSynced: boolean,
   trackDurationMs: number
 ): TimedLine[] {
   if (!lines || lines.length === 0) return [];
+  const normalizedLines = normalizeLyricLines(lines);
 
   if (!isSynced) {
     const timed: TimedLine[] = [];
-    for (let i = 0; i < lines.length; i++) {
-      const text = lines[i].text.trim();
+    for (let i = 0; i < normalizedLines.length; i++) {
+      const text = normalizedLines[i].text;
       if (!text) continue;
       const startMs = timed.length * UNSYNCED_WINDOW_MS;
       const endMs = startMs + UNSYNCED_WINDOW_MS;
@@ -61,9 +99,9 @@ export function buildLineTimings(
   }
 
   const nonEmpty: Array<{ text: string; timeMs: number }> = [];
-  for (let i = 0; i < lines.length; i++) {
-    const line = lines[i];
-    const text = line.text.trim();
+  for (let i = 0; i < normalizedLines.length; i++) {
+    const line = normalizedLines[i];
+    const text = line.text;
     if (!text || line.timeMs === null) continue;
     nonEmpty.push({ text, timeMs: line.timeMs });
   }
@@ -81,7 +119,7 @@ export function buildLineTimings(
         : trackDurationMs > entry.timeMs
           ? trackDurationMs - entry.timeMs
           : UNSYNCED_WINDOW_MS;
-    const durationMs = Math.min(5200, Math.max(900, rawGap));
+    const durationMs = Math.min(5200, Math.max(1, rawGap));
     const endMs = entry.timeMs + durationMs;
     return {
       lineIndex: idx,
@@ -92,6 +130,66 @@ export function buildLineTimings(
       words: splitLyricTokens(entry.text),
     };
   });
+}
+
+/** Find the current lyric phase in O(log n), including optional vocal lookahead. */
+export function findLyricPosition(
+  lines: readonly TimedLine[],
+  progressMs: number,
+  isSynced: boolean,
+  lookaheadMs = LYRIC_LOOKAHEAD_MS
+): LyricPosition {
+  if (lines.length === 0) {
+    return {
+      activeIndex: 0,
+      nextIndex: null,
+      lineProgress: 0,
+      timeToNextMs: Number.POSITIVE_INFINITY,
+      isInstrumentalGap: false,
+    };
+  }
+
+  const safeMs = Math.max(0, progressMs);
+  if (!isSynced) {
+    const totalLoopMs = lines.length * UNSYNCED_WINDOW_MS;
+    const wrappedMs = totalLoopMs > 0 ? safeMs % totalLoopMs : 0;
+    const activeIndex = Math.min(lines.length - 1, Math.floor(wrappedMs / UNSYNCED_WINDOW_MS));
+    const nextIndex = activeIndex + 1 < lines.length ? activeIndex + 1 : 0;
+    return {
+      activeIndex,
+      nextIndex,
+      lineProgress: (wrappedMs - activeIndex * UNSYNCED_WINDOW_MS) / UNSYNCED_WINDOW_MS,
+      timeToNextMs: UNSYNCED_WINDOW_MS - (wrappedMs % UNSYNCED_WINDOW_MS),
+      isInstrumentalGap: false,
+    };
+  }
+
+  const searchMs = safeMs + Math.max(0, lookaheadMs);
+  let lo = 0;
+  let hi = lines.length;
+  while (lo < hi) {
+    const mid = (lo + hi) >>> 1;
+    if (lines[mid].startMs <= searchMs) lo = mid + 1;
+    else hi = mid;
+  }
+
+  const activeIndex = Math.max(0, lo - 1);
+  const nextIndex = activeIndex + 1 < lines.length ? activeIndex + 1 : null;
+  const active = lines[activeIndex];
+  const next = nextIndex === null ? null : lines[nextIndex];
+  const lineProgress = active.durationMs > 0
+    ? Math.min(1, Math.max(0, (safeMs - active.startMs) / active.durationMs))
+    : 0;
+  const isBeforeFirst = safeMs < lines[0].startMs;
+  const isAfterLineEnd = safeMs > active.endMs && (!next || safeMs < next.startMs);
+
+  return {
+    activeIndex,
+    nextIndex,
+    lineProgress,
+    timeToNextMs: next ? Math.max(0, next.startMs - safeMs) : Number.POSITIVE_INFINITY,
+    isInstrumentalGap: isBeforeFirst || isAfterLineEnd,
+  };
 }
 
 function computeActiveWordIndex(words: string[], lineProgress: number): number {
@@ -148,61 +246,26 @@ export function useSyncedLyricProgress() {
     activeWordIndex: 0,
     liveMs: 0,
   });
+  const lineProgressRef = useRef(0);
+  const timeToNextMsRef = useRef(Number.POSITIVE_INFINITY);
+  const isInstrumentalGapRef = useRef(false);
 
   useEffect(() => {
     const compute = () => {
       const rawLiveMs = Math.max(0, getLiveProgressMs());
       const effectiveMs = Math.max(0, rawLiveMs + lyricOffsetMs);
       const quantizedLiveMs = Math.floor(rawLiveMs / 250) * 250;
-
-      if (lines.length === 0) {
-        setSnapshot((prev) =>
-          prev.activeLineIndex === 0 &&
-          prev.lineProgress === 0 &&
-          prev.activeWordIndex === 0 &&
-          prev.liveMs === quantizedLiveMs
-            ? prev
-            : {
-                activeLineIndex: 0,
-                lineProgress: 0,
-                activeWordIndex: 0,
-                liveMs: quantizedLiveMs,
-              }
-        );
-        return;
-      }
-
-      let idx = 0;
-      let rawProgress = 0;
-
-      if (!isSynced) {
-        const totalLoop = lines.length * UNSYNCED_WINDOW_MS;
-        const wrappedMs = totalLoop > 0 ? effectiveMs % totalLoop : 0;
-        idx = Math.min(
-          lines.length - 1,
-          Math.max(0, Math.floor(wrappedMs / UNSYNCED_WINDOW_MS))
-        );
-        rawProgress = (wrappedMs - idx * UNSYNCED_WINDOW_MS) / UNSYNCED_WINDOW_MS;
-      } else {
-        for (let i = 0; i < lines.length; i++) {
-          if (effectiveMs >= lines[i].startMs) {
-            idx = i;
-          } else {
-            break;
-          }
-        }
-        const active = lines[idx];
-        rawProgress =
-          active && active.durationMs > 0
-            ? (effectiveMs - active.startMs) / active.durationMs
-            : 0;
-      }
-
-      const clampedProgress = Math.min(1, Math.max(0, rawProgress));
-      const quantizedProgress = Math.round(clampedProgress * 50) / 50;
+      const position = findLyricPosition(lines, effectiveMs, isSynced, LYRIC_LOOKAHEAD_MS);
+      lineProgressRef.current = position.lineProgress;
+      timeToNextMsRef.current = position.timeToNextMs;
+      isInstrumentalGapRef.current = position.isInstrumentalGap;
+      const idx = position.activeIndex;
+      // Compatibility value for existing stages. Continuous consumers should
+      // paint from lineProgressRef to avoid React work on every animation frame.
+      const quantizedProgress = Math.round(position.lineProgress * 50) / 50;
       const wordIdx = computeActiveWordIndex(
         lines[idx]?.words ?? [],
-        quantizedProgress
+        position.lineProgress
       );
 
       setSnapshot((prev) => {
@@ -223,41 +286,13 @@ export function useSyncedLyricProgress() {
       });
     };
 
-    compute();
-
-    let rafId = 0;
-    let lastCheck = 0;
-
-    const loop = (now: number) => {
-      if (now - lastCheck >= 35) {
-        lastCheck = now;
-        compute();
-      }
-      rafId = getPlaybackClockSnapshot().isPlaying
-        ? requestAnimationFrame(loop)
-        : 0;
-    };
-
-    const kick = () => {
-      compute();
-      if (rafId) cancelAnimationFrame(rafId);
-      if (getPlaybackClockSnapshot().isPlaying) {
-        rafId = requestAnimationFrame(loop);
-      }
-    };
-
-    kick();
-    const unsub = subscribePlaybackClock(kick);
-    return () => {
-      unsub();
-      if (rafId) cancelAnimationFrame(rafId);
-    };
+    return subscribePlaybackClock(compute);
   }, [lines, isSynced, lyricOffsetMs]);
 
   const seekToLine = useCallback(
     (timeMs: number | null) => {
       if (timeMs === null || !api || !track) return;
-      const clamped = Math.max(0, timeMs);
+      const clamped = Math.max(0, Math.min(track.durationMs, timeMs - lyricOffsetMs));
       syncPlaybackClock({
         progressMs: clamped,
         durationMs: track.durationMs,
@@ -268,7 +303,7 @@ export function useSyncedLyricProgress() {
       const providerApi = activeProvider === 'ytmusic' ? api.ytmusic : api.spotify;
       void providerApi.controlPlayback('seek', clamped);
     },
-    [api, activeProvider, track]
+    [api, activeProvider, lyricOffsetMs, track]
   );
 
   return {
@@ -280,8 +315,11 @@ export function useSyncedLyricProgress() {
     lines,
     activeLineIndex: snapshot.activeLineIndex,
     lineProgress: snapshot.lineProgress,
+    lineProgressRef,
     activeWordIndex: snapshot.activeWordIndex,
     liveMs: snapshot.liveMs,
+    timeToNextMsRef,
+    isInstrumentalGapRef,
     seekToLine,
   };
 }
@@ -333,26 +371,7 @@ export function useTypedChars(
       setCount((prev) => (prev === next ? prev : next));
     };
 
-    compute();
-    let rafId = 0;
-    const loop = () => {
-      compute();
-      rafId = getPlaybackClockSnapshot().isPlaying ? requestAnimationFrame(loop) : 0;
-    };
-    const kick = () => {
-      compute();
-      if (rafId) cancelAnimationFrame(rafId);
-      if (getPlaybackClockSnapshot().isPlaying) {
-        rafId = requestAnimationFrame(loop);
-      }
-    };
-
-    kick();
-    const unsub = subscribePlaybackClock(kick);
-    return () => {
-      unsub();
-      if (rafId) cancelAnimationFrame(rafId);
-    };
+    return subscribePlaybackClock(compute);
   }, [activeLine, isSynced, lyricOffsetMs, totalChars, lineCount, typingSpan]);
 
   return count;

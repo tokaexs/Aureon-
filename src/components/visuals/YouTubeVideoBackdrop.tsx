@@ -1,4 +1,5 @@
 import { memo, useCallback, useEffect, useRef, useState } from 'react';
+import { useSonoraStore } from '@/store/useSonoraStore';
 import { getLiveProgressMs } from '@/utils/playbackClock';
 
 export function extractYouTubeVideoId(url?: string, artUrl?: string): string | null {
@@ -29,6 +30,7 @@ export const YouTubeVideoBackdrop = memo(function YouTubeVideoBackdrop({
   appearance = 'kinetic',
   onReadyChange,
 }: YouTubeVideoBackdropProps) {
+  const performanceMode = useSonoraStore((s) => s.settings.performanceMode);
   const iframeRef = useRef<HTMLIFrameElement | null>(null);
   const iframeTimeRef = useRef<number>(0);
   const lastSeekAtRef = useRef<number>(0);
@@ -99,7 +101,7 @@ export const YouTubeVideoBackdrop = memo(function YouTubeVideoBackdrop({
       activeRateRef.current = 1;
     }
     const syncTimer = window.setInterval(() => {
-      if (!isPlayingRef.current) return;
+      if (!isPlayingRef.current || document.visibilityState === 'hidden') return;
       const now = Date.now();
       const targetSec = Math.max(0, getLiveProgressMs() / 1000);
       const diff = targetSec - iframeTimeRef.current;
@@ -136,7 +138,9 @@ export const YouTubeVideoBackdrop = memo(function YouTubeVideoBackdrop({
 
   const filterStyle =
     appearance === 'ambient'
-      ? 'blur(3px) saturate(1.24) brightness(0.62) contrast(1.08)'
+      ? performanceMode === 'high'
+        ? 'blur(3px) saturate(1.24) brightness(0.62) contrast(1.08)'
+        : 'saturate(1.18) brightness(0.58) contrast(1.06)'
       : 'saturate(1.18) brightness(0.56) contrast(1.08)';
 
   return (

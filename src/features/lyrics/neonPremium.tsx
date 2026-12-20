@@ -83,7 +83,7 @@ export function KineticWords({ words, activeWordIndex }: {
         return (
           <span key={`${i}-${word}`}>
             <span
-              className="inline-block text-white transition-all duration-300 ease-out motion-reduce:transform-none motion-reduce:transition-none"
+              className="inline-block text-white transition-[opacity,transform] duration-300 ease-out motion-reduce:transform-none motion-reduce:transition-none"
               style={{
                 opacity: lit ? 1 : 0.28,
                 transform: now ? 'translateY(-2px)' : 'none',

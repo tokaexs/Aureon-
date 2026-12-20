@@ -9,6 +9,7 @@ import { HogwartsHouseOverride, StarFormationOverride } from '@/types/sonora';
 import { audioEngine, type AudioSourceMode } from '@/utils/audioAnalyser';
 import { HOGWARTS_HOUSE_LIST } from '@/utils/hogwartsHouses';
 import { THEME_REGISTRY } from '@/utils/themeRegistry';
+import { pageTransition } from '@/utils/motion';
 
 export function VisualizersPage() {
   const visualizer = useSonoraStore((s) => s.visualizer);
@@ -85,16 +86,12 @@ export function VisualizersPage() {
                 animate={{ opacity: 1, y: 0 }}
                 whileHover={{ y: -2 }}
                 whileTap={{ scale: 0.99 }}
-                transition={{
-                  delay: idx * 0.04,
-                  duration: 0.3,
-                  ease: [0.22, 1, 0.36, 1],
-                }}
+                transition={{ ...pageTransition, delay: idx * 0.02 }}
                 onClick={() => {
                   setVisualizer(exp.id);
                   setRoute(exp.id === 'lyrics' ? 'lyrics' : 'now-playing');
                 }}
-                className={`group relative overflow-hidden rounded-3xl p-7 text-left glass-surface transition-[border-color] duration-200 will-change-transform focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-violet-400 ${
+                className={`group relative overflow-hidden rounded-3xl p-7 text-left glass-surface transition-[border-color] duration-200 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-violet-400 ${
                   active
                     ? 'border-violet-400/60 ring-1 ring-violet-400/40'
                     : 'hover:border-white/22'
@@ -137,6 +134,17 @@ export function VisualizersPage() {
                         {tag}
                       </span>
                     ))}
+                  </div>
+                  <div className="mt-4 flex flex-wrap gap-1.5 text-[10px] font-medium text-white/65">
+                    {exp.supportsLyricsOverlay && (
+                      <span className="rounded-full border border-white/10 bg-black/25 px-2 py-0.5">Lyrics</span>
+                    )}
+                    {exp.supportsAudioReactivity && (
+                      <span className="rounded-full border border-white/10 bg-black/25 px-2 py-0.5">Audio reactive</span>
+                    )}
+                    <span className="rounded-full border border-white/10 bg-black/25 px-2 py-0.5">
+                      {exp.performanceCost} GPU
+                    </span>
                   </div>
                 </div>
               </motion.button>

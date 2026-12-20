@@ -191,7 +191,7 @@ export const StudioUIStage = memo(function StudioUIStage() {
                   return (
                     <span
                       key={`${wi}-${word}`}
-                      className={`relative inline-block px-2 py-0.5 transition-all duration-150 ${
+                      className={`relative inline-block px-2 py-0.5 transition-[transform,opacity,color,background-color,border-color] duration-150 ${
                         isSelected
                           ? 'border-2'
                           : darkMode
