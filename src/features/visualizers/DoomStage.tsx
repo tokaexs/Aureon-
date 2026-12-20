@@ -270,7 +270,15 @@ export function DoomStage() {
 
   const [beatPulse, setBeatPulse] = useState(0);
   const [progressMs, setProgressMs] = useState(() => getLiveProgressMs());
+  const [apparitionIdx, setApparitionIdx] = useState(0);
   const { lyrics, activeIndex } = useSyncedLyricIndex();
+
+  useEffect(() => {
+    const id = window.setInterval(() => {
+      setApparitionIdx((prev) => (prev + 1) % 3);
+    }, 11500);
+    return () => window.clearInterval(id);
+  }, []);
 
   useEffect(() => {
     const sync = () => setProgressMs(getLiveProgressMs());
@@ -460,6 +468,92 @@ export function DoomStage() {
   return (
     <div className="relative h-full w-full overflow-hidden bg-[#020604] select-none">
       <canvas ref={canvasRef} className="absolute inset-0 h-full w-full block" />
+
+      {/* Realistic atmospheric Doom apparitions emerging seamlessly from the mist (Left • Center • Right) */}
+      <div className="pointer-events-none absolute inset-0 overflow-hidden">
+        <AnimatePresence mode="sync">
+          {apparitionIdx === 0 && (
+            <motion.div
+              key="doom-app-profile"
+              initial={{ opacity: 0, x: -36, scale: 1.02 }}
+              animate={{ opacity: 0.62 + beatPulse * 0.14, x: 0, scale: 1.06 }}
+              exit={{ opacity: 0, x: -20, scale: 1.09 }}
+              transition={{ duration: 2.6, ease: [0.22, 1, 0.36, 1] }}
+              className="absolute -left-[4vw] bottom-0 h-[86vh] max-h-[820px] w-auto select-none"
+              style={{
+                mixBlendMode: 'lighten',
+                filter: `contrast(1.12) saturate(1.15) drop-shadow(0 0 ${
+                  24 + beatPulse * 20
+                }px rgba(16,185,129,0.28))`,
+              }}
+            >
+              <img
+                src="/images/doom-profile.png"
+                alt=""
+                draggable={false}
+                className="h-full w-auto object-contain object-left-bottom"
+              />
+            </motion.div>
+          )}
+
+          {apparitionIdx === 1 && (
+            <motion.div
+              key="doom-app-hero"
+              initial={{ opacity: 0, y: 20, scale: 1.0 }}
+              animate={{ opacity: 0.44 + beatPulse * 0.12, y: 0, scale: 1.05 }}
+              exit={{ opacity: 0, y: -14, scale: 1.08 }}
+              transition={{ duration: 2.8, ease: [0.22, 1, 0.36, 1] }}
+              className="absolute inset-0 flex items-end justify-center select-none"
+              style={{
+                mixBlendMode: 'screen',
+                filter: `contrast(1.08) brightness(0.92) drop-shadow(0 0 ${
+                  28 + beatPulse * 22
+                }px rgba(16,185,129,0.26))`,
+              }}
+            >
+              <img
+                src="/images/doom-hero.png"
+                alt=""
+                draggable={false}
+                className="h-[92vh] w-full max-w-[1600px] object-cover object-top"
+              />
+            </motion.div>
+          )}
+
+          {apparitionIdx === 2 && (
+            <motion.div
+              key="doom-app-monolith"
+              initial={{ opacity: 0, x: 38, scale: 1.0 }}
+              animate={{ opacity: 0.58 + beatPulse * 0.14, x: 0, scale: 1.05 }}
+              exit={{ opacity: 0, x: 24, scale: 1.08 }}
+              transition={{ duration: 2.6, ease: [0.22, 1, 0.36, 1] }}
+              className="absolute -right-[2vw] bottom-0 h-[92vh] max-h-[900px] w-auto select-none"
+              style={{
+                mixBlendMode: 'lighten',
+                filter: `contrast(1.16) brightness(0.94) drop-shadow(0 0 ${
+                  26 + beatPulse * 22
+                }px rgba(16,185,129,0.28))`,
+              }}
+            >
+              <img
+                src="/images/doom-monolith.png"
+                alt=""
+                draggable={false}
+                className="h-full w-auto object-contain object-right-bottom"
+              />
+            </motion.div>
+          )}
+        </AnimatePresence>
+
+        {/* Soft bottom mist veil so figures sit naturally inside the reflective obsidian floor */}
+        <div
+          className="absolute inset-x-0 bottom-0 h-[28vh]"
+          style={{
+            background:
+              'linear-gradient(to top, rgba(2,6,4,0.88) 0%, rgba(2,8,5,0.42) 48%, transparent 100%)',
+          }}
+        />
+      </div>
 
       {/* Precision forged-metal Latverian astrolabe behind the lyrics */}
       <div className="pointer-events-none absolute inset-0 flex items-center justify-center pb-[12vh]">
