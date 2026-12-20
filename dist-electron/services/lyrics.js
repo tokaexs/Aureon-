@@ -57,29 +57,52 @@ function stripTranslationLines(lines) {
 }
 function parseLrc(lrcText) {
     const lines = [];
-    const regex = /\[(\d{1,2}):(\d{2})(?:\.(\d{1,3}))?\]\s*(.*)/;
+    const regex = /\[(\d{1,3}):(\d{2})(?:[.:](\d{1,3}))?\]/g;
     for (const rawLine of lrcText.split(/\r?\n/)) {
-        const match = rawLine.match(regex);
-        if (match) {
+        const tags = [...rawLine.matchAll(regex)];
+        if (tags.length === 0)
+            continue;
+        const text = rawLine.replace(regex, '').trim();
+        if (!text)
+            continue;
+        for (const match of tags) {
             const minutes = Number(match[1]);
             const seconds = Number(match[2]);
             const fraction = match[3] ? Number(match[3].padEnd(3, '0')) : 0;
-            const timeMs = minutes * 60_000 + seconds * 1000 + fraction;
-            const text = match[4].trim();
-            if (text) {
-                lines.push({ timeMs, text });
-            }
+            lines.push({ timeMs: minutes * 60_000 + seconds * 1000 + fraction, text });
         }
     }
-    return lines;
+    lines.sort((a, b) => (a.timeMs ?? 0) - (b.timeMs ?? 0));
+    const normalized = [];
+    for (const line of lines) {
+        const previous = normalized[normalized.length - 1];
+        if (previous?.timeMs === line.timeMs) {
+            if (previous.text !== line.text)
+                previous.text = `${previous.text} ${line.text}`;
+        }
+        else {
+            normalized.push(line);
+        }
+    }
+    return normalized;
 }
 function cleanTrackTitle(title) {
     return title
+        .replace(/\s*[-–—]\s*(?:radio edit|single version|album version|extended mix|club mix)\b.*$/i, '')
         .replace(/\s*-\s*From\s+["'].*?["']/i, '')
         .replace(/\s*\([^)]*(?:remaster|version|feat\.|ft\.|from\s+|official|lyrical|lyric\s+video|full\s+video|full\s+song|audio|video)[^)]*\)/gi, '')
         .replace(/\s*\[[^\]]*\]/g, '')
         .replace(/\s*\|.*$/, '')
+        .replace(/\s+(?:feat(?:uring)?|ft)\.?\s+.*$/i, '')
         .replace(/\s+(?:8k|4k|hd|full\s+video\s+song|full\s+song|full\s+video|video\s+song|official\s+music\s+video|official\s+video|lyrical\s+video|lyrics\s+video|lyric\s+video|official\s+audio|audio\s+song)\b.*$/i, '')
+        .trim();
+}
+function normalizeMatchText(value) {
+    return cleanTrackTitle(value)
+        .normalize('NFKD')
+        .replace(/[\u0300-\u036f]/g, '')
+        .toLowerCase()
+        .replace(/[^a-z0-9]+/g, ' ')
         .trim();
 }
 function payloadToResult(data, params, hostname) {
@@ -191,7 +214,7 @@ async function fetchLyricsForTrack(params) {
             notice: 'Licensed lyrics provider is not enabled. Configure a licensed lyrics API endpoint in Settings to display lyrics for Spotify tracks.',
         };
     }
-    const cacheKey = `${providerUrl}|${params.trackId}|${params.title}|${params.artist}`;
+    const cacheKey = `${providerUrl}|${params.trackId}|${params.title}|${params.artist}|${Math.round(params.durationMs / 1000)}`;
     const cached = lyricsCache.get(cacheKey);
     if (cached)
         return cached;
@@ -218,35 +241,56 @@ async function fetchLyricsForTrack(params) {
             const rawPrimary = params.artist.split(',')[0]?.trim() || params.artist;
             const primaryArtist = rawPrimary.toLowerCase() === 'youtube music' || rawPrimary.toLowerCase() === 'youtube'
                 ? ''
-                : rawPrimary;
+                : cleanTrackTitle(rawPrimary);
             const cleanedTitle = cleanTrackTitle(params.title);
             const searchUrl = new URL('https://lrclib.net/api/search');
-            searchUrl.searchParams.set('q', `${cleanedTitle} ${primaryArtist}`.trim());
+            searchUrl.searchParams.set('q', `${normalizeMatchText(cleanedTitle)} ${normalizeMatchText(primaryArtist)}`.trim());
             const searchRes = await fetchJsonWithTimeout(searchUrl.toString());
             if (searchRes.ok && Array.isArray(searchRes.data) && searchRes.data.length > 0) {
                 const targetSec = params.durationMs > 0 ? params.durationMs / 1000 : 0;
-                const synced = searchRes.data.filter((item) => Boolean(item.syncedLyrics));
-                const bestSynced = synced.length > 0 && targetSec > 0
-                    ? synced.reduce((best, cur) => {
-                        const bestDiff = typeof best.duration === 'number'
-                            ? Math.abs(best.duration - targetSec)
-                            : Number.POSITIVE_INFINITY;
-                        const curDiff = typeof cur.duration === 'number'
-                            ? Math.abs(cur.duration - targetSec)
-                            : Number.POSITIVE_INFINITY;
-                        return curDiff < bestDiff ? cur : best;
-                    })
-                    : synced[0];
+                const targetTitle = normalizeMatchText(cleanedTitle);
+                const targetArtist = normalizeMatchText(primaryArtist);
+                const synced = searchRes.data
+                    .filter((item) => Boolean(item.syncedLyrics))
+                    .map((item) => {
+                    const candidateTitle = normalizeMatchText(item.trackName ?? '');
+                    const candidateArtist = normalizeMatchText(item.artistName ?? '');
+                    const titleMatches = !candidateTitle || candidateTitle === targetTitle ||
+                        candidateTitle.includes(targetTitle) || targetTitle.includes(candidateTitle);
+                    const artistMatches = !targetArtist || !candidateArtist ||
+                        candidateArtist.includes(targetArtist) || targetArtist.includes(candidateArtist);
+                    const durationDiff = targetSec > 0 && typeof item.duration === 'number'
+                        ? Math.abs(item.duration - targetSec)
+                        : targetSec > 0
+                            ? Number.POSITIVE_INFINITY
+                            : 0;
+                    return { item, titleMatches, artistMatches, durationDiff };
+                })
+                    .filter((candidate) => candidate.titleMatches && candidate.artistMatches && candidate.durationDiff <= 5)
+                    .sort((a, b) => a.durationDiff - b.durationDiff);
+                const bestSynced = synced[0]?.item;
                 if (bestSynced) {
                     const mapped = payloadToResult(bestSynced, params, url.hostname);
                     if (mapped)
                         return cacheLyrics(cacheKey, mapped);
                 }
                 if (!plainFallback) {
-                    const bestPlain = searchRes.data.find((item) => Boolean(item.plainLyrics)) || searchRes.data[0];
-                    const mapped = payloadToResult(bestPlain, params, url.hostname);
-                    if (mapped)
-                        return cacheLyrics(cacheKey, mapped);
+                    const bestPlain = searchRes.data.find((item) => {
+                        if (!item.plainLyrics)
+                            return false;
+                        const candidateTitle = normalizeMatchText(item.trackName ?? '');
+                        const candidateArtist = normalizeMatchText(item.artistName ?? '');
+                        const titleMatches = !candidateTitle || candidateTitle === targetTitle ||
+                            candidateTitle.includes(targetTitle) || targetTitle.includes(candidateTitle);
+                        const artistMatches = !targetArtist || !candidateArtist ||
+                            candidateArtist.includes(targetArtist) || targetArtist.includes(candidateArtist);
+                        return titleMatches && artistMatches;
+                    });
+                    if (bestPlain) {
+                        const mapped = payloadToResult(bestPlain, params, url.hostname);
+                        if (mapped)
+                            return cacheLyrics(cacheKey, mapped);
+                    }
                 }
             }
         }

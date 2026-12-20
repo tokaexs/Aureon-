@@ -61,31 +61,13 @@ export const SmoothProgressBar = memo(function SmoothProgressBar({
   };
 
   useEffect(() => {
-    let rafId = 0;
-
     const paint = () => {
       if (!draggingRef.current) {
         const ms = getLiveProgressMs();
         applyVisualRatio(ms / safeDuration, ms);
       }
-      if (getPlaybackClockSnapshot().isPlaying || draggingRef.current) {
-        rafId = requestAnimationFrame(paint);
-      } else {
-        rafId = 0;
-      }
     };
-
-    const kick = () => {
-      if (rafId) cancelAnimationFrame(rafId);
-      rafId = requestAnimationFrame(paint);
-    };
-
-    kick();
-    const unsub = subscribePlaybackClock(kick);
-    return () => {
-      unsub();
-      if (rafId) cancelAnimationFrame(rafId);
-    };
+    return subscribePlaybackClock(paint);
   }, [safeDuration]);
 
   const ratioFromClientX = (clientX: number): number => {

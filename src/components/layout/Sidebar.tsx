@@ -16,6 +16,7 @@ import { AureonLogo } from '@/components/ui/AureonLogo';
 import { getElectronAPI } from '@/services/electronBridge';
 import { selectShouldHideFullscreenHud, useSonoraStore } from '@/store/useSonoraStore';
 import { ScreenRoute } from '@/types/sonora';
+import { controlSpring, drawerTransition } from '@/utils/motion';
 
 const PRIMARY_NAV: Array<{
   id: ScreenRoute;
@@ -71,8 +72,8 @@ export function Sidebar() {
           initial={{ opacity: 0, x: -24 }}
           animate={{ opacity: 1, x: 0 }}
           exit={{ opacity: 0, x: -24 }}
-          transition={{ duration: 0.28, ease: [0.22, 1, 0.36, 1] }}
-          className={`relative flex h-full shrink-0 flex-col justify-between rounded-[24px] sonora-glass-panel py-4 overflow-hidden transition-[width,padding] duration-250 ease-[cubic-bezier(0.22,1,0.36,1)] will-change-[transform,opacity] ${
+          transition={drawerTransition}
+          className={`relative flex h-full shrink-0 flex-col justify-between rounded-[24px] sonora-glass-panel py-4 overflow-hidden will-change-[transform,opacity] ${
             sidebarCollapsed ? 'w-[72px] px-2.5' : 'w-[200px] xl:w-[228px] px-3.5 xl:px-4'
           }`}
         >
@@ -133,7 +134,7 @@ export function Sidebar() {
                     {active && (
                       <motion.span
                         layoutId="sidebar-active-pill"
-                        transition={{ type: 'spring', stiffness: 440, damping: 36, mass: 0.7 }}
+                        transition={controlSpring}
                         className="absolute inset-0 rounded-xl bg-violet-600/25 border border-violet-400/35"
                       />
                     )}

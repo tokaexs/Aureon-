@@ -483,6 +483,7 @@ function FloorLight({ audio, accent }: { audio: AudioRef; accent: THREE.Color })
     t.colorSpace = THREE.SRGBColorSpace;
     return t;
   }, []);
+  useEffect(() => () => stripTex.dispose(), [stripTex]);
 
   useFrame(() => {
     const a = audio.current;
@@ -1566,9 +1567,11 @@ function GlassPlayer({
     tex.magFilter = THREE.LinearFilter;
     return { ctx, tex };
   }, []);
+  useEffect(() => () => ui.tex.dispose(), [ui]);
 
   /* album art */
   const placeholder = useMemo(makeAlbumPlaceholder, []);
+  useEffect(() => () => placeholder.dispose(), [placeholder]);
   const artRef = useRef<THREE.MeshBasicMaterial>(null);
   useEffect(() => {
     const url = track?.albumArt;
@@ -1580,10 +1583,15 @@ function GlassPlayer({
       return;
     }
     let dead = false;
+    let loadedTex: THREE.Texture | null = null;
     const loader = new THREE.TextureLoader();
     loader.setCrossOrigin('anonymous');
     loader.load(url, (tex) => {
-      if (dead) return;
+      if (dead) {
+        tex.dispose();
+        return;
+      }
+      loadedTex = tex;
       tex.colorSpace = THREE.SRGBColorSpace;
       tex.anisotropy = 16;
       tex.generateMipmaps = true;
@@ -1597,6 +1605,10 @@ function GlassPlayer({
     });
     return () => {
       dead = true;
+      if (loadedTex) {
+        loadedTex.dispose();
+        loadedTex = null;
+      }
     };
   }, [track?.albumArt, placeholder]);
 

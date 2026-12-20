@@ -24,9 +24,9 @@ const THEME_PALETTE_OPTIONS: Array<{ value: ThemePreset; label: string }> = [
 ];
 
 const PERFORMANCE_OPTIONS = [
-  { value: 'high', label: 'High (Full Detail • 1.25x DPR)' },
-  { value: 'balanced', label: 'Balanced (Smooth • 1.0x DPR)' },
-  { value: 'low', label: 'Low Power (Reduced Particles • 0.8x DPR)' },
+  { value: 'high', label: 'High (Full Detail • up to 1.5x DPR)' },
+  { value: 'balanced', label: 'Balanced (Smooth • up to 1.25x DPR)' },
+  { value: 'low', label: 'Low Power (Reduced Detail • up to 1.0x DPR)' },
 ];
 
 const VISUALIZER_OPTIONS: Array<{ value: VisualizerMode; label: string }> = THEME_REGISTRY.map(
@@ -58,6 +58,8 @@ export function SettingsPage() {
   const setConnectionStatus = useSonoraStore((s) => s.setConnectionStatus);
   const windowState = useSonoraStore((s) => s.windowState);
   const palette = useSonoraStore((s) => s.palette);
+  const lyricOffsetMs = useSonoraStore((s) => s.lyricOffsetMs);
+  const setLyricOffsetMs = useSonoraStore((s) => s.setLyricOffsetMs);
   const setRoute = useSonoraStore((s) => s.setRoute);
 
   const [updateMsg, setUpdateMsg] = useState<string | null>(null);
@@ -336,6 +338,33 @@ export function SettingsPage() {
               />
             </div>
           </div>
+        </div>
+
+        <div className="glass-surface rounded-3xl p-6 space-y-4">
+          <div className="flex flex-wrap items-center justify-between gap-3">
+            <div>
+              <h3 className="font-display text-lg font-semibold text-white">Lyric Sync</h3>
+              <p className="text-xs text-white/55">
+                Apply the same timing adjustment to every lyric stage.
+              </p>
+            </div>
+            <button
+              type="button"
+              onClick={() => setLyricOffsetMs(0)}
+              className="rounded-full border border-white/12 bg-white/[0.04] px-3 py-1.5 font-mono text-xs tabular-nums text-white/75 transition-colors hover:bg-white/10 hover:text-white"
+              aria-label="Reset lyric sync offset"
+            >
+              {lyricOffsetMs >= 0 ? '+' : ''}{lyricOffsetMs}ms · Reset
+            </button>
+          </div>
+          <GlassSlider
+            label="Lyric offset"
+            min={-2000}
+            max={2000}
+            step={50}
+            value={lyricOffsetMs}
+            onChange={setLyricOffsetMs}
+          />
         </div>
 
         {/* Ambient Edge Light (Mist vs LED Line) */}

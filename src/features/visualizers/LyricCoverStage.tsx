@@ -4,7 +4,7 @@ import { getElectronAPI } from '@/services/electronBridge';
 import { selectShouldHideFullscreenHud, useSonoraStore } from '@/store/useSonoraStore';
 import { audioEngine } from '@/utils/audioAnalyser';
 import { formatDuration } from '@/utils/format';
-import { getLiveProgressMs } from '@/utils/playbackClock';
+import { getLiveProgressMs, subscribePlaybackClock } from '@/utils/playbackClock';
 
 type BuildMode = 'swarm' | 'vortex' | 'bloom';
 
@@ -251,6 +251,8 @@ const LOCKED_BUFFER_SIZE = 720;
 
 export function LyricCoverStage() {
   const canvasRef = useRef<HTMLCanvasElement | null>(null);
+  const elapsedRef = useRef<HTMLSpanElement | null>(null);
+  const progressFillRef = useRef<HTMLSpanElement | null>(null);
   const track = useSonoraStore((s) => s.playback.track);
   const isPlaying = useSonoraStore((s) => s.playback.isPlaying);
   const palette = useSonoraStore((s) => s.palette);
@@ -263,14 +265,18 @@ export function LyricCoverStage() {
 
   const buildMode = 'swarm' as BuildMode;
   const [grid, setGrid] = useState<MosaicGrid | null>(null);
-  const [progressMs, setProgressMs] = useState(() => getLiveProgressMs());
-
   useEffect(() => {
-    const id = window.setInterval(() => {
-      setProgressMs(getLiveProgressMs());
-    }, 250);
-    return () => window.clearInterval(id);
-  }, []);
+    const updateProgress = () => {
+      const progressMs = getLiveProgressMs();
+      if (elapsedRef.current) elapsedRef.current.textContent = formatDuration(progressMs);
+      if (progressFillRef.current) {
+        const ratio = Math.min(1, Math.max(0, progressMs / Math.max(1, track?.durationMs ?? 1)));
+        progressFillRef.current.style.transform = `scaleX(${ratio})`;
+      }
+    };
+
+    return subscribePlaybackClock(updateProgress);
+  }, [isPlaying, track?.durationMs]);
 
   const dims = useMemo(() => {
     if (performanceMode === 'low') return { cols: 40, rows: 30 };
@@ -1163,12 +1169,14 @@ export function LyricCoverStage() {
           )}
           {track && (
             <div className="flex items-center gap-2 font-mono text-[9.5px] tabular-nums tracking-[0.12em] text-white/45">
-              <span className="text-white/70">{formatDuration(progressMs)}</span>
+              <span ref={elapsedRef} className="text-white/70">{formatDuration(getLiveProgressMs())}</span>
               <span className="h-[1.5px] w-14 overflow-hidden rounded-full bg-white/15">
                 <span
-                  className="block h-full rounded-full transition-[width] duration-200 ease-linear"
+                  ref={progressFillRef}
+                  className="block h-full origin-left rounded-full"
                   style={{
-                    width: `${Math.min(100, Math.max(0, (progressMs / Math.max(1, track.durationMs)) * 100))}%`,
+                    width: '100%',
+                    transform: `scaleX(${Math.min(1, Math.max(0, getLiveProgressMs() / Math.max(1, track.durationMs)))})`,
                     backgroundColor: palette.primary || '#a78bfa',
                   }}
                 />

@@ -18,6 +18,7 @@ import { toggleAppFullscreen } from '@/hooks/useKeyboardShortcuts';
 import { selectShouldHideFullscreenHud, useSonoraStore } from '@/store/useSonoraStore';
 import { VisualizerMode } from '@/types/sonora';
 import { THEME_BY_ID } from '@/utils/themeRegistry';
+import { pageTransition } from '@/utils/motion';
 
 interface PlaybackDockProps {
   onControl: (action: 'play' | 'pause' | 'next' | 'previous' | 'seek', value?: number) => void;
@@ -48,7 +49,7 @@ export function PlaybackDock({ onControl }: PlaybackDockProps) {
       initial={{ opacity: 0, y: 18 }}
       animate={{ opacity: hideInFullscreen ? 0 : 1, y: hideInFullscreen ? 24 : 0 }}
       exit={{ opacity: 0, y: 18 }}
-      transition={{ duration: 0.22, ease: [0.22, 1, 0.36, 1] }}
+      transition={pageTransition}
       className={`absolute bottom-4 left-1/2 -translate-x-1/2 z-30 w-[min(calc(100%-32px),860px)] will-change-[transform,opacity] ${
         hideInFullscreen ? 'pointer-events-none' : ''
       }`}

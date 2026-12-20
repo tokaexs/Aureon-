@@ -7,6 +7,7 @@ import { getElectronAPI } from '@/services/electronBridge';
 import { useSonoraStore } from '@/store/useSonoraStore';
 import { TrackMetadata } from '@/types/sonora';
 import { formatDuration } from '@/utils/format';
+import { drawerTransition, drawerVariants, overlayTransition } from '@/utils/motion';
 
 export function QueueDrawer() {
   const api = getElectronAPI();
@@ -42,16 +43,17 @@ export function QueueDrawer() {
             initial={{ opacity: 0 }}
             animate={{ opacity: 1 }}
             exit={{ opacity: 0 }}
-            transition={{ duration: 0.18 }}
+            transition={overlayTransition}
             onClick={() => setQueueOpen(false)}
             className="fixed inset-0 z-40 bg-black/35 backdrop-blur-[2px]"
             aria-hidden="true"
           />
           <motion.aside
-            initial={{ opacity: 0, x: 28 }}
-            animate={{ opacity: 1, x: 0 }}
-            exit={{ opacity: 0, x: 28 }}
-            transition={{ duration: 0.24, ease: [0.22, 1, 0.36, 1] }}
+            variants={drawerVariants}
+            initial="initial"
+            animate="animate"
+            exit="exit"
+            transition={drawerTransition}
             className="fixed right-3 sm:right-4 top-16 bottom-4 sm:top-20 sm:bottom-28 z-50 w-[min(340px,calc(100vw-1.5rem))]"
             aria-label="Up Next Queue"
           >
@@ -131,7 +133,7 @@ export function QueueDrawer() {
                           <p className="truncate text-[11px] text-white/50">{t.artist}</p>
                         </div>
                       </div>
-                      <span className="shrink-0 text-[11px] text-white/40">
+                      <span className="shrink-0 font-mono tabular-nums text-[11px] text-white/40">
                         {formatDuration(t.durationMs)}
                       </span>
                     </button>

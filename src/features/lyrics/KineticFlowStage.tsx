@@ -1,14 +1,11 @@
 import { memo, useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { AnimatePresence, motion } from 'framer-motion';
-import { useLyricsQuery } from '@/hooks/useLyricsQuery';
-import { getElectronAPI } from '@/services/electronBridge';
+import { useSyncedLyricIndex } from '@/hooks/useSyncedLyricIndex';
 import { useSonoraStore } from '@/store/useSonoraStore';
 import { audioEngine } from '@/utils/audioAnalyser';
 import {
   getLiveProgressMs,
-  getPlaybackClockSnapshot,
   subscribePlaybackClock,
-  syncPlaybackClock,
 } from '@/utils/playbackClock';
 import {
   extractYouTubeVideoId,
@@ -273,11 +270,11 @@ function getTunnelStyle(offset: number, traj: LineTrajectory, wordIdx: number, r
         rotate: traj.outRotate,
         skewX: 0,
         opacity: 0,
-        filter: 'blur(14px)',
+        filter: 'none',
         zIndex: 40,
       };
     case 0:
-      return { y: 0, x: 0, scale: 1, rotate: 0, skewX: 0, opacity: 1, filter: 'blur(0px)', zIndex: 30 };
+      return { y: 0, x: 0, scale: 1, rotate: 0, skewX: 0, opacity: 1, filter: 'none', zIndex: 30 };
     case 1:
       return {
         y: traj.inY * 0.48,
@@ -285,8 +282,8 @@ function getTunnelStyle(offset: number, traj: LineTrajectory, wordIdx: number, r
         scale: 0.56,
         rotate: traj.inRotate * 0.5,
         skewX: traj.inSkewX * 0.45,
-        opacity: 0.72,
-        filter: 'blur(0.4px)',
+        opacity: 0.68,
+        filter: 'none',
         zIndex: 20,
       };
     case 2:
@@ -296,8 +293,8 @@ function getTunnelStyle(offset: number, traj: LineTrajectory, wordIdx: number, r
         scale: 0.36,
         rotate: traj.inRotate * 0.8,
         skewX: traj.inSkewX * 0.75,
-        opacity: 0.4,
-        filter: 'blur(1.4px)',
+        opacity: 0.36,
+        filter: 'none',
         zIndex: 12,
       };
     case 3:
@@ -308,8 +305,8 @@ function getTunnelStyle(offset: number, traj: LineTrajectory, wordIdx: number, r
         scale: 0.24,
         rotate: traj.inRotate,
         skewX: traj.inSkewX,
-        opacity: 0.16,
-        filter: 'blur(2.6px)',
+        opacity: 0.14,
+        filter: 'none',
         zIndex: 6,
       };
   }
@@ -363,16 +360,13 @@ function tracePerimeterSegment(
 }
 
 export const KineticFlowStage = memo(function KineticFlowStage() {
-  const { data: lyrics, isLoading } = useLyricsQuery();
-  const track = useSonoraStore((s) => s.playback.track);
+  const { lyrics, isLoading, track, seekToLine: seekSyncedLine } = useSyncedLyricIndex();
   const isPlaying = useSonoraStore((s) => s.playback.isPlaying);
-  const activeProvider = useSonoraStore((s) => s.activeProvider);
   const lyricOffsetMs = useSonoraStore((s) => s.lyricOffsetMs);
   const palette = useSonoraStore((s) => s.palette);
   const vibeEnergy = useSonoraStore((s) => s.vibe.energy);
   const beatSync = useSonoraStore((s) => s.beatSync);
   const reducedMotion = useSonoraStore((s) => s.settings.reducedMotion);
-  const api = getElectronAPI();
 
   const canvasRef = useRef<HTMLCanvasElement | null>(null);
   const wordPulseRef = useRef(0);
@@ -398,13 +392,7 @@ export const KineticFlowStage = memo(function KineticFlowStage() {
       const tokens = line.text.split(/\s+/).filter(Boolean);
       if (tokens.length === 0) continue;
 
-      let nextLineTime: number | null = null;
-      for (let j = li + 1; j < lyrics.lines.length; j++) {
-        if (lyrics.lines[j].timeMs !== null) {
-          nextLineTime = lyrics.lines[j].timeMs;
-          break;
-        }
-      }
+      const nextLineTime = lyrics.lines[li + 1]?.timeMs ?? null;
 
       const rawGap =
         nextLineTime !== null && nextLineTime > lineStartMs
@@ -412,7 +400,7 @@ export const KineticFlowStage = memo(function KineticFlowStage() {
           : trackDuration > lineStartMs
             ? trackDuration - lineStartMs
             : 3200;
-      const activeSpanMs = Math.min(4400, Math.max(850, rawGap * 0.92));
+      const activeSpanMs = Math.min(4400, Math.max(1, rawGap * 0.92));
 
       const weights = tokens.map((tok) => {
         const stripped = tok.replace(/[^\p{L}\p{N}']/gu, '');
@@ -452,14 +440,14 @@ export const KineticFlowStage = memo(function KineticFlowStage() {
 
     const computeWordIdx = () => {
       const effectiveMs = getLiveProgressMs() + lyricOffsetMs;
-      let idx = 0;
-      for (let i = 0; i < wordTimeline.length; i++) {
-        if (effectiveMs >= wordTimeline[i].startMs) {
-          idx = i;
-        } else {
-          break;
-        }
+      let lo = 0;
+      let hi = wordTimeline.length;
+      while (lo < hi) {
+        const mid = (lo + hi) >>> 1;
+        if (wordTimeline[mid].startMs <= effectiveMs) lo = mid + 1;
+        else hi = mid;
       }
+      const idx = Math.max(0, lo - 1);
       setActiveWordIdx((prev) => {
         if (prev !== idx) {
           wordPulseRef.current = 0.7;
@@ -472,50 +460,12 @@ export const KineticFlowStage = memo(function KineticFlowStage() {
       });
     };
 
-    computeWordIdx();
-    let rafId = 0;
-    let lastCheck = 0;
-
-    const loop = (now: number) => {
-      if (now - lastCheck >= 45) {
-        lastCheck = now;
-        computeWordIdx();
-      }
-      rafId = getPlaybackClockSnapshot().isPlaying ? requestAnimationFrame(loop) : 0;
-    };
-
-    const kick = () => {
-      computeWordIdx();
-      if (rafId) cancelAnimationFrame(rafId);
-      if (getPlaybackClockSnapshot().isPlaying) {
-        rafId = requestAnimationFrame(loop);
-      }
-    };
-
-    kick();
-    const unsub = subscribePlaybackClock(kick);
-    return () => {
-      unsub();
-      if (rafId) cancelAnimationFrame(rafId);
-    };
+    return subscribePlaybackClock(computeWordIdx);
   }, [wordTimeline, lyricOffsetMs, trackSeed]);
 
-  const seekToLine = useCallback(
-    (timeMs: number | null) => {
-      if (timeMs === null || !api || !track) return;
-      const clamped = Math.max(0, timeMs);
-      syncPlaybackClock({
-        progressMs: clamped,
-        durationMs: track.durationMs,
-        isPlaying: getPlaybackClockSnapshot().isPlaying,
-        trackId: track.id,
-        forceSnap: true,
-      });
-      const providerApi = activeProvider === 'ytmusic' ? api.ytmusic : api.spotify;
-      void providerApi.controlPlayback('seek', clamped);
-    },
-    [api, activeProvider, track]
-  );
+  const seekToLine = useCallback((timeMs: number | null) => {
+    seekSyncedLine(timeMs);
+  }, [seekSyncedLine]);
 
   // Canvas loop: radial warp streaks + beat-flowing luminous perimeter comets
   useEffect(() => {

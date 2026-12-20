@@ -3,6 +3,7 @@ import { Maximize2, Pause, Play, SkipBack, SkipForward } from 'lucide-react';
 import { GlassCard } from '@/components/liquid-glass/glass-card';
 import { useSonoraStore } from '@/store/useSonoraStore';
 import type { PlaybackAction } from '@/App';
+import { modalVariants, pageTransition } from '@/utils/motion';
 
 interface MiniPlayerOverlayProps {
   onControl: (action: PlaybackAction, value?: number) => void;
@@ -19,10 +20,11 @@ export function MiniPlayerOverlay({ onControl }: MiniPlayerOverlayProps) {
     <AnimatePresence>
       {miniPlayer && (
         <motion.div
-          initial={{ opacity: 0, y: 16, scale: 0.96 }}
-          animate={{ opacity: 1, y: 0, scale: 1 }}
-          exit={{ opacity: 0, y: 14, scale: 0.96 }}
-          transition={{ duration: 0.22, ease: [0.22, 1, 0.36, 1] }}
+          variants={modalVariants}
+          initial="initial"
+          animate="animate"
+          exit="exit"
+          transition={pageTransition}
           className="fixed bottom-5 right-5 z-50 w-[320px]"
         >
           <GlassCard className="border border-white/15 p-3.5 shadow-2xl">

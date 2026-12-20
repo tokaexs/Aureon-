@@ -107,7 +107,7 @@ export function deriveSongVibe(
       mood: 'default',
       energy: 0.75,
       suggestedVisualizer: 'ambient',
-      glassTintRgba: 'rgba(36, 18, 30, 0.56)',
+      glassTintRgba: 'rgba(14, 13, 22, 0.84)',
       glassBorderRgba: 'rgba(255, 255, 255, 0.22)',
     };
   }
@@ -168,7 +168,7 @@ export function deriveSongVibe(
     energy,
     suggestedVisualizer,
     moodPalette,
-    glassTintRgba: `rgba(${tintR}, ${tintG}, ${tintB}, 0.56)`,
-    glassBorderRgba: `rgba(${Math.min(255, r + 140)}, ${Math.min(255, g + 140)}, ${Math.min(255, b + 140)}, 0.26)`,
+    glassTintRgba: `rgba(${tintR}, ${tintG}, ${tintB}, 0.82)`,
+    glassBorderRgba: `rgba(${Math.min(255, r + 140)}, ${Math.min(255, g + 140)}, ${Math.min(255, b + 140)}, 0.28)`,
   };
 }

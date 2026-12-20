@@ -530,9 +530,9 @@ export const NeonCardsStage = memo(function NeonCardsStage() {
             <div className="space-y-2">
               <div className="h-1 w-full overflow-hidden rounded-full bg-white/12">
                 <div
-                  className="h-full rounded-full transition-[width] duration-300"
+                  className="h-full w-full origin-left rounded-full transition-transform duration-150 will-change-transform"
                   style={{
-                    width: `${Math.round(progressRatio * 100)}%`,
+                    transform: `scaleX(${progressRatio})`,
                     background: `linear-gradient(90deg, ${identity.accentHex}, ${identity.secondaryHex})`,
                   }}
                 />
@@ -889,7 +889,7 @@ export const NeonCardsStage = memo(function NeonCardsStage() {
             {lines[activeLineIndex + 1] && (
               <p
                 onClick={() => seekToLine(lines[activeLineIndex + 1].startMs)}
-                className="mt-8 max-w-full cursor-pointer truncate text-center text-lg font-semibold tracking-tight text-white/25 blur-[0.6px] transition-all hover:text-white/70 hover:blur-none"
+                className="mt-8 max-w-full cursor-pointer truncate text-center text-lg font-semibold tracking-tight text-white/35 transition-[color,opacity] duration-200 hover:text-white/75"
               >
                 {lines[activeLineIndex + 1].text}
               </p>

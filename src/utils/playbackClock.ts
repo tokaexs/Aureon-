@@ -1,88 +1,192 @@
 /**
- * High-precision playback clock that computes interpolated playback position on demand
- * without triggering React re-renders at 10-60Hz.
+ * Monotonic playback clock. Provider updates correct this clock, while UI and
+ * lyric consumers read an interpolated position without putting frame updates
+ * into React or Zustand.
  */
 
 interface PlaybackClockState {
-  anchorMs: number;
+  anchorProgressMs: number;
   anchorPerfNow: number;
   durationMs: number;
   isPlaying: boolean;
+  playbackRate: number;
   trackId: string | null;
+  slewOffsetMs: number;
+  slewStartedAt: number;
+  slewDurationMs: number;
 }
 
+const now = () => (typeof performance !== 'undefined' ? performance.now() : Date.now());
+
 const state: PlaybackClockState = {
-  anchorMs: 0,
-  anchorPerfNow: typeof performance !== 'undefined' ? performance.now() : 0,
+  anchorProgressMs: 0,
+  anchorPerfNow: now(),
   durationMs: 1,
   isPlaying: false,
+  playbackRate: 1,
   trackId: null,
+  slewOffsetMs: 0,
+  slewStartedAt: 0,
+  slewDurationMs: 250,
 };
 
 type Listener = () => void;
 const listeners = new Set<Listener>();
+let frameId = 0;
+let documentVisible = typeof document === 'undefined' || document.visibilityState !== 'hidden';
+
+function notifyListeners(): void {
+  for (const listener of [...listeners]) listener();
+}
+
+function stopFrameLoop(): void {
+  if (frameId && typeof cancelAnimationFrame !== 'undefined') {
+    cancelAnimationFrame(frameId);
+    frameId = 0;
+  }
+}
+
+if (typeof document !== 'undefined') {
+  document.addEventListener('visibilitychange', () => {
+    const visible = document.visibilityState !== 'hidden';
+    if (visible === documentVisible) return;
+    documentVisible = visible;
+    if (visible) notifyListeners();
+    updateFrameLoop();
+  });
+}
+
+function tickListeners(): void {
+  frameId = 0;
+  if (!documentVisible || !state.isPlaying || listeners.size === 0) return;
+  notifyListeners();
+  if (documentVisible && state.isPlaying && listeners.size > 0) {
+    frameId = requestAnimationFrame(tickListeners);
+  }
+}
+
+function updateFrameLoop(): void {
+  if (!documentVisible || !state.isPlaying || listeners.size === 0) {
+    stopFrameLoop();
+    return;
+  }
+  if (!frameId && typeof requestAnimationFrame !== 'undefined') {
+    frameId = requestAnimationFrame(tickListeners);
+  }
+}
+
+function applyAnchor(progressMs: number, durationMs: number, at: number): void {
+  state.anchorProgressMs = Math.max(0, Math.min(durationMs, progressMs));
+  state.anchorPerfNow = at;
+  state.durationMs = durationMs;
+  state.slewOffsetMs = 0;
+  state.slewStartedAt = 0;
+}
 
 export function syncPlaybackClock(params: {
   progressMs: number;
   durationMs: number;
   isPlaying: boolean;
   trackId: string | null;
+  playbackRate?: number;
   forceSnap?: boolean;
-  maxDriftMs?: number;
   sampledAt?: number;
+  rttMs?: number;
   skipDriftNudge?: boolean;
 }): void {
-  const now = performance.now();
-  const ageMs =
-    params.isPlaying && params.sampledAt
-      ? Math.max(0, Math.min(800, Date.now() - params.sampledAt))
+  const at = now();
+  const durationMs = Math.max(1, params.durationMs || 1);
+  const playbackRate = Number.isFinite(params.playbackRate)
+    ? Math.max(0.25, Math.min(4, params.playbackRate ?? 1))
+    : 1;
+  const sampleAgeMs =
+    params.isPlaying && Number.isFinite(params.sampledAt)
+      ? Math.max(0, Math.min(800, Date.now() - (params.sampledAt ?? Date.now())))
       : 0;
-  const targetProgressMs = params.progressMs + ageMs;
-  const live = getLiveProgressMs();
-  const drift = Math.abs(live - targetProgressMs);
+  const halfRttMs = params.isPlaying
+    ? Math.max(0, Math.min(250, (params.rttMs ?? 0) / 2))
+    : 0;
+  const targetProgressMs = Math.max(
+    0,
+    Math.min(durationMs, params.progressMs + (sampleAgeMs + halfRttMs) * playbackRate)
+  );
+  const live = getCurrentProgressMs();
+  const drift = targetProgressMs - live;
+  const absDrift = Math.abs(drift);
   const trackChanged = params.trackId !== state.trackId;
   const playStateChanged = params.isPlaying !== state.isPlaying;
-  const durationChanged = params.durationMs !== state.durationMs;
+  const rateChanged = playbackRate !== state.playbackRate;
+  const durationChanged = durationMs !== state.durationMs;
 
-  const maxDrift = params.maxDriftMs ?? 1400;
+  state.playbackRate = playbackRate;
+  state.trackId = params.trackId;
 
-  // Avoid snap-back jitter from polling unless track/playstate changed or real seek (> maxDrift)
-  if (params.forceSnap || trackChanged || playStateChanged || !params.isPlaying || drift > maxDrift) {
-    state.anchorMs = Math.max(0, Math.min(params.durationMs || 1, targetProgressMs));
-    state.anchorPerfNow = now;
-    state.durationMs = Math.max(1, params.durationMs || 1);
+  if (params.forceSnap || trackChanged || playStateChanged || rateChanged || !params.isPlaying) {
+    applyAnchor(targetProgressMs, durationMs, at);
     state.isPlaying = params.isPlaying;
-    state.trackId = params.trackId;
-    listeners.forEach((fn) => fn());
-  } else {
-    // Converge small drift (120ms..maxDrift) smoothly within 1-2 polls instead of lingering
-    if (!params.skipDriftNudge && drift > 120) {
-      const step = Math.sign(targetProgressMs - live) * Math.min(220, drift * 0.5);
-      state.anchorMs = Math.max(0, Math.min(params.durationMs || 1, live + step));
-      state.anchorPerfNow = now;
-    }
-    if (durationChanged) {
-      state.durationMs = Math.max(1, params.durationMs || 1);
-      listeners.forEach((fn) => fn());
-    }
+    notifyListeners();
+    updateFrameLoop();
+    return;
   }
+
+  state.isPlaying = params.isPlaying;
+  if (!params.skipDriftNudge && absDrift > 350) {
+    applyAnchor(targetProgressMs, durationMs, at);
+  } else if (!params.skipDriftNudge && absDrift >= 80) {
+    // Apply medium corrections over 250ms so provider polling never causes a
+    // visible backward/forward jump in lyrics or progress UI.
+    state.anchorProgressMs = live;
+    state.anchorPerfNow = at;
+    state.slewOffsetMs = drift;
+    state.slewStartedAt = at;
+    state.slewDurationMs = 250;
+  }
+
+  if (durationChanged) state.durationMs = durationMs;
+  if (trackChanged || playStateChanged || rateChanged || durationChanged || absDrift >= 80) {
+    notifyListeners();
+  }
+  updateFrameLoop();
 }
 
-export function getLiveProgressMs(): number {
-  if (!state.isPlaying) {
-    return state.anchorMs;
+export function getCurrentProgressMs(): number {
+  const at = now();
+  const elapsed = state.isPlaying ? Math.max(0, at - state.anchorPerfNow) * state.playbackRate : 0;
+  const base = state.anchorProgressMs + elapsed;
+  let correction = 0;
+
+  if (state.slewOffsetMs !== 0) {
+    const t = Math.max(0, Math.min(1, (at - state.slewStartedAt) / state.slewDurationMs));
+    const eased = 1 - (1 - t) * (1 - t) * (1 - t);
+    correction = state.slewOffsetMs * eased;
+    if (t >= 1) {
+      state.anchorProgressMs = Math.max(0, Math.min(state.durationMs, base + state.slewOffsetMs));
+      state.anchorPerfNow = at;
+      state.slewOffsetMs = 0;
+      return state.anchorProgressMs;
+    }
   }
-  const elapsed = performance.now() - state.anchorPerfNow;
-  return Math.max(0, Math.min(state.durationMs, state.anchorMs + elapsed));
+
+  return Math.max(0, Math.min(state.durationMs, base + correction));
 }
+
+/** Backwards-compatible alias for existing playback consumers. */
+export const getLiveProgressMs = getCurrentProgressMs;
 
 export function getPlaybackClockSnapshot(): Readonly<PlaybackClockState> {
   return state;
 }
 
+/**
+ * Subscribe to clock corrections and the shared animation-frame clock. The
+ * clock owns one rAF regardless of how many active lyric/UI consumers listen.
+ */
 export function subscribePlaybackClock(listener: Listener): () => void {
   listeners.add(listener);
+  listener();
+  updateFrameLoop();
   return () => {
     listeners.delete(listener);
+    updateFrameLoop();
   };
 }

@@ -1,4 +1,5 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
+import { AnimatePresence, motion } from 'framer-motion';
 import {
   ArrowLeft,
   ArrowRight,
@@ -34,6 +35,7 @@ import { getElectronAPI } from '@/services/electronBridge';
 import { selectShouldHideFullscreenHud, useSonoraStore } from '@/store/useSonoraStore';
 import { ScreenRoute, VisualizerMode } from '@/types/sonora';
 import { THEME_BY_ID, THEME_REGISTRY } from '@/utils/themeRegistry';
+import { modalVariants, overlayTransition } from '@/utils/motion';
 
 const MOBILE_NAV_ITEMS: Array<{ id: ScreenRoute; label: string; icon: typeof Home }> = [
   { id: 'welcome', label: 'Home', icon: Home },
@@ -161,8 +163,16 @@ export function TopModeBar() {
                 <span>Menu</span>
               </button>
 
+              <AnimatePresence>
               {mobileMenuOpen && (
-                <div className="absolute left-0 top-11 z-50 w-52 rounded-2xl border border-white/12 bg-[#12121d]/95 p-1.5 shadow-2xl backdrop-blur-xl">
+                <motion.div
+                  variants={modalVariants}
+                  initial="initial"
+                  animate="animate"
+                  exit="exit"
+                  transition={overlayTransition}
+                  className="absolute left-0 top-11 z-50 w-52 rounded-2xl border border-white/12 bg-[#12121d]/95 p-1.5 shadow-2xl backdrop-blur-xl"
+                >
                   {MOBILE_NAV_ITEMS.map((item) => {
                     const Icon = item.icon;
                     const active = route === item.id;
@@ -185,8 +195,9 @@ export function TopModeBar() {
                       </button>
                     );
                   })}
-                </div>
+                </motion.div>
               )}
+              </AnimatePresence>
             </div>
           )}
         </div>
@@ -227,8 +238,16 @@ export function TopModeBar() {
                   <SlidersHorizontal className="h-3.5 w-3.5" />
                 </button>
 
+                <AnimatePresence>
                 {customizeOpen && (
-                  <div className="absolute right-0 top-12 z-50 w-80 rounded-2xl border border-white/12 bg-[#12121d]/95 p-3 shadow-2xl backdrop-blur-xl">
+                  <motion.div
+                    variants={modalVariants}
+                    initial="initial"
+                    animate="animate"
+                    exit="exit"
+                    transition={overlayTransition}
+                    className="absolute right-0 top-12 z-50 w-80 rounded-2xl border border-white/12 bg-[#12121d]/95 p-3 shadow-2xl backdrop-blur-xl"
+                  >
                   <div className="mb-2 flex items-center justify-between">
                     <span className="text-xs font-semibold text-white">Customize Upper Bar</span>
                     <div className="flex items-center gap-1">
@@ -303,8 +322,9 @@ export function TopModeBar() {
                       );
                     })}
                   </div>
-                </div>
+                  </motion.div>
                 )}
+                </AnimatePresence>
               </div>
             </>
           )}

@@ -1,4 +1,5 @@
 import { Suspense, lazy, memo, useEffect, useMemo, useState } from 'react';
+import { AnimatePresence, motion } from 'framer-motion';
 import { Canvas, useThree } from '@react-three/fiber';
 import * as THREE from 'three';
 import {
@@ -8,6 +9,7 @@ import {
 import { useSonoraStore } from '@/store/useSonoraStore';
 import { VisualizerMode } from '@/types/sonora';
 import { resolveHogwartsHouse } from '@/utils/hogwartsHouses';
+import { overlayTransition } from '@/utils/motion';
 import UniverseScene from './scenes/UniverseScene';
 
 const AmbientScene = lazy(() => import('./scenes/AmbientScene'));
@@ -64,15 +66,8 @@ const PeriodicTableStage = lazy(() =>
 interface VisualEngineProps {
   modeOverride?: VisualizerMode;
   className?: string;
+  isActive?: boolean;
 }
-
-const GL_CONFIG = {
-  antialias: true,
-  powerPreference: 'high-performance' as const,
-  alpha: true,
-  stencil: false,
-  depth: true,
-};
 
 const CAMERA_CONFIG = {
   position: [0, 0, 6.2] as [number, number, number],
@@ -100,9 +95,18 @@ function CameraModeReset({ activeMode }: { activeMode: VisualizerMode }) {
   return null;
 }
 
+function InvalidateOnActivation({ active }: { active: boolean }) {
+  const invalidate = useThree((state) => state.invalidate);
+  useEffect(() => {
+    if (active) invalidate();
+  }, [active, invalidate]);
+  return null;
+}
+
 export const VisualEngine = memo(function VisualEngine({
   modeOverride,
   className = '',
+  isActive = true,
 }: VisualEngineProps) {
   const visualizer = useSonoraStore((s) => s.visualizer);
   const palette = useSonoraStore((s) => s.palette);
@@ -139,6 +143,7 @@ export const VisualEngine = memo(function VisualEngine({
   }, []);
 
   const activeMode = modeOverride ?? visualizer;
+  const renderActive = isActive && isVisible;
   const ambientVideoId = useMemo(
     () => (activeMode === 'ambient' ? extractYouTubeVideoId(trackUrl, trackArtUrl) : null),
     [activeMode, trackUrl, trackArtUrl]
@@ -160,18 +165,29 @@ export const VisualEngine = memo(function VisualEngine({
     activeMode === 'crt-code' ||
     activeMode === 'orbit-kinetic' ||
     activeMode === 'periodic-table';
-  const lowPerformance = performanceMode === 'low';
+  const lowPerformance = performanceMode !== 'high';
 
   const dpr: [number, number] = useMemo(() => {
     if (activeMode === 'universe' || activeMode === 'party') {
-      if (performanceMode === 'low') return [0.85, 1];
-      if (performanceMode === 'balanced') return [1, 1.5];
-      return [1, 2];
+      if (performanceMode === 'low') return [0.65, 1];
+      if (performanceMode === 'balanced') return [0.85, 1.25];
+      return [1, 1.5];
     }
-    if (performanceMode === 'low') return [0.65, 0.8];
-    if (performanceMode === 'balanced') return [0.8, 0.95];
-    return [1, 1];
+    if (performanceMode === 'low') return [0.65, 1];
+    if (performanceMode === 'balanced') return [0.8, 1.1];
+    return [1, 1.25];
   }, [activeMode, performanceMode]);
+
+  const glConfig = useMemo(
+    () => ({
+      antialias: performanceMode === 'high',
+      powerPreference: performanceMode === 'high' ? 'high-performance' as const : 'low-power' as const,
+      alpha: true,
+      stencil: false,
+      depth: true,
+    }),
+    [performanceMode]
+  );
 
   const effectiveIntensity =
     (metadataReactivity === 'calm' ? animationIntensity * 0.6 : animationIntensity) *
@@ -207,33 +223,53 @@ export const VisualEngine = memo(function VisualEngine({
 
   return (
     <div className={`relative w-full h-full overflow-hidden bg-void ${className}`}>
-      {isCustomStageTheme ? (
-        <Suspense fallback={null}>
-          {activeMode === 'particle-dissolve' && <ParticleDissolveStage />}
-          {activeMode === 'watercolor' && <WatercolorSplashStage />}
-          {activeMode === 'scrapbook' && <ScrapbookStage />}
-          {activeMode === 'kinetic-flow' && <KineticFlowStage />}
-          {activeMode === 'neon-cards' && <NeonCardsStage />}
-          {activeMode === 'dj' && <DJModeStage />}
-          {activeMode === 'plasma-wave' && <PlasmaWaveStage />}
-          {activeMode === 'doom' && <DoomStage />}
-          {activeMode === 'lyric-cover' && <LyricCoverStage />}
-          {activeMode === 'desktop-editorial' && <EditorialOSStage />}
-          {activeMode === 'studio-ui' && <StudioUIStage />}
-          {activeMode === 'code-ide' && <CodeIDEStage />}
-          {activeMode === 'crt-code' && <CRTCodeStage />}
-          {activeMode === 'orbit-kinetic' && <OrbitKineticStage />}
-          {activeMode === 'periodic-table' && <PeriodicTableStage />}
+      {isCustomStageTheme && (!isActive || !isVisible) ? (
+        <div className="pointer-events-none absolute inset-0" style={{ background: backdropGradient }} />
+      ) : isCustomStageTheme ? (
+        <Suspense fallback={<div className="pointer-events-none absolute inset-0" style={{ background: backdropGradient }} />}>
+          <AnimatePresence mode="sync" initial={false}>
+            <motion.div
+              key={activeMode}
+              initial={{ opacity: 0 }}
+              animate={{ opacity: 1 }}
+              exit={{ opacity: 0 }}
+              transition={overlayTransition}
+              className="absolute inset-0 will-change-[opacity]"
+            >
+              {activeMode === 'particle-dissolve' && <ParticleDissolveStage />}
+              {activeMode === 'watercolor' && <WatercolorSplashStage />}
+              {activeMode === 'scrapbook' && <ScrapbookStage />}
+              {activeMode === 'kinetic-flow' && <KineticFlowStage />}
+              {activeMode === 'neon-cards' && <NeonCardsStage />}
+              {activeMode === 'dj' && <DJModeStage />}
+              {activeMode === 'plasma-wave' && <PlasmaWaveStage />}
+              {activeMode === 'doom' && <DoomStage />}
+              {activeMode === 'lyric-cover' && <LyricCoverStage />}
+              {activeMode === 'desktop-editorial' && <EditorialOSStage />}
+              {activeMode === 'studio-ui' && <StudioUIStage />}
+              {activeMode === 'code-ide' && <CodeIDEStage />}
+              {activeMode === 'crt-code' && <CRTCodeStage />}
+              {activeMode === 'orbit-kinetic' && <OrbitKineticStage />}
+              {activeMode === 'periodic-table' && <PeriodicTableStage />}
+            </motion.div>
+          </AnimatePresence>
         </Suspense>
       ) : (
         <>
           {/* Dynamic deep atmospheric gradient */}
-          <div
-            className="pointer-events-none absolute inset-0 transition-opacity duration-[1200ms] ease-out"
-            style={{ background: backdropGradient }}
-          />
+          <AnimatePresence initial={false}>
+            <motion.div
+              key={backdropGradient}
+              initial={{ opacity: 0 }}
+              animate={{ opacity: 1 }}
+              exit={{ opacity: 0 }}
+              transition={{ duration: 0.55, ease: [0.22, 1, 0.36, 1] }}
+              className="pointer-events-none absolute inset-0"
+              style={{ background: backdropGradient }}
+            />
+          </AnimatePresence>
 
-          {activeMode === 'ambient' && (
+          {activeMode === 'ambient' && renderActive && (
             <YouTubeVideoBackdrop
               videoId={ambientVideoId}
               isPlaying={isPlaying}
@@ -244,11 +280,12 @@ export const VisualEngine = memo(function VisualEngine({
 
           <Canvas
             dpr={dpr}
-            frameloop={isVisible ? 'always' : 'never'}
+            frameloop={renderActive ? 'always' : 'never'}
             camera={CAMERA_CONFIG}
-            gl={GL_CONFIG}
+            gl={glConfig}
             className="absolute inset-0"
           >
+            <InvalidateOnActivation active={renderActive} />
             <CameraModeReset activeMode={activeMode} />
             <Suspense fallback={null}>
               {activeMode === 'ambient' && (

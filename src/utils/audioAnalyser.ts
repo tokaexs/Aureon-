@@ -166,8 +166,10 @@ class SonoraAudioEngine {
 
       // Pure percussive onset flux (ignores sustained vocals/pads/basslines)
       const flux = Math.max(0, instantBass - this.prevBass);
-      this.avgBass = this.avgBass * 0.9 + instantBass * 0.1;
-      this.bassDev = this.bassDev * 0.88 + flux * 0.12;
+      const avgAlpha = 1 - Math.exp(-dt * 6.0);
+      const devAlpha = 1 - Math.exp(-dt * 7.2);
+      this.avgBass += (instantBass - this.avgBass) * avgAlpha;
+      this.bassDev += (flux - this.bassDev) * devAlpha;
       const dynamicThresh = Math.max(0.042, this.bassDev * 2.1);
       const minBeatInterval = this.liveBpm ? Math.max(0.2, (60 / this.liveBpm) * 0.6) : 0.22;
       const hit = flux > dynamicThresh && this.sinceBeat > minBeatInterval && instantBass > 0.06;
@@ -196,7 +198,8 @@ class SonoraAudioEngine {
         this.smoothPulse = 1;
         this.sinceBeat = 0;
       } else {
-        this.smoothPulse = Math.max(0, this.smoothPulse - dt * 6.5);
+        this.smoothPulse *= Math.exp(-dt * 8.5);
+        if (this.smoothPulse < 0.005) this.smoothPulse = 0;
         this.sinceBeat += dt;
       }
       this.prevBass = instantBass;
@@ -241,7 +244,7 @@ class SonoraAudioEngine {
       this.lastBeatIndex = beat.beatIndex;
       this.smoothPulse = 1;
     } else {
-      this.smoothPulse = Math.max(beat.beatPulse, this.smoothPulse - dt * 4.0);
+      this.smoothPulse = Math.max(beat.beatPulse, this.smoothPulse * Math.exp(-dt * 5.2));
     }
 
     return {

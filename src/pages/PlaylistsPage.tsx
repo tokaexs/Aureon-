@@ -352,7 +352,7 @@ export function PlaylistsPage() {
                       {activeTracks.length} {activeTracks.length === 1 ? 'track' : 'tracks'}
                     </span>
                     <span>&bull;</span>
-                    <span className="inline-flex items-center gap-1">
+                    <span className="inline-flex items-center gap-1 tabular-nums">
                       <Clock className="h-3 w-3" />
                       {formatDuration(totalDurationMs)}
                     </span>

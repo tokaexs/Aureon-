@@ -1,9 +1,15 @@
-import { useEffect, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { useLyricsQuery } from '@/hooks/useLyricsQuery';
 import { getElectronAPI } from '@/services/electronBridge';
 import { useSonoraStore } from '@/store/useSonoraStore';
 import {
-  getLiveProgressMs,
+  buildLineTimings,
+  findLyricPosition,
+  LYRIC_LOOKAHEAD_MS,
+  normalizeLyricLines,
+} from '@/utils/lyricTimeline';
+import {
+  getCurrentProgressMs,
   getPlaybackClockSnapshot,
   subscribePlaybackClock,
   syncPlaybackClock,
@@ -16,74 +22,70 @@ export function useSyncedLyricIndex() {
   const lyricOffsetMs = useSonoraStore((s) => s.lyricOffsetMs);
   const api = getElectronAPI();
   const [activeIndex, setActiveIndex] = useState(0);
+  const lineProgressRef = useRef(0);
+  const timeToNextMsRef = useRef(Number.POSITIVE_INFINITY);
+  const isInstrumentalGapRef = useRef(false);
+
+  const normalizedLines = useMemo(
+    () => normalizeLyricLines(lyrics?.lines ?? []),
+    [lyrics?.lines]
+  );
+  const stageLines = useMemo(
+    () => lyrics?.isSynced ? normalizedLines.filter((line) => line.timeMs !== null) : normalizedLines,
+    [lyrics?.isSynced, normalizedLines]
+  );
+  const stageLyrics = useMemo(
+    () => lyrics ? { ...lyrics, lines: stageLines } : lyrics,
+    [lyrics, stageLines]
+  );
+  const timedLines = useMemo(
+    () => buildLineTimings(stageLines, Boolean(lyrics?.isSynced), track?.durationMs ?? 0),
+    [stageLines, lyrics?.isSynced, track?.durationMs]
+  );
 
   useEffect(() => {
-    if (!lyrics || lyrics.lines.length === 0) {
-      setActiveIndex(0);
-      return;
-    }
-
-    const computeIndex = () => {
-      const effectiveMs = getLiveProgressMs() + lyricOffsetMs;
-      if (!lyrics.isSynced) {
-        const dur = Math.max(10_000, getPlaybackClockSnapshot().durationMs || track?.durationMs || 180_000);
-        const ratio = Math.max(0, Math.min(0.999, effectiveMs / dur));
-        const idx = Math.floor(ratio * lyrics.lines.length);
-        setActiveIndex((prev) => (prev === idx ? prev : idx));
-        return;
-      }
-      let idx = 0;
-      for (let i = 0; i < lyrics.lines.length; i++) {
-        const t = lyrics.lines[i].timeMs;
-        if (t !== null && effectiveMs >= t) idx = i;
-      }
-      setActiveIndex((prev) => (prev === idx ? prev : idx));
+    const compute = () => {
+      const position = findLyricPosition(
+        timedLines,
+        getCurrentProgressMs() + lyricOffsetMs,
+        Boolean(lyrics?.isSynced),
+        LYRIC_LOOKAHEAD_MS
+      );
+      lineProgressRef.current = position.lineProgress;
+      timeToNextMsRef.current = position.timeToNextMs;
+      isInstrumentalGapRef.current = position.isInstrumentalGap;
+      setActiveIndex((previous) => previous === position.activeIndex ? previous : position.activeIndex);
     };
 
-    computeIndex();
+    const unsubscribe = subscribePlaybackClock(compute);
+    return unsubscribe;
+  }, [timedLines, lyrics?.isSynced, lyricOffsetMs]);
 
-    let rafId = 0;
-    let lastCheck = 0;
-    const loop = (now: number) => {
-      if (now - lastCheck >= 50) {
-        lastCheck = now;
-        computeIndex();
-      }
-      rafId = getPlaybackClockSnapshot().isPlaying ? requestAnimationFrame(loop) : 0;
-    };
-
-    const kick = () => {
-      computeIndex();
-      if (rafId) cancelAnimationFrame(rafId);
-      if (getPlaybackClockSnapshot().isPlaying) rafId = requestAnimationFrame(loop);
-    };
-
-    kick();
-    const unsub = subscribePlaybackClock(kick);
-    return () => {
-      unsub();
-      if (rafId) cancelAnimationFrame(rafId);
-    };
-  }, [lyrics, lyricOffsetMs, track?.durationMs]);
-
-  const seekToLine = (timeMs: number | null) => {
-    if (timeMs === null || !api || !track) return;
-    syncPlaybackClock({
-      progressMs: timeMs,
-      durationMs: track.durationMs,
-      isPlaying: getPlaybackClockSnapshot().isPlaying,
-      trackId: track.id,
-      forceSnap: true,
-    });
-    const providerApi = activeProvider === 'ytmusic' ? api.ytmusic : api.spotify;
-    void providerApi.controlPlayback('seek', timeMs);
-  };
+  const seekToLine = useCallback(
+    (timeMs: number | null) => {
+      if (timeMs === null || !api || !track) return;
+      const clamped = Math.max(0, Math.min(track.durationMs, timeMs - lyricOffsetMs));
+      syncPlaybackClock({
+        progressMs: clamped,
+        durationMs: track.durationMs,
+        isPlaying: getPlaybackClockSnapshot().isPlaying,
+        trackId: track.id,
+        forceSnap: true,
+      });
+      const providerApi = activeProvider === 'ytmusic' ? api.ytmusic : api.spotify;
+      void providerApi.controlPlayback('seek', clamped);
+    },
+    [api, activeProvider, lyricOffsetMs, track]
+  );
 
   return {
-    lyrics,
+    lyrics: stageLyrics,
     isLoading,
     track,
     activeIndex,
+    lineProgressRef,
+    timeToNextMsRef,
+    isInstrumentalGapRef,
     seekToLine,
   };
 }

@@ -408,7 +408,6 @@ function mapTrack(raw: SpotifyTrackRaw) {
 }
 
 export async function getCurrentPlayback() {
-  const reqStart = Date.now();
   const res = await spotifyFetch('/me/player');
   if (res.status === 204) {
     return {
@@ -445,11 +444,10 @@ export async function getCurrentPlayback() {
   };
 
   const nowMs = Date.now();
-  const halfRttMs = data.is_playing ? Math.min(250, Math.round((nowMs - reqStart) * 0.4)) : 0;
 
   return {
     isPlaying: data.is_playing,
-    progressMs: (data.progress_ms ?? 0) + halfRttMs,
+    progressMs: data.progress_ms ?? 0,
     timestamp: nowMs,
     track: data.item ? mapTrack(data.item) : null,
     device: data.device

@@ -111,8 +111,8 @@ export function LyricsPage() {
           <div className="inline-flex items-center gap-1 rounded-full border border-white/12 bg-white/[0.04] px-2 py-1 text-[11px] text-white/80">
             <button
               type="button"
-              aria-label="Delay lyrics by 100ms"
-              onClick={() => setLyricOffsetMs(lyricOffsetMs - 100)}
+              aria-label="Delay lyrics by 50ms"
+              onClick={() => setLyricOffsetMs(lyricOffsetMs - 50)}
               className="rounded-full p-1 hover:bg-white/10"
             >
               <Minus className="h-3 w-3" />
@@ -127,8 +127,8 @@ export function LyricsPage() {
             </button>
             <button
               type="button"
-              aria-label="Advance lyrics by 100ms"
-              onClick={() => setLyricOffsetMs(lyricOffsetMs + 100)}
+              aria-label="Advance lyrics by 50ms"
+              onClick={() => setLyricOffsetMs(lyricOffsetMs + 50)}
               className="rounded-full p-1 hover:bg-white/10"
             >
               <Plus className="h-3 w-3" />

@@ -215,6 +215,7 @@ export const PeriodicTableStage = memo(function PeriodicTableStage() {
   const vibeEnergy = useSonoraStore((s) => s.vibe.energy);
   const beatSync = useSonoraStore((s) => s.beatSync);
   const reducedMotion = useSonoraStore((s) => s.settings.reducedMotion);
+  const performanceMode = useSonoraStore((s) => s.settings.performanceMode);
   const isPlaying = useSonoraStore((s) => s.playback.isPlaying);
 
   // ONLY the currently playing lyric
@@ -304,12 +305,13 @@ export const PeriodicTableStage = memo(function PeriodicTableStage() {
 
     let w = canvas.clientWidth || 1280;
     let h = canvas.clientHeight || 720;
-    let dpr = Math.min(window.devicePixelRatio || 1, 1.5);
+    const dprCap = performanceMode === 'low' ? 1 : performanceMode === 'balanced' ? 1.25 : 1.5;
+    let dpr = Math.min(window.devicePixelRatio || 1, dprCap);
 
     const resize = () => {
       w = canvas.clientWidth || 1280;
       h = canvas.clientHeight || 720;
-      dpr = Math.min(window.devicePixelRatio || 1, 1.5);
+      dpr = Math.min(window.devicePixelRatio || 1, dprCap);
       canvas.width = Math.round(w * dpr);
       canvas.height = Math.round(h * dpr);
     };
@@ -322,7 +324,9 @@ export const PeriodicTableStage = memo(function PeriodicTableStage() {
     const colLevels = new Float32Array(18);
     const shockwaves: QuantumShockwave[] = [];
     const sparks: AtomicSpark[] = [];
-    const microAtoms: MicroAtom[] = Array.from({ length: 52 }, (_, i) => ({
+    const microAtoms: MicroAtom[] = Array.from(
+      { length: performanceMode === 'low' ? 20 : performanceMode === 'balanced' ? 36 : 52 },
+      (_, i) => ({
       x: Math.random(),
       y: Math.random(),
       vy: 0.01 + Math.random() * 0.025,
@@ -668,7 +672,7 @@ export const PeriodicTableStage = memo(function PeriodicTableStage() {
       cancelAnimationFrame(rafId);
       ro.disconnect();
     };
-  }, []);
+  }, [performanceMode]);
 
   const primaryHex = palette.primary || '#8b5cf6';
   const accentHex = palette.accent || '#fb7185';

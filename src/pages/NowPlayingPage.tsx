@@ -399,7 +399,7 @@ export function NowPlayingPage({ onControl }: NowPlayingPageProps) {
                         <div className="grid grid-cols-2 gap-2.5">
                           <div className="rounded-xl bg-white/[0.04] border border-white/[0.07] p-3">
                             <div className="text-[10px] uppercase tracking-wider text-white/45">Duration</div>
-                            <div className="mt-0.5 font-mono text-white">{formatDuration(track.durationMs)}</div>
+                            <div className="mt-0.5 font-mono tabular-nums text-white">{formatDuration(track.durationMs)}</div>
                           </div>
                           <div className="rounded-xl bg-white/[0.04] border border-white/[0.07] p-3">
                             <div className="text-[10px] uppercase tracking-wider text-white/45">Release</div>
@@ -735,7 +735,7 @@ export function NowPlayingPage({ onControl }: NowPlayingPageProps) {
                 className="pointer-events-none absolute inset-y-0 left-0 right-2.5 will-change-transform"
                 style={{ transform: `translate3d(${volume}%, 0, 0)` }}
               >
-                <span className="absolute top-1/2 left-0 -translate-y-1/2 block h-2.5 w-2.5 rounded-full bg-white shadow-sm opacity-85 group-hover:opacity-100 group-hover:scale-110 transition-all duration-150" />
+                <span className="absolute top-1/2 left-0 -translate-y-1/2 block h-2.5 w-2.5 rounded-full bg-white shadow-sm opacity-85 group-hover:opacity-100 group-hover:scale-110 transition-[opacity,transform] duration-150" />
               </div>
               <input
                 type="range"

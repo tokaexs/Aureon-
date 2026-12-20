@@ -120,7 +120,7 @@ export function ConnectSpotifyPage({ onConnected }: ConnectSpotifyPageProps) {
               setSelectedTab('spotify');
               if (connectionStatus.connected) setActiveProvider('spotify');
             }}
-            className={`flex flex-1 items-center justify-center gap-2 rounded-xl px-4 py-2.5 text-xs font-semibold transition-all ${
+            className={`flex flex-1 items-center justify-center gap-2 rounded-xl px-4 py-2.5 text-xs font-semibold transition-[transform,opacity,color,background-color,border-color,box-shadow] duration-150 ${
               selectedTab === 'spotify'
                 ? 'bg-violet-600/30 text-white border border-violet-400/40 shadow-sm'
                 : 'text-white/60 hover:text-white border border-transparent'
@@ -138,7 +138,7 @@ export function ConnectSpotifyPage({ onConnected }: ConnectSpotifyPageProps) {
               setSelectedTab('ytmusic');
               if (ytMusicStatus.connected) setActiveProvider('ytmusic');
             }}
-            className={`flex flex-1 items-center justify-center gap-2 rounded-xl px-4 py-2.5 text-xs font-semibold transition-all ${
+            className={`flex flex-1 items-center justify-center gap-2 rounded-xl px-4 py-2.5 text-xs font-semibold transition-[transform,opacity,color,background-color,border-color,box-shadow] duration-150 ${
               selectedTab === 'ytmusic'
                 ? 'bg-rose-600/30 text-white border border-rose-400/40 shadow-sm'
                 : 'text-white/60 hover:text-white border border-transparent'

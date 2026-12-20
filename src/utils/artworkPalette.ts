@@ -68,6 +68,82 @@ function colorSaturation(r: number, g: number, b: number): number {
   return max === 0 ? 0 : (max - min) / max;
 }
 
+function relativeLuminance(r: number, g: number, b: number): number {
+  const linear = (value: number) => {
+    const channel = value / 255;
+    return channel <= 0.04045 ? channel / 12.92 : ((channel + 0.055) / 1.055) ** 2.4;
+  };
+  return 0.2126 * linear(r) + 0.7152 * linear(g) + 0.0722 * linear(b);
+}
+
+function hexToRgb(hex: string): { r: number; g: number; b: number } {
+  const clean = hex.replace('#', '');
+  const normalized = clean.length === 3 ? clean.replace(/(.)/g, '$1$1') : clean;
+  const value = Number.parseInt(normalized, 16);
+  return {
+    r: (value >> 16) & 255,
+    g: (value >> 8) & 255,
+    b: value & 255,
+  };
+}
+
+function clampBackgroundLuminance(hex: string): string {
+  const color = hexToRgb(hex);
+  const current = relativeLuminance(color.r, color.g, color.b);
+  if (current <= 0.045) return rgbToHex(color.r, color.g, color.b);
+  let low = 0;
+  let high = 1;
+  for (let i = 0; i < 16; i++) {
+    const scale = (low + high) / 2;
+    if (relativeLuminance(color.r * scale, color.g * scale, color.b * scale) <= 0.045) low = scale;
+    else high = scale;
+  }
+  return rgbToHex(color.r * low, color.g * low, color.b * low);
+}
+
+function clampColorSaturation(hex: string, maxSaturation = 0.88): string {
+  const color = hexToRgb(hex);
+  const maxChannel = Math.max(color.r, color.g, color.b);
+  const saturation = colorSaturation(color.r, color.g, color.b);
+  if (saturation <= maxSaturation || maxChannel === 0) return hex;
+  const amount = maxSaturation / saturation;
+  const clampChannel = (value: number) => maxChannel - (maxChannel - value) * amount;
+  return rgbToHex(clampChannel(color.r), clampChannel(color.g), clampChannel(color.b));
+}
+
+function ensureAccentContrast(hex: string): string {
+  const color = hexToRgb(clampColorSaturation(hex));
+  const minimumLuminance = 0.235;
+  if (relativeLuminance(color.r, color.g, color.b) >= minimumLuminance) {
+    return rgbToHex(color.r, color.g, color.b);
+  }
+  let low = 0;
+  let high = 1;
+  for (let i = 0; i < 16; i++) {
+    const amount = (low + high) / 2;
+    const r = color.r + (255 - color.r) * amount;
+    const g = color.g + (255 - color.g) * amount;
+    const b = color.b + (255 - color.b) * amount;
+    if (relativeLuminance(r, g, b) >= minimumLuminance) high = amount;
+    else low = amount;
+  }
+  return rgbToHex(
+    color.r + (255 - color.r) * high,
+    color.g + (255 - color.g) * high,
+    color.b + (255 - color.b) * high
+  );
+}
+
+function ensureReadablePalette(palette: ArtworkPalette): ArtworkPalette {
+  return {
+    ...palette,
+    primary: ensureAccentContrast(palette.primary),
+    secondary: ensureAccentContrast(palette.secondary),
+    accent: ensureAccentContrast(palette.accent),
+    background: clampBackgroundLuminance(palette.background),
+  };
+}
+
 const paletteCache = new Map<string, ArtworkPalette>();
 
 export async function extractPaletteFromArtwork(
@@ -75,7 +151,7 @@ export async function extractPaletteFromArtwork(
   preset: ThemePreset = 'dynamic'
 ): Promise<ArtworkPalette> {
   if (preset !== 'dynamic' && preset !== 'auto') {
-    return PRESET_PALETTES[preset];
+    return ensureReadablePalette(PRESET_PALETTES[preset]);
   }
 
   if (!imageUrl) {
@@ -135,13 +211,13 @@ export async function extractPaletteFromArtwork(
               Math.abs(c.r - secondary.r) + Math.abs(c.g - secondary.g) + Math.abs(c.b - secondary.b) > 70
           ) || buckets[Math.floor(buckets.length * 0.65)];
 
-        const result: ArtworkPalette = {
+        const result = ensureReadablePalette({
           primary: rgbToHex(primary.r, primary.g, primary.b),
           secondary: rgbToHex(secondary.r, secondary.g, secondary.b),
           accent: rgbToHex(accent.r, accent.g, accent.b),
           background: rgbToHex(primary.r * 0.08, primary.g * 0.08, primary.b * 0.12),
           glow: `rgba(${primary.r}, ${primary.g}, ${primary.b}, 0.45)`,
-        };
+        });
         if (paletteCache.size > 60) {
           const oldest = paletteCache.keys().next().value;
           if (oldest !== undefined) paletteCache.delete(oldest);
@@ -162,10 +238,12 @@ export function applyPaletteCssVars(
   vibe?: SongVibeProfile
 ): void {
   const root = document.documentElement;
-  root.style.setProperty('--sonora-primary', palette.primary);
-  root.style.setProperty('--sonora-secondary', palette.secondary);
-  root.style.setProperty('--sonora-accent', palette.accent);
-  root.style.setProperty('--sonora-glow', palette.glow);
+  const safePalette = ensureReadablePalette(palette);
+  root.style.setProperty('--sonora-primary', safePalette.primary);
+  root.style.setProperty('--sonora-secondary', safePalette.secondary);
+  root.style.setProperty('--sonora-accent', safePalette.accent);
+  root.style.setProperty('--sonora-background', safePalette.background);
+  root.style.setProperty('--sonora-glow', safePalette.glow);
   if (vibe) {
     root.style.setProperty('--sonora-glass-tint', vibe.glassTintRgba);
     root.style.setProperty('--sonora-glass-border', vibe.glassBorderRgba);

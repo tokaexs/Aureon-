@@ -277,6 +277,7 @@ export const ParticleDissolveStage = memo(function ParticleDissolveStage() {
   const beatSync = useSonoraStore((s) => s.beatSync);
   const particleDensity = useSonoraStore((s) => s.particleDensity);
   const reducedMotion = useSonoraStore((s) => s.settings.reducedMotion);
+  const performanceMode = useSonoraStore((s) => s.settings.performanceMode);
   const isPlaying = useSonoraStore((s) => s.playback.isPlaying);
 
   const profile = useMemo(
@@ -309,12 +310,13 @@ export const ParticleDissolveStage = memo(function ParticleDissolveStage() {
 
     let w = canvas.clientWidth || 1200;
     let h = canvas.clientHeight || 720;
-    let dpr = Math.min(window.devicePixelRatio || 1, 1.5);
+    const dprCap = performanceMode === 'low' ? 1 : performanceMode === 'balanced' ? 1.25 : 1.5;
+    let dpr = Math.min(window.devicePixelRatio || 1, dprCap);
 
     const resize = () => {
       w = canvas.clientWidth || 1200;
       h = canvas.clientHeight || 720;
-      dpr = Math.min(window.devicePixelRatio || 1, 1.5);
+      dpr = Math.min(window.devicePixelRatio || 1, dprCap);
       canvas.width = Math.round(w * dpr);
       canvas.height = Math.round(h * dpr);
       targetDirtyRef.current = true;
@@ -323,7 +325,8 @@ export const ParticleDissolveStage = memo(function ParticleDissolveStage() {
     const ro = new ResizeObserver(resize);
     ro.observe(canvas);
 
-    const density = Math.min(1.5, Math.max(0.5, particleDensity));
+    const perfScale = performanceMode === 'low' ? 0.5 : performanceMode === 'balanced' ? 0.78 : 1;
+    const density = Math.min(1.5, Math.max(0.4, particleDensity * perfScale));
     const ambientCount = Math.round(1650 * density);
     const textPoolCount = Math.round(2800 * density);
     const warpCount = Math.round(180 * density);
@@ -832,8 +835,9 @@ export const ParticleDissolveStage = memo(function ParticleDissolveStage() {
         if (tp.active) {
           if (settleTimer < tp.assembleDelay) {
             const ang = profile.flowAngle + Math.sin(t * 0.9 + tp.phase) * 0.6;
-            tp.vx = tp.vx * 0.94 + Math.cos(ang) * 45 * dt;
-            tp.vy = tp.vy * 0.94 + Math.sin(ang) * 35 * dt;
+            const dragFast = Math.exp(-dt * 3.7);
+            tp.vx = tp.vx * dragFast + Math.cos(ang) * 45 * dt;
+            tp.vy = tp.vy * dragFast + Math.sin(ang) * 35 * dt;
             tp.x += tp.vx * dt;
             tp.y += tp.vy * dt;
           } else {
@@ -851,8 +855,9 @@ export const ParticleDissolveStage = memo(function ParticleDissolveStage() {
           }
         } else {
           const ang = profile.flowAngle + Math.sin(t * 0.55 + tp.phase) * 0.7;
-          tp.vx = tp.vx * 0.96 + Math.cos(ang) * 32 * dt;
-          tp.vy = tp.vy * 0.96 + Math.sin(ang) * 24 * dt;
+          const dragSlow = Math.exp(-dt * 2.45);
+          tp.vx = tp.vx * dragSlow + Math.cos(ang) * 32 * dt;
+          tp.vy = tp.vy * dragSlow + Math.sin(ang) * 24 * dt;
           tp.x += tp.vx * dt;
           tp.y += tp.vy * dt;
           if (tp.x < -20) tp.x = w + 20;
@@ -923,7 +928,7 @@ export const ParticleDissolveStage = memo(function ParticleDissolveStage() {
       if (rafId) cancelAnimationFrame(rafId);
       ro.disconnect();
     };
-  }, [palette.primary, palette.accent, vibeEnergy, track, isPlaying, beatSync, particleDensity, reducedMotion, profile]);
+  }, [palette.primary, palette.accent, vibeEnergy, track, isPlaying, beatSync, particleDensity, reducedMotion, performanceMode, profile]);
 
   return (
     <div className="relative h-full w-full overflow-hidden bg-[#04050e] select-none">

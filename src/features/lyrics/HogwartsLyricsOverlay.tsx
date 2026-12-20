@@ -15,6 +15,7 @@ export const HogwartsLyricsOverlay = memo(function HogwartsLyricsOverlay() {
 
   const houseOverride = useSonoraStore((s) => s.hogwartsHouseOverride);
   const sortNonce = useSonoraStore((s) => s.hogwartsSortNonce);
+  const reducedMotion = useSonoraStore((s) => s.settings.reducedMotion);
 
   const house = useMemo(
     () => resolveHogwartsHouse(track, houseOverride, sortNonce),
@@ -53,10 +54,10 @@ export const HogwartsLyricsOverlay = memo(function HogwartsLyricsOverlay() {
           <AnimatePresence mode="wait">
             <motion.div
               key={`hw-line-${activeLineIndex}-${activeLine.text}`}
-              initial={{ opacity: 0, y: 10 }}
-              animate={{ opacity: 1, y: 0 }}
-              exit={{ opacity: 0, y: -8 }}
-              transition={{ duration: 0.28, ease: [0.22, 1, 0.36, 1] }}
+              initial={reducedMotion ? { opacity: 0 } : { opacity: 0, y: 10 }}
+              animate={reducedMotion ? { opacity: 1 } : { opacity: 1, y: 0 }}
+              exit={reducedMotion ? { opacity: 0 } : { opacity: 0, y: -8 }}
+              transition={{ duration: reducedMotion ? 0.1 : 0.28, ease: [0.22, 1, 0.36, 1] }}
               style={{ fontFamily: "'Cinzel', 'Playfair Display', serif" }}
               className="flex flex-wrap items-center justify-center gap-x-2.5 gap-y-1 text-[clamp(1.35rem,3vw,2.65rem)] font-bold leading-snug tracking-wide"
             >
@@ -78,7 +79,7 @@ export const HogwartsLyricsOverlay = memo(function HogwartsLyricsOverlay() {
                         : isSung
                           ? `0 0 12px ${house.spellGlow}, 0 2px 8px rgba(0,0,0,0.8)`
                           : '0 2px 10px rgba(0,0,0,0.85)',
-                      transform: isCurrent ? 'scale(1.05)' : 'scale(1)',
+                      transform: isCurrent && !reducedMotion ? 'scale(1.05)' : 'scale(1)',
                     }}
                   >
                     {word}
@@ -127,9 +128,9 @@ export const HogwartsLyricsOverlay = memo(function HogwartsLyricsOverlay() {
       ) : (
         <motion.div
           key={track?.id || 'hogwarts-idle'}
-          initial={{ opacity: 0, y: 12 }}
-          animate={{ opacity: 1, y: 0 }}
-          transition={{ duration: 0.45, ease: [0.22, 1, 0.36, 1] }}
+          initial={reducedMotion ? { opacity: 0 } : { opacity: 0, y: 12 }}
+          animate={reducedMotion ? { opacity: 1 } : { opacity: 1, y: 0 }}
+          transition={{ duration: reducedMotion ? 0.12 : 0.45, ease: [0.22, 1, 0.36, 1] }}
           className="flex max-w-2xl flex-col items-center gap-2.5 rounded-3xl px-8 py-5"
           style={{
             background:
