@@ -53,6 +53,9 @@ const DJModeStage = lazy(() =>
 const PlasmaWaveStage = lazy(() =>
   import('./PlasmaWaveStage').then((m) => ({ default: m.PlasmaWaveStage }))
 );
+const DoomStage = lazy(() =>
+  import('./DoomStage').then((m) => ({ default: m.DoomStage }))
+);
 const LyricCoverStage = lazy(() =>
   import('./LyricCoverStage').then((m) => ({ default: m.LyricCoverStage }))
 );
@@ -154,6 +157,7 @@ export const VisualEngine = memo(function VisualEngine({
     activeMode === 'neon-cards' ||
     activeMode === 'dj' ||
     activeMode === 'plasma-wave' ||
+    activeMode === 'doom' ||
     activeMode === 'lyric-cover' ||
     activeMode === 'desktop-editorial' ||
     activeMode === 'studio-ui' ||
@@ -239,6 +243,7 @@ export const VisualEngine = memo(function VisualEngine({
               {activeMode === 'neon-cards' && <NeonCardsStage />}
               {activeMode === 'dj' && <DJModeStage />}
               {activeMode === 'plasma-wave' && <PlasmaWaveStage />}
+              {activeMode === 'doom' && <DoomStage />}
               {activeMode === 'lyric-cover' && <LyricCoverStage />}
               {activeMode === 'desktop-editorial' && <EditorialOSStage />}
               {activeMode === 'studio-ui' && <StudioUIStage />}

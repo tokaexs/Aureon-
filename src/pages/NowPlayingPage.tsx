@@ -290,6 +290,7 @@ export function NowPlayingPage({ onControl }: NowPlayingPageProps) {
             visualizer === 'neon-cards' ||
             visualizer === 'dj' ||
             visualizer === 'plasma-wave' ||
+            visualizer === 'doom' ||
             visualizer === 'lyric-cover' ||
             visualizer === 'desktop-editorial' ||
             visualizer === 'studio-ui' ||
