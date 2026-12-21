@@ -47,6 +47,7 @@ interface GlassSliderProps {
   max: number;
   step?: number;
   unit?: string;
+  formatValue?: (value: number) => string;
   onChange: (value: number) => void;
   onCommit?: (value: number) => void;
 }
@@ -61,6 +62,7 @@ export const GlassSlider = memo(function GlassSlider({
   max,
   step = 1,
   unit = '%',
+  formatValue,
   onChange,
   onCommit,
 }: GlassSliderProps) {
@@ -74,8 +76,7 @@ export const GlassSlider = memo(function GlassSlider({
           {label}
         </label>
         <span className="rounded-full border border-white/12 bg-white/[0.06] px-2.5 py-0.5 font-mono text-[11px] font-medium text-violet-glow tabular-nums">
-          {value}
-          {unit}
+          {formatValue ? formatValue(value) : `${value}${unit}`}
         </span>
       </div>
 

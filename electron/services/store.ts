@@ -59,6 +59,9 @@ export interface StoredSettings {
   ambientLineIntensity: number;
   ambientLineGlow: number;
   ambientLineFlow: boolean;
+  ambientLineColorMode: 'song' | 'theme' | 'white';
+  ambientLineFlowSpeed: number;
+  ambientLineBeatSync: boolean;
 }
 
 export const DEFAULT_SETTINGS: StoredSettings = {
@@ -76,11 +79,14 @@ export const DEFAULT_SETTINGS: StoredSettings = {
   lyricsProviderUrl: 'https://lrclib.net/api/get',
   enableLicensedLyrics: true,
   ambientLineVisibility: 'fullscreen',
-  ambientLineStyle: 'mist',
-  ambientLineThickness: 4,
+  ambientLineStyle: 'hybrid',
+  ambientLineThickness: 3,
   ambientLineIntensity: 1.0,
-  ambientLineGlow: 0.85,
+  ambientLineGlow: 0.8,
   ambientLineFlow: true,
+  ambientLineColorMode: 'song',
+  ambientLineFlowSpeed: 1.0,
+  ambientLineBeatSync: true,
 };
 
 let cachedSettings: StoredSettings | null = null;
@@ -125,13 +131,33 @@ export function saveSettings(partial: Partial<StoredSettings>): StoredSettings {
     animationIntensity: Math.min(1.5, Math.max(0.25, partial.animationIntensity ?? current.animationIntensity)),
     ambientLineThickness: Math.min(
       24,
-      Math.max(1, Math.round(partial.ambientLineThickness ?? current.ambientLineThickness))
+      Math.max(
+        1,
+        Math.round((partial.ambientLineThickness ?? current.ambientLineThickness) * 2) / 2
+      )
     ),
     ambientLineIntensity: Math.min(
       1.5,
       Math.max(0.25, partial.ambientLineIntensity ?? current.ambientLineIntensity)
     ),
     ambientLineGlow: Math.min(1.5, Math.max(0, partial.ambientLineGlow ?? current.ambientLineGlow)),
+    ambientLineColorMode:
+      partial.ambientLineColorMode === 'song' ||
+      partial.ambientLineColorMode === 'theme' ||
+      partial.ambientLineColorMode === 'white'
+        ? partial.ambientLineColorMode
+        : current.ambientLineColorMode,
+    ambientLineFlowSpeed: Math.min(
+      2.5,
+      Math.max(
+        0.2,
+        Math.round((partial.ambientLineFlowSpeed ?? current.ambientLineFlowSpeed) * 10) / 10
+      )
+    ),
+    ambientLineBeatSync:
+      typeof partial.ambientLineBeatSync === 'boolean'
+        ? partial.ambientLineBeatSync
+        : current.ambientLineBeatSync,
   };
   cachedSettings = next;
   const file = path.join(getDataDir(), 'settings.json');

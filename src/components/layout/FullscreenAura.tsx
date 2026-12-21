@@ -1,14 +1,27 @@
-import { CSSProperties, useEffect, useMemo, useRef, useState } from 'react';
+import { type CSSProperties, useEffect, useMemo, useRef, useState } from 'react';
 import { useSonoraStore } from '@/store/useSonoraStore';
 import { audioEngine } from '@/utils/audioAnalyser';
+import {
+  EDGE_BEAM_GRADIENT,
+  HOLLOW_RING_MASK,
+  resolveEdgeColors,
+  resolveEdgeLightParams,
+  type Rgb,
+} from '@/utils/edgeLight';
 import { resolveHogwartsHouse } from '@/utils/hogwartsHouses';
+import { getLiveProgressMs } from '@/utils/playbackClock';
+import { getBeatState, getSongBpm, getTapBeatOverride } from '@/utils/starBeat';
 
 /**
- * Configurable ambient perimeter edge lighting supporting soft Mist Glow,
- * sharp addressable LED Line strips, or Hybrid (LED + Mist) modes.
+ * Shared app-wide ambient perimeter edge light rendered with the same
+ * 2-layer GPU-composited conic-gradient engine as KineticFlowStage.
+ * Automatically suppressed when KineticFlowStage owns the edge light on
+ * Now Playing / Lyrics routes so there is never a double border.
  */
 export function FullscreenAura() {
+  const route = useSonoraStore((s) => s.route);
   const isFullScreen = useSonoraStore((s) => s.windowState.isFullScreen);
+  const isMaximized = useSonoraStore((s) => s.windowState.isMaximized);
   const visualizer = useSonoraStore((s) => s.visualizer);
   const palette = useSonoraStore((s) => s.palette);
   const isPlaying = useSonoraStore((s) => s.playback.isPlaying);
@@ -19,16 +32,22 @@ export function FullscreenAura() {
   const vibeEnergy = useSonoraStore((s) => s.vibe.energy);
   const beatSync = useSonoraStore((s) => s.beatSync);
   const reducedMotion = useSonoraStore((s) => s.settings.reducedMotion);
+  const performanceMode = useSonoraStore((s) => s.settings.performanceMode);
+  const themePreset = useSonoraStore((s) => s.settings.themePreset);
+
   const [documentVisible, setDocumentVisible] = useState(
     () => typeof document === 'undefined' || document.visibilityState !== 'hidden'
   );
 
   const visibility = useSonoraStore((s) => s.settings.ambientLineVisibility ?? 'fullscreen');
-  const style = useSonoraStore((s) => s.settings.ambientLineStyle ?? 'mist');
-  const thickness = useSonoraStore((s) => s.settings.ambientLineThickness ?? 4);
+  const style = useSonoraStore((s) => s.settings.ambientLineStyle ?? 'hybrid');
+  const thickness = useSonoraStore((s) => s.settings.ambientLineThickness ?? 3);
   const intensity = useSonoraStore((s) => s.settings.ambientLineIntensity ?? 1.0);
-  const glow = useSonoraStore((s) => s.settings.ambientLineGlow ?? 0.85);
+  const glow = useSonoraStore((s) => s.settings.ambientLineGlow ?? 0.8);
   const flow = useSonoraStore((s) => s.settings.ambientLineFlow ?? true);
+  const colorMode = useSonoraStore((s) => s.settings.ambientLineColorMode ?? 'song');
+  const flowSpeed = useSonoraStore((s) => s.settings.ambientLineFlowSpeed ?? 1.0);
+  const ambientBeatSync = useSonoraStore((s) => s.settings.ambientLineBeatSync ?? true);
 
   const auraPalette = useMemo(() => {
     if (visualizer === 'hogwarts') {
@@ -42,10 +61,36 @@ export function FullscreenAura() {
     return palette;
   }, [visualizer, track, hogwartsHouseOverride, hogwartsSortNonce, palette]);
 
+  const suppressedByKinetic =
+    visualizer === 'kinetic-flow' && (route === 'now-playing' || route === 'lyrics');
   const isActive =
-    visibility === 'always' || (visibility === 'fullscreen' && isFullScreen);
+    !suppressedByKinetic &&
+    (visibility === 'always' || (visibility === 'fullscreen' && isFullScreen));
+
+  const edgeParams = resolveEdgeLightParams({
+    style,
+    thickness,
+    intensity,
+    glow,
+    performanceMode,
+  });
 
   const auraRef = useRef<HTMLDivElement | null>(null);
+  const targetColorsRef = useRef<{ primary: Rgb; accent: Rgb }>(
+    resolveEdgeColors({ colorMode, palette: auraPalette, themePreset })
+  );
+  useEffect(() => {
+    targetColorsRef.current = resolveEdgeColors({
+      colorMode,
+      palette: auraPalette,
+      themePreset,
+    });
+  }, [colorMode, auraPalette, themePreset]);
+
+  const configRef = useRef({ flow, flowSpeed, beatSync: ambientBeatSync, intensity });
+  useEffect(() => {
+    configRef.current = { flow, flowSpeed, beatSync: ambientBeatSync, intensity };
+  }, [flow, flowSpeed, ambientBeatSync, intensity]);
 
   useEffect(() => {
     const onVisibilityChange = () => setDocumentVisible(document.visibilityState !== 'hidden');
@@ -55,42 +100,76 @@ export function FullscreenAura() {
 
   useEffect(() => {
     const el = auraRef.current;
-    if (!el) return;
-
-    if (!isActive || !documentVisible || reducedMotion) {
-      el.style.setProperty('--aura-boost', '0');
-      el.style.setProperty('--aura-angle', '125deg');
-      return;
-    }
-
-    if (!beatSync && !flow) {
-      el.style.setProperty('--aura-boost', '0');
-      return;
-    }
+    if (!el || !isActive || !documentVisible) return;
 
     let rafId = 0;
     let lastNow = performance.now();
-    let smooth = 0;
-    let angle = 125;
+    let angleDeg = 24;
+    let bloomEnv = 0;
+    let playFactor = isPlaying ? 1 : 0;
+    const curPrimary: Rgb = [...targetColorsRef.current.primary];
+    const curAccent: Rgb = [...targetColorsRef.current.accent];
 
     const tick = (now: number) => {
-      const dt = Math.min(0.05, (now - lastNow) / 1000);
+      const dt = Math.min(0.05, Math.max(0.001, (now - lastNow) / 1000));
       lastNow = now;
-      const frame = audioEngine.sample(dt, vibeEnergy, trackId, isPlaying);
 
-      if (beatSync) {
-        const target = isPlaying ? frame.beatPulse * 0.68 + frame.bass * 0.32 : 0.08;
-        smooth += (target - smooth) * (1 - Math.exp(-8 * dt));
-        el.style.setProperty('--aura-boost', smooth.toFixed(3));
-      } else {
-        el.style.setProperty('--aura-boost', '0');
+      const cLerp = 1 - Math.exp(-dt * 5.0);
+      const tgtP = targetColorsRef.current.primary;
+      const tgtA = targetColorsRef.current.accent;
+      curPrimary[0] += (tgtP[0] - curPrimary[0]) * cLerp;
+      curPrimary[1] += (tgtP[1] - curPrimary[1]) * cLerp;
+      curPrimary[2] += (tgtP[2] - curPrimary[2]) * cLerp;
+      curAccent[0] += (tgtA[0] - curAccent[0]) * cLerp;
+      curAccent[1] += (tgtA[1] - curAccent[1]) * cLerp;
+      curAccent[2] += (tgtA[2] - curAccent[2]) * cLerp;
+
+      const cfg = configRef.current;
+      const safeInt = Math.min(1.5, Math.max(0.25, cfg.intensity));
+      const speedMult = Math.min(2.5, Math.max(0.2, cfg.flowSpeed));
+      const edgeBeatOn = beatSync && cfg.beatSync;
+
+      const audio = edgeBeatOn ? audioEngine.sample(dt, vibeEnergy, trackId, isPlaying) : null;
+      const tapOverride = edgeBeatOn ? getTapBeatOverride(trackId) : null;
+      const bpm = tapOverride?.bpm ?? getSongBpm(vibeEnergy, trackId);
+      const starBeat = edgeBeatOn
+        ? getBeatState(getLiveProgressMs(), bpm, isPlaying, tapOverride?.phaseAnchorMs ?? 0)
+        : null;
+
+      const rawBass = audio ? audio.bass : 0;
+      const rawBeat = Math.max(
+        audio ? audio.beatPulse : 0,
+        starBeat ? starBeat.beatPulse * (starBeat.isBarDownbeat ? 1.0 : 0.86) : 0
+      );
+
+      playFactor += ((isPlaying ? 1 : 0) - playFactor) * (1 - Math.exp(-dt * 3.0));
+
+      const beatHit = edgeBeatOn && isPlaying ? Math.min(1, rawBeat * 0.85 + rawBass * 0.3) : 0;
+      const bloomRate = beatHit > bloomEnv ? 28 : 3.57;
+      bloomEnv += (beatHit - bloomEnv) * (1 - Math.exp(-dt * bloomRate));
+
+      if (!reducedMotion && cfg.flow) {
+        const beatEnergy = edgeBeatOn ? Math.min(1.15, bloomEnv * 0.85 + rawBass * 0.3) : 0;
+        const baseDegPerSec = (14 + playFactor * (55.4 - 14)) * speedMult;
+        const surgeDegPerSec = edgeBeatOn ? playFactor * 95 * speedMult : 0;
+        angleDeg = (angleDeg + (baseDegPerSec + beatEnergy * surgeDegPerSec) * dt) % 360;
       }
 
-      if (flow) {
-        const degPerSec = isPlaying ? 32 + smooth * 42 + vibeEnergy * 18 : 16;
-        angle = (angle + degPerSec * dt) % 360;
-        el.style.setProperty('--aura-angle', `${angle.toFixed(1)}deg`);
-      }
+      const baseInt = Math.min(1, (0.56 + playFactor * 0.19) * safeInt);
+      const edgeIntensity = reducedMotion
+        ? Math.min(1, 0.75 * safeInt)
+        : Math.min(1, baseInt + (edgeBeatOn ? bloomEnv * 0.28 * safeInt : 0));
+
+      el.style.setProperty('--edge-angle', `${angleDeg.toFixed(2)}deg`);
+      el.style.setProperty(
+        '--edge-c1',
+        `rgb(${Math.round(curPrimary[0])}, ${Math.round(curPrimary[1])}, ${Math.round(curPrimary[2])})`
+      );
+      el.style.setProperty(
+        '--edge-c2',
+        `rgb(${Math.round(curAccent[0])}, ${Math.round(curAccent[1])}, ${Math.round(curAccent[2])})`
+      );
+      el.style.setProperty('--edge-intensity', edgeIntensity.toFixed(3));
 
       rafId = requestAnimationFrame(tick);
     };
@@ -99,36 +178,9 @@ export function FullscreenAura() {
     return () => {
       if (rafId) cancelAnimationFrame(rafId);
     };
-  }, [isActive, documentVisible, reducedMotion, beatSync, flow, isPlaying, trackId, vibeEnergy]);
+  }, [isActive, documentVisible, reducedMotion, beatSync, isPlaying, trackId, vibeEnergy]);
 
-  const showMist = style === 'mist' || style === 'hybrid';
-  const showLed = style === 'led' || style === 'hybrid';
-  const safeThick = Math.min(24, Math.max(1, thickness));
-  const safeGlow = Math.max(0, glow);
-  const safeInt = Math.min(1.5, Math.max(0.25, intensity));
-
-  const ledMaskStyle: CSSProperties = {
-    padding: `${safeThick}px`,
-    WebkitMask:
-      'linear-gradient(#000 0 0) content-box, linear-gradient(#000 0 0)',
-    WebkitMaskComposite: 'xor',
-    mask: 'linear-gradient(#000 0 0) content-box, linear-gradient(#000 0 0)',
-    maskComposite: 'exclude',
-  };
-
-  const innerCoreThick = safeThick >= 6 ? 2 : 1;
-  const innerCoreMaskStyle: CSSProperties = {
-    padding: `${innerCoreThick}px`,
-    WebkitMask:
-      'linear-gradient(#000 0 0) content-box, linear-gradient(#000 0 0)',
-    WebkitMaskComposite: 'xor',
-    mask: 'linear-gradient(#000 0 0) content-box, linear-gradient(#000 0 0)',
-    maskComposite: 'exclude',
-  };
-
-  const mistCornerScale = 1 + (safeThick - 4) * 0.02;
-  const bloomPrimaryPx = Math.round((14 + safeGlow * 54 + safeThick * 1.4));
-  const bloomAccentPx = Math.round((28 + safeGlow * 92 + safeThick * 2.1));
+  const cornerRadius = isFullScreen || isMaximized ? 0 : 8;
 
   return (
     <div
@@ -137,62 +189,54 @@ export function FullscreenAura() {
       className={`pointer-events-none fixed inset-0 z-[5] overflow-hidden transition-opacity duration-500 ease-out ${
         isActive ? 'opacity-100' : 'opacity-0'
       }`}
-      style={{
-        ['--aura-boost' as string]: '0',
-        ['--aura-angle' as string]: '125deg',
-      }}
+      style={
+        {
+          borderRadius: cornerRadius ? `${cornerRadius}px` : 0,
+          '--edge-angle': '24deg',
+          '--edge-c1': `rgb(${targetColorsRef.current.primary.join(', ')})`,
+          '--edge-c2': `rgb(${targetColorsRef.current.accent.join(', ')})`,
+          '--edge-intensity': Math.min(1, edgeParams.baseIntensity).toFixed(3),
+        } as CSSProperties
+      }
     >
-      {/* Mist Glow Layer */}
-      {showMist && (
+      {/* Layer 1 — Wide soft inward colored glow ring (blur wrapper outside mask) */}
+      {isActive && edgeParams.showMist && (
         <div
-          className="absolute -inset-6 will-change-[opacity,transform]"
           style={{
-            opacity: `calc(${(0.38 * safeInt * (style === 'hybrid' ? 0.65 : 1)).toFixed(3)} + var(--aura-boost) * ${(0.34 * safeInt).toFixed(3)})`,
-            transform: `scale(calc(${mistCornerScale.toFixed(3)} + var(--aura-boost) * 0.025))`,
-            background: [
-              `radial-gradient(ellipse 46% 24% at 15% 0%, ${auraPalette.primary}70 0%, transparent 72%)`,
-              `radial-gradient(ellipse 46% 24% at 85% 100%, ${auraPalette.accent}66 0%, transparent 72%)`,
-              `radial-gradient(ellipse 26% 48% at 0% 72%, ${auraPalette.secondary}55 0%, transparent 72%)`,
-              `radial-gradient(ellipse 26% 48% at 100% 28%, ${auraPalette.primary}55 0%, transparent 72%)`,
-            ].join(', '),
+            position: 'absolute',
+            inset: 0,
+            borderRadius: 'inherit',
+            filter: `blur(${edgeParams.mistBlurPx}px)`,
+            opacity: `calc(var(--edge-intensity) * ${edgeParams.mistOpacityFactor.toFixed(3)})`,
             mixBlendMode: 'screen',
           }}
-        />
-      )}
-
-      {/* Outer Neon Bloom Halo */}
-      {safeGlow > 0.01 && (
-        <div
-          className="absolute inset-0"
-          style={{
-            opacity: `calc(${(Math.min(1, 0.34 * safeInt * Math.min(1.25, safeGlow))).toFixed(3)} + var(--aura-boost) * ${(0.38 * safeInt).toFixed(3)})`,
-            boxShadow: `inset 0 0 ${bloomPrimaryPx}px ${auraPalette.primary}66, inset 0 0 ${bloomAccentPx}px ${auraPalette.accent}44`,
-          }}
-        />
-      )}
-
-      {/* Sharp Addressable LED Perimeter Line */}
-      {showLed && (
-        <>
+        >
           <div
-            className="absolute inset-0 will-change-[opacity]"
             style={{
-              ...ledMaskStyle,
-              opacity: `calc(${Math.min(1, 0.72 * safeInt).toFixed(3)} + var(--aura-boost) * 0.28)`,
-              background: `conic-gradient(from var(--aura-angle), ${auraPalette.primary}, ${auraPalette.accent}, ${auraPalette.secondary}, ${auraPalette.primary})`,
+              position: 'absolute',
+              inset: `${edgeParams.mistInsetPx}px`,
+              padding: `${edgeParams.mistPaddingPx}px`,
+              borderRadius: 'inherit',
+              background: EDGE_BEAM_GRADIENT,
+              ...HOLLOW_RING_MASK,
             }}
           />
-          {safeThick >= 3 && (
-            <div
-              className="absolute inset-0"
-              style={{
-                ...innerCoreMaskStyle,
-                opacity: `calc(${Math.min(0.85, 0.48 * safeInt).toFixed(3)} + var(--aura-boost) * 0.28)`,
-                background: 'linear-gradient(135deg, rgba(255,255,255,0.92), rgba(255,255,255,0.45), rgba(255,255,255,0.92))',
-              }}
-            />
-          )}
-        </>
+        </div>
+      )}
+
+      {/* Layer 2 — Crisp LED perimeter filament */}
+      {isActive && edgeParams.showLed && (
+        <div
+          style={{
+            position: 'absolute',
+            inset: 0,
+            padding: `${edgeParams.ledPaddingPx}px`,
+            borderRadius: 'inherit',
+            background: EDGE_BEAM_GRADIENT,
+            ...HOLLOW_RING_MASK,
+            opacity: 'var(--edge-intensity)',
+          }}
+        />
       )}
     </div>
   );

@@ -87,6 +87,7 @@ export type PerformanceMode = 'high' | 'balanced' | 'low';
 
 export type AmbientLineStyle = 'mist' | 'led' | 'hybrid';
 export type AmbientLineVisibility = 'fullscreen' | 'always' | 'off';
+export type AmbientLineColorMode = 'song' | 'theme' | 'white';
 
 export interface ArtworkPalette {
   primary: string;
@@ -202,6 +203,9 @@ export interface SonoraSettings {
   ambientLineIntensity: number; // 0.25 to 1.5
   ambientLineGlow: number; // 0 to 1.5
   ambientLineFlow: boolean;
+  ambientLineColorMode: AmbientLineColorMode;
+  ambientLineFlowSpeed: number; // 0.2 to 2.5
+  ambientLineBeatSync: boolean;
 }
 
 export interface WindowStateInfo {

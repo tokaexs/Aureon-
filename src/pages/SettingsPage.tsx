@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from 'react';
+import { type CSSProperties, useEffect, useRef, useState } from 'react';
 import { LogOut, Shield, Sliders, Sparkles } from 'lucide-react';
 import { GlassActionButton } from '@/components/liquid-glass/glass-action-button';
 import { GlassButton } from '@/components/liquid-glass/glass-button';
@@ -8,7 +8,21 @@ import { toast } from '@/components/liquid-glass/glass-toast';
 import { GlassSlider, GlassSwitch } from '@/components/ui/GlassControls';
 import { getElectronAPI } from '@/services/electronBridge';
 import { useSonoraStore } from '@/store/useSonoraStore';
-import { AmbientLineStyle, AmbientLineVisibility, PerformanceMode, ThemePreset, VisualizerMode } from '@/types/sonora';
+import {
+  AmbientLineColorMode,
+  AmbientLineStyle,
+  AmbientLineVisibility,
+  PerformanceMode,
+  ThemePreset,
+  VisualizerMode,
+} from '@/types/sonora';
+import {
+  EDGE_BEAM_GRADIENT,
+  HOLLOW_RING_MASK,
+  RECOMMENDED_EDGE_LIGHT_DEFAULTS,
+  resolveEdgeColors,
+  resolveEdgeLightParams,
+} from '@/utils/edgeLight';
 import { THEME_REGISTRY } from '@/utils/themeRegistry';
 
 const THEME_PALETTE_OPTIONS: Array<{ value: ThemePreset; label: string }> = [
@@ -50,6 +64,12 @@ const AMBIENT_STYLE_OPTIONS: Array<{ value: AmbientLineStyle; label: string }> =
   { value: 'hybrid', label: 'LED + Mist' },
 ];
 
+const AMBIENT_COLOR_MODE_OPTIONS: Array<{ value: AmbientLineColorMode; label: string }> = [
+  { value: 'song', label: 'Song Palette' },
+  { value: 'theme', label: 'Theme Accent' },
+  { value: 'white', label: 'Pure White' },
+];
+
 export function SettingsPage() {
   const api = getElectronAPI();
   const settings = useSonoraStore((s) => s.settings);
@@ -66,6 +86,53 @@ export function SettingsPage() {
   const [clientIdDraft, setClientIdDraft] = useState(settings.spotifyClientId);
   const [lyricsUrlDraft, setLyricsUrlDraft] = useState(settings.lyricsProviderUrl);
   const debounceRef = useRef<Record<string, number>>({});
+  const previewRef = useRef<HTMLDivElement | null>(null);
+  const flowSpeedRef = useRef(settings.ambientLineFlowSpeed ?? 1.0);
+
+  useEffect(() => {
+    flowSpeedRef.current = settings.ambientLineFlowSpeed ?? 1.0;
+  }, [settings.ambientLineFlowSpeed]);
+
+  useEffect(() => {
+    const el = previewRef.current;
+    const vis = settings.ambientLineVisibility ?? 'fullscreen';
+    const flow = settings.ambientLineFlow ?? true;
+    if (!el || vis === 'off' || !flow || settings.reducedMotion) return;
+
+    let rafId = 0;
+    let lastNow = performance.now();
+    let angle = 24;
+    let hidden = typeof document !== 'undefined' && document.visibilityState === 'hidden';
+
+    const tick = (now: number) => {
+      rafId = 0;
+      if (hidden) return;
+      const dt = Math.min(0.05, Math.max(0.001, (now - lastNow) / 1000));
+      lastNow = now;
+      const speedMult = Math.min(2.5, Math.max(0.2, flowSpeedRef.current));
+      angle = (angle + 55 * speedMult * dt) % 360;
+      el.style.setProperty('--edge-angle', `${angle.toFixed(2)}deg`);
+      rafId = requestAnimationFrame(tick);
+    };
+
+    const onVis = () => {
+      hidden = document.visibilityState === 'hidden';
+      if (hidden && rafId) {
+        cancelAnimationFrame(rafId);
+        rafId = 0;
+      } else if (!hidden && !rafId) {
+        lastNow = performance.now();
+        rafId = requestAnimationFrame(tick);
+      }
+    };
+
+    document.addEventListener('visibilitychange', onVis);
+    rafId = requestAnimationFrame(tick);
+    return () => {
+      if (rafId) cancelAnimationFrame(rafId);
+      document.removeEventListener('visibilitychange', onVis);
+    };
+  }, [settings.ambientLineVisibility, settings.ambientLineFlow, settings.reducedMotion]);
 
   useEffect(() => {
     setClientIdDraft(settings.spotifyClientId);
@@ -111,7 +178,7 @@ export function SettingsPage() {
 
   return (
     <section className="relative z-10 h-full w-full overflow-y-auto px-4 sm:px-6 lg:px-10 xl:px-16 pt-5 pb-44">
-      <div className="mx-auto max-w-3xl space-y-6">
+      <div className="mx-auto max-w-3xl space-y-6 pb-8">
         <div>
           <p className="text-xs font-medium uppercase tracking-[0.3em] text-violet-glow mb-2">
             Preferences
@@ -376,62 +443,95 @@ export function SettingsPage() {
                 Customize the perimeter aura as a soft light mist, a crisp LED strip, or both combined.
               </p>
             </div>
+            <button
+              type="button"
+              onClick={() => void updateSettings(RECOMMENDED_EDGE_LIGHT_DEFAULTS, { persist: true })}
+              className="rounded-full border border-white/12 bg-white/[0.04] px-3 py-1.5 text-xs font-medium text-white/75 transition-colors hover:bg-white/10 hover:text-white"
+              aria-label="Reset ambient edge light defaults"
+            >
+              Reset
+            </button>
           </div>
 
           {/* Live Mini-Preview */}
           {(() => {
-            const pStyle = settings.ambientLineStyle ?? 'mist';
+            const pStyle = settings.ambientLineStyle ?? 'hybrid';
             const pVis = settings.ambientLineVisibility ?? 'fullscreen';
-            const pThick = Math.min(24, Math.max(1, settings.ambientLineThickness ?? 4));
+            const pThick = Math.min(24, Math.max(1, settings.ambientLineThickness ?? 3));
             const pInt = Math.min(1.5, Math.max(0.25, settings.ambientLineIntensity ?? 1.0));
-            const pGlow = Math.min(1.5, Math.max(0, settings.ambientLineGlow ?? 0.85));
-            const showMist = pVis !== 'off' && (pStyle === 'mist' || pStyle === 'hybrid');
-            const showLed = pVis !== 'off' && (pStyle === 'led' || pStyle === 'hybrid');
-            const previewThick = Math.max(1, Math.min(12, Math.round(pThick * 0.65)));
+            const pGlow = Math.min(1.5, Math.max(0, settings.ambientLineGlow ?? 0.8));
+            const pColorMode = settings.ambientLineColorMode ?? 'song';
+            const pParams = resolveEdgeLightParams({
+              style: pStyle,
+              thickness: pThick,
+              intensity: pInt,
+              glow: pGlow,
+              performanceMode: settings.performanceMode,
+            });
+            const showLed = pVis !== 'off' && pParams.showLed;
+            const showMist = pVis !== 'off' && pParams.showMist;
+            const previewThick = Number(Math.max(1, Math.min(8, pParams.ledPaddingPx * 0.8)).toFixed(1));
+            const previewBlurPx = Math.max(5, Math.round(pParams.mistBlurPx * 0.62));
+            const previewMistInset = Math.round(pParams.mistInsetPx * 0.5);
+            const previewMistPad = Math.max(8, Math.round(pParams.mistPaddingPx * 0.58));
+            const { primary: c1, accent: c2 } = resolveEdgeColors({
+              colorMode: pColorMode,
+              palette,
+              themePreset: settings.themePreset,
+            });
+            const displayThick =
+              pStyle === 'mist'
+                ? Math.round(pThick)
+                : Number(Math.min(10, Math.max(1, pThick)).toFixed(1));
             return (
-              <div className="relative h-28 w-full overflow-hidden rounded-2xl border border-white/10 bg-[#05050a] flex items-center justify-center">
+              <div
+                ref={previewRef}
+                className="relative h-28 w-full overflow-hidden rounded-2xl border border-white/10 bg-[#05050a] flex items-center justify-center"
+                style={
+                  {
+                    '--edge-angle': '24deg',
+                    '--edge-c1': `rgb(${c1.join(', ')})`,
+                    '--edge-c2': `rgb(${c2.join(', ')})`,
+                    '--edge-intensity': Math.min(1, pParams.baseIntensity).toFixed(3),
+                  } as CSSProperties
+                }
+              >
                 {showMist && (
-                  <div
-                    className="pointer-events-none absolute -inset-2"
-                    style={{
-                      opacity: Math.min(1, 0.52 * pInt * (pStyle === 'hybrid' ? 0.65 : 1)),
-                      background: [
-                        `radial-gradient(ellipse 48% 36% at 12% 0%, ${palette.primary}99 0%, transparent 72%)`,
-                        `radial-gradient(ellipse 48% 36% at 88% 100%, ${palette.accent}88 0%, transparent 72%)`,
-                        `radial-gradient(ellipse 32% 62% at 0% 72%, ${palette.secondary}77 0%, transparent 72%)`,
-                        `radial-gradient(ellipse 32% 62% at 100% 28%, ${palette.primary}77 0%, transparent 72%)`,
-                      ].join(', '),
-                    }}
-                  />
-                )}
-                {pVis !== 'off' && pGlow > 0.01 && (
                   <div
                     className="pointer-events-none absolute inset-0 rounded-2xl"
                     style={{
-                      opacity: Math.min(1, 0.55 * pInt * Math.min(1.25, pGlow)),
-                      boxShadow: `inset 0 0 ${Math.round(8 + pGlow * 28)}px ${palette.primary}88, inset 0 0 ${Math.round(14 + pGlow * 42)}px ${palette.accent}55`,
+                      filter: `blur(${previewBlurPx}px)`,
+                      opacity: `calc(var(--edge-intensity) * ${pParams.mistOpacityFactor.toFixed(3)})`,
+                      mixBlendMode: 'screen',
                     }}
-                  />
+                  >
+                    <div
+                      style={{
+                        position: 'absolute',
+                        inset: `${previewMistInset}px`,
+                        padding: `${previewMistPad}px`,
+                        borderRadius: 'inherit',
+                        background: EDGE_BEAM_GRADIENT,
+                        ...HOLLOW_RING_MASK,
+                      }}
+                    />
+                  </div>
                 )}
                 {showLed && (
                   <div
                     className="pointer-events-none absolute inset-0 rounded-2xl"
                     style={{
                       padding: `${previewThick}px`,
-                      opacity: Math.min(1, 0.85 * pInt),
-                      background: `conic-gradient(from 125deg, ${palette.primary}, ${palette.accent}, ${palette.secondary}, ${palette.primary})`,
-                      WebkitMask:
-                        'linear-gradient(#000 0 0) content-box, linear-gradient(#000 0 0)',
-                      WebkitMaskComposite: 'xor',
-                      mask: 'linear-gradient(#000 0 0) content-box, linear-gradient(#000 0 0)',
-                      maskComposite: 'exclude',
+                      background: EDGE_BEAM_GRADIENT,
+                      ...HOLLOW_RING_MASK,
+                      opacity: 'var(--edge-intensity)',
                     }}
                   />
                 )}
                 <span className="relative z-10 text-xs font-medium tracking-wider uppercase text-white/60">
                   {pVis === 'off'
                     ? 'Ambient Edge Light Off'
-                    : `${pStyle === 'led' ? 'LED Line' : pStyle === 'hybrid' ? 'LED + Mist' : 'Mist Glow'} • ${pThick}px`}
+                    : `${pStyle === 'led' ? 'LED Line' : pStyle === 'hybrid' ? 'LED + Mist' : 'Mist Glow'} • ${displayThick}px`}
                 </span>
               </div>
             );
@@ -459,36 +559,84 @@ export function SettingsPage() {
                 aria-label="Ambient edge light style"
                 size="sm"
                 wrap
-                value={settings.ambientLineStyle ?? 'mist'}
-                onValueChange={(val) =>
-                  void updateSettings({ ambientLineStyle: val as AmbientLineStyle })
-                }
+                value={settings.ambientLineStyle ?? 'hybrid'}
+                onValueChange={(val) => {
+                  const nextStyle = val as AmbientLineStyle;
+                  const patch: Partial<typeof settings> = { ambientLineStyle: nextStyle };
+                  if (
+                    (nextStyle === 'led' || nextStyle === 'hybrid') &&
+                    (settings.ambientLineThickness ?? 3) > 10
+                  ) {
+                    patch.ambientLineThickness = 3;
+                  }
+                  void updateSettings(patch);
+                }}
                 highlightClassName="bg-violet-600"
                 options={AMBIENT_STYLE_OPTIONS}
               />
             </div>
           </div>
 
-          <div className="space-y-4 pt-1">
-            <GlassSlider
-              label="Line Thickness (px)"
-              min={1}
-              max={24}
-              step={1}
-              value={settings.ambientLineThickness ?? 4}
-              onChange={(val) =>
-                void updateSettings({ ambientLineThickness: Math.round(val) }, { persist: false })
+          <div className="space-y-2">
+            <div className="text-xs font-medium text-white/70">Color Mode</div>
+            <GlassTabs
+              aria-label="Ambient edge light color mode"
+              size="sm"
+              wrap
+              value={settings.ambientLineColorMode ?? 'song'}
+              onValueChange={(val) =>
+                void updateSettings({ ambientLineColorMode: val as AmbientLineColorMode })
               }
-              onCommit={(val) =>
-                void updateSettings({ ambientLineThickness: Math.round(val) }, { persist: true })
-              }
+              highlightClassName="bg-violet-600"
+              options={AMBIENT_COLOR_MODE_OPTIONS}
             />
+          </div>
+
+          <div className="space-y-4 pt-1">
+            {(settings.ambientLineStyle ?? 'hybrid') === 'mist' ? (
+              <GlassSlider
+                label="Glow Width (px)"
+                min={1}
+                max={24}
+                step={1}
+                unit="px"
+                value={Math.round(Math.min(24, Math.max(1, settings.ambientLineThickness ?? 3)))}
+                onChange={(val) =>
+                  void updateSettings({ ambientLineThickness: Math.round(val) }, { persist: false })
+                }
+                onCommit={(val) =>
+                  void updateSettings({ ambientLineThickness: Math.round(val) }, { persist: true })
+                }
+              />
+            ) : (
+              <GlassSlider
+                label="Line Thickness (px)"
+                min={1}
+                max={10}
+                step={0.5}
+                unit="px"
+                value={Math.min(10, Math.max(1, settings.ambientLineThickness ?? 3))}
+                onChange={(val) =>
+                  void updateSettings(
+                    { ambientLineThickness: Number(val.toFixed(1)) },
+                    { persist: false }
+                  )
+                }
+                onCommit={(val) =>
+                  void updateSettings(
+                    { ambientLineThickness: Number(val.toFixed(1)) },
+                    { persist: true }
+                  )
+                }
+              />
+            )}
 
             <GlassSlider
               label="Brightness / Intensity (%)"
               min={25}
               max={150}
               step={5}
+              unit="%"
               value={Math.round((settings.ambientLineIntensity ?? 1.0) * 100)}
               onChange={(val) =>
                 void updateSettings(
@@ -509,7 +657,8 @@ export function SettingsPage() {
               min={0}
               max={150}
               step={5}
-              value={Math.round((settings.ambientLineGlow ?? 0.85) * 100)}
+              unit="%"
+              value={Math.round((settings.ambientLineGlow ?? 0.8) * 100)}
               onChange={(val) =>
                 void updateSettings(
                   { ambientLineGlow: Number((val / 100).toFixed(2)) },
@@ -525,18 +674,57 @@ export function SettingsPage() {
             />
           </div>
 
-          <div className="flex items-center justify-between gap-4 pt-2 border-t border-white/[0.08]">
-            <div className="min-w-0">
-              <div className="text-sm font-medium text-white/90">Color Chase Flow</div>
-              <div className="text-xs text-white/45">
-                Smoothly rotates palette colors around the LED strip perimeter
+          <div className="space-y-4 pt-2 border-t border-white/[0.08]">
+            <div className="flex items-center justify-between gap-4">
+              <div className="min-w-0">
+                <div className="text-sm font-medium text-white/90">Color Chase Flow</div>
+                <div className="text-xs text-white/45">
+                  Smoothly rotates palette colors around the LED strip perimeter
+                </div>
               </div>
+              <GlassSwitch
+                ariaLabel="Color Chase Flow"
+                checked={settings.ambientLineFlow ?? true}
+                onChange={(checked) => void updateSettings({ ambientLineFlow: checked })}
+              />
             </div>
-            <GlassSwitch
-              ariaLabel="Color Chase Flow"
-              checked={settings.ambientLineFlow ?? true}
-              onChange={(checked) => void updateSettings({ ambientLineFlow: checked })}
-            />
+
+            {(settings.ambientLineFlow ?? true) && (
+              <GlassSlider
+                label="Flow Speed"
+                min={0.2}
+                max={2.5}
+                step={0.1}
+                value={settings.ambientLineFlowSpeed ?? 1.0}
+                formatValue={(v) => `${v.toFixed(1)}x`}
+                onChange={(val) =>
+                  void updateSettings(
+                    { ambientLineFlowSpeed: Number(val.toFixed(1)) },
+                    { persist: false }
+                  )
+                }
+                onCommit={(val) =>
+                  void updateSettings(
+                    { ambientLineFlowSpeed: Number(val.toFixed(1)) },
+                    { persist: true }
+                  )
+                }
+              />
+            )}
+
+            <div className="flex items-center justify-between gap-4 pt-2 border-t border-white/[0.08]">
+              <div className="min-w-0">
+                <div className="text-sm font-medium text-white/90">Beat Sync</div>
+                <div className="text-xs text-white/45">
+                  Surges beam speed and bloom flares on kick and bass hits
+                </div>
+              </div>
+              <GlassSwitch
+                ariaLabel="Ambient Edge Light Beat Sync"
+                checked={settings.ambientLineBeatSync ?? true}
+                onChange={(checked) => void updateSettings({ ambientLineBeatSync: checked })}
+              />
+            </div>
           </div>
         </div>
 

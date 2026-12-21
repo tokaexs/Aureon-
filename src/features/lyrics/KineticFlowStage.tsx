@@ -1,24 +1,41 @@
-import { memo, useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { memo, useCallback, useEffect, useMemo, useRef, useState, type CSSProperties } from 'react';
 import { AnimatePresence, motion } from 'framer-motion';
-import { useSyncedLyricIndex } from '@/hooks/useSyncedLyricIndex';
-import { useSonoraStore } from '@/store/useSonoraStore';
-import { audioEngine } from '@/utils/audioAnalyser';
 import {
-  getLiveProgressMs,
-  subscribePlaybackClock,
-} from '@/utils/playbackClock';
-import { LYRIC_LOOKAHEAD_MS } from '@/utils/lyricTimeline';
+  ArrowDown,
+  ArrowUp,
+  Brain,
+  Clock,
+  Eye,
+  Home,
+  Music,
+  Phone,
+  Shirt,
+  type LucideIcon,
+} from 'lucide-react';
 import {
   extractYouTubeVideoId,
   YouTubeVideoBackdrop,
 } from '@/components/visuals/YouTubeVideoBackdrop';
-import { hexToRgb } from '@/utils/starBeat';
+import { useSyncedLyricIndex } from '@/hooks/useSyncedLyricIndex';
+import { useSonoraStore } from '@/store/useSonoraStore';
+import { audioEngine } from '@/utils/audioAnalyser';
+import {
+  EDGE_BEAM_GRADIENT,
+  HOLLOW_RING_MASK,
+  resolveEdgeColors,
+  resolveEdgeLightParams,
+  type Rgb,
+} from '@/utils/edgeLight';
+import { LYRIC_LOOKAHEAD_MS } from '@/utils/lyricTimeline';
+import { getLiveProgressMs, subscribePlaybackClock } from '@/utils/playbackClock';
+import { getBeatState, getSongBpm, getTapBeatOverride } from '@/utils/starBeat';
 
 interface TimedWord {
   id: string;
   text: string;
   cleanKey: string;
   startMs: number;
+  durationSec: number;
   lineTimeMs: number;
   lineIndex: number;
   wordIndex: number;
@@ -33,330 +50,162 @@ interface WarpStreak {
   width: number;
 }
 
-interface LineTrajectory {
-  inX: number;
-  inY: number;
-  inScale: number;
-  inRotate: number;
-  inSkewX: number;
-  outX: number;
-  outY: number;
-  outScale: number;
-  outRotate: number;
-  biasX: number;
-  biasY: number;
+interface TunnelPose {
+  x: number;
+  y: number;
+  scale: number;
+  opacity: number;
+  filter: string;
+  zIndex: number;
 }
 
-interface WordEmojiMatch {
-  main: string;
-  accents: [string, string];
-}
+const STAGGER_PATTERN = [-1, 0.85, -0.55, 1, -0.75, 0.45] as const;
 
-const LINE_TRAJECTORIES: readonly LineTrajectory[] = [
-  // 1. Upper-left diagonal swoop
-  {
-    inX: -155,
-    inY: -105,
-    inScale: 0.28,
-    inRotate: -7,
-    inSkewX: 0,
-    outX: 145,
-    outY: 95,
-    outScale: 2.1,
-    outRotate: 6,
-    biasX: -0.06,
-    biasY: -0.04,
-  },
-  // 2. Upper-right diagonal dive
-  {
-    inX: 155,
-    inY: -105,
-    inScale: 0.28,
-    inRotate: 7,
-    inSkewX: 0,
-    outX: -145,
-    outY: 95,
-    outScale: 2.1,
-    outRotate: -6,
-    biasX: 0.06,
-    biasY: -0.04,
-  },
-  // 3. Rising horizon ascent
-  {
-    inX: 0,
-    inY: 135,
-    inScale: 0.35,
-    inRotate: 0,
-    inSkewX: 0,
-    outX: 0,
-    outY: -125,
-    outScale: 2.2,
-    outRotate: 0,
-    biasX: 0,
-    biasY: 0.06,
-  },
-  // 4. Left-to-right kinetic whip
-  {
-    inX: -210,
-    inY: -18,
-    inScale: 0.52,
-    inRotate: -4,
-    inSkewX: -8,
-    outX: 210,
-    outY: 24,
-    outScale: 2.1,
-    outRotate: 4,
-    biasX: -0.08,
-    biasY: 0,
-  },
-  // 5. Right-to-left kinetic whip
-  {
-    inX: 210,
-    inY: -18,
-    inScale: 0.52,
-    inRotate: 4,
-    inSkewX: 8,
-    outX: -210,
-    outY: 24,
-    outScale: 2.1,
-    outRotate: -4,
-    biasX: 0.08,
-    biasY: 0,
-  },
-  // 6. Classic 3D center tunnel
-  {
-    inX: 0,
-    inY: -135,
-    inScale: 0.24,
-    inRotate: 0,
-    inSkewX: 0,
-    outX: 0,
-    outY: 108,
-    outScale: 2.25,
-    outRotate: 0,
-    biasX: 0,
-    biasY: -0.05,
-  },
-];
+type WordVisual = { kind: 'icon'; icon: LucideIcon } | { kind: 'emoji'; emoji: string };
 
-const EMOJI_MAP: Record<string, WordEmojiMatch> = {
-  up: { main: '⬆️', accents: ['✨', '🚀'] },
-  rise: { main: '⬆️', accents: ['✨', '🌤️'] },
-  high: { main: '⬆️', accents: ['☁️', '✨'] },
-  higher: { main: '⬆️', accents: ['✨', '🕊️'] },
-  down: { main: '⬇️', accents: ['🌊', '💫'] },
-  fall: { main: '⬇️', accents: ['🍂', '💫'] },
-  low: { main: '⬇️', accents: ['🌙', '💧'] },
-  home: { main: '🏠', accents: ['🕯️', '✨'] },
-  house: { main: '🏠', accents: ['✨', '🌿'] },
-  tonight: { main: '🌙', accents: ['✨', '🌌'] },
-  night: { main: '🌙', accents: ['⭐', '🌃'] },
-  midnight: { main: '🌙', accents: ['✨', '🕯️'] },
-  moon: { main: '🌙', accents: ['⭐', '✨'] },
-  sun: { main: '☀️', accents: ['✨', '🌻'] },
-  light: { main: '☀️', accents: ['✨', '💫'] },
-  shine: { main: '☀️', accents: ['✨', '🌟'] },
-  bright: { main: '☀️', accents: ['⚡', '✨'] },
-  love: { main: '❤️‍🔥', accents: ['✨', '💫'] },
-  heart: { main: '❤️‍🔥', accents: ['💓', '✨'] },
-  baby: { main: '💋', accents: ['❤️', '✨'] },
-  kiss: { main: '💋', accents: ['💫', '❤️'] },
-  broken: { main: '💔', accents: ['🥀', '💧'] },
-  hurt: { main: '💔', accents: ['🌧️', '🕯️'] },
-  pain: { main: '💔', accents: ['⚡', '🥀'] },
-  fire: { main: '🔥', accents: ['⚡', '✨'] },
-  burn: { main: '🔥', accents: ['💥', '✨'] },
-  hot: { main: '🔥', accents: ['☀️', '🌶️'] },
-  star: { main: '✨', accents: ['🌟', '🌌'] },
-  stars: { main: '✨', accents: ['🌠', '🌙'] },
-  sky: { main: '✨', accents: ['☁️', '🌌'] },
-  magic: { main: '✨', accents: ['🪄', '💫'] },
-  rain: { main: '🌧️', accents: ['💧', '☔'] },
-  cry: { main: '🌧️', accents: ['💧', '💔'] },
-  tears: { main: '🌧️', accents: ['💧', '🫧'] },
-  ocean: { main: '🌊', accents: ['🐚', '💧'] },
-  wave: { main: '🌊', accents: ['🌀', '💧'] },
-  water: { main: '🌊', accents: ['💧', '✨'] },
-  time: { main: '⏳', accents: ['⌛', '✨'] },
-  wait: { main: '⏳', accents: ['🕰️', '💫'] },
-  forever: { main: '⏳', accents: ['♾️', '✨'] },
-  won: { main: '👑', accents: ['🏆', '✨'] },
-  win: { main: '👑', accents: ['🏆', '🔥'] },
-  crown: { main: '👑', accents: ['💎', '✨'] },
-  king: { main: '👑', accents: ['⚡', '🦁'] },
-  queen: { main: '👑', accents: ['💎', '🌹'] },
-  gold: { main: '👑', accents: ['✨', '💛'] },
-  think: { main: '💭', accents: ['🧠', '✨'] },
-  thinking: { main: '💭', accents: ['💫', '🌙'] },
-  thinkin: { main: '💭', accents: ['💫', '🌙'] },
-  mind: { main: '💭', accents: ['🌀', '✨'] },
-  dream: { main: '💭', accents: ['☁️', '✨'] },
-  eyes: { main: '👀', accents: ['✨', '🔮'] },
-  look: { main: '👀', accents: ['✨', '⚡'] },
-  see: { main: '👀', accents: ['🌟', '💫'] },
-  music: { main: '🎵', accents: ['🎶', '🎧'] },
-  song: { main: '🎵', accents: ['🎶', '✨'] },
-  beat: { main: '🎵', accents: ['🔊', '⚡'] },
-  sing: { main: '🎵', accents: ['🎤', '🎶'] },
-  dance: { main: '🪩', accents: ['💃', '✨'] },
-  party: { main: '🪩', accents: ['🎉', '⚡'] },
-  vibe: { main: '🪩', accents: ['🌊', '✨'] },
-  fly: { main: '🕊️', accents: ['☁️', '✨'] },
-  wings: { main: '🕊️', accents: ['🪽', '✨'] },
-  away: { main: '🕊️', accents: ['💨', '🌌'] },
-  free: { main: '🕊️', accents: ['✨', '🌊'] },
-  diamond: { main: '💎', accents: ['✨', '❄️'] },
-  money: { main: '💎', accents: ['💸', '✨'] },
-  rich: { main: '💎', accents: ['👑', '✨'] },
-  fast: { main: '⚡', accents: ['💨', '🔥'] },
-  run: { main: '⚡', accents: ['💨', '🏃'] },
-  drive: { main: '⚡', accents: ['🏎️', '🌃'] },
-  ride: { main: '⚡', accents: ['🌙', '💨'] },
-  world: { main: '🌍', accents: ['✨', '🌌'] },
-  earth: { main: '🌍', accents: ['🌿', '🌊'] },
-  rose: { main: '🌹', accents: ['🥀', '✨'] },
-  flower: { main: '🌹', accents: ['🌸', '✨'] },
-  bloom: { main: '🌹', accents: ['🌸', '💫'] },
-  angel: { main: '🪽', accents: ['✨', '🤍'] },
-  heaven: { main: '🪽', accents: ['☁️', '✨'] },
-  devil: { main: '😈', accents: ['🔥', '⚡'] },
-  wild: { main: '😈', accents: ['🔥', '🌪️'] },
-  phone: { main: '📱', accents: ['💬', '⚡'] },
-  call: { main: '📱', accents: ['📞', '💫'] },
-  karma: { main: '🌀', accents: ['✨', '🔮'] },
-  fate: { main: '🌀', accents: ['🌙', '✨'] },
-  attention: { main: '🎯', accents: ['⚡', '✨'] },
-  focus: { main: '🎯', accents: ['👀', '⚡'] },
-  ghost: { main: '👻', accents: ['🌫️', '🌙'] },
-  shadow: { main: '👻', accents: ['🖤', '🌙'] },
-  smile: { main: '😊', accents: ['✨', '💛'] },
-  happy: { main: '😊', accents: ['☀️', '✨'] },
+const KEYWORD_VISUAL_MAP: Record<string, WordVisual> = {
+  // Minimal monochrome white icons for directional / structural words
+  up: { kind: 'icon', icon: ArrowUp },
+  rise: { kind: 'icon', icon: ArrowUp },
+  high: { kind: 'icon', icon: ArrowUp },
+  higher: { kind: 'icon', icon: ArrowUp },
+  down: { kind: 'icon', icon: ArrowDown },
+  fall: { kind: 'icon', icon: ArrowDown },
+  low: { kind: 'icon', icon: ArrowDown },
+  home: { kind: 'icon', icon: Home },
+  house: { kind: 'icon', icon: Home },
+  dress: { kind: 'icon', icon: Shirt },
+  shirt: { kind: 'icon', icon: Shirt },
+  coat: { kind: 'icon', icon: Shirt },
+  music: { kind: 'icon', icon: Music },
+  song: { kind: 'icon', icon: Music },
+  beat: { kind: 'icon', icon: Music },
+  sing: { kind: 'icon', icon: Music },
+  eyes: { kind: 'icon', icon: Eye },
+  look: { kind: 'icon', icon: Eye },
+  see: { kind: 'icon', icon: Eye },
+  time: { kind: 'icon', icon: Clock },
+  wait: { kind: 'icon', icon: Clock },
+  forever: { kind: 'icon', icon: Clock },
+  phone: { kind: 'icon', icon: Phone },
+  call: { kind: 'icon', icon: Phone },
+  think: { kind: 'icon', icon: Brain },
+  thinking: { kind: 'icon', icon: Brain },
+  thinkin: { kind: 'icon', icon: Brain },
+  mind: { kind: 'icon', icon: Brain },
+  dream: { kind: 'icon', icon: Brain },
+
+  // Expressive inline emojis for imagery / emotional words
+  love: { kind: 'emoji', emoji: '❤️‍🔥' },
+  heart: { kind: 'emoji', emoji: '❤️‍🔥' },
+  baby: { kind: 'emoji', emoji: '💋' },
+  kiss: { kind: 'emoji', emoji: '💋' },
+  broken: { kind: 'emoji', emoji: '💔' },
+  hurt: { kind: 'emoji', emoji: '💔' },
+  pain: { kind: 'emoji', emoji: '💔' },
+  fire: { kind: 'emoji', emoji: '🔥' },
+  burn: { kind: 'emoji', emoji: '🔥' },
+  hot: { kind: 'emoji', emoji: '🔥' },
+  tonight: { kind: 'emoji', emoji: '🌙' },
+  night: { kind: 'emoji', emoji: '🌙' },
+  midnight: { kind: 'emoji', emoji: '🌙' },
+  moon: { kind: 'emoji', emoji: '🌙' },
+  sun: { kind: 'emoji', emoji: '☀️' },
+  light: { kind: 'emoji', emoji: '☀️' },
+  shine: { kind: 'emoji', emoji: '☀️' },
+  bright: { kind: 'emoji', emoji: '☀️' },
+  star: { kind: 'emoji', emoji: '✨' },
+  stars: { kind: 'emoji', emoji: '✨' },
+  sky: { kind: 'emoji', emoji: '✨' },
+  magic: { kind: 'emoji', emoji: '✨' },
+  karma: { kind: 'emoji', emoji: '✨' },
+  fate: { kind: 'emoji', emoji: '✨' },
+  rain: { kind: 'emoji', emoji: '🌧️' },
+  cry: { kind: 'emoji', emoji: '🌧️' },
+  tears: { kind: 'emoji', emoji: '🌧️' },
+  ocean: { kind: 'emoji', emoji: '🌊' },
+  wave: { kind: 'emoji', emoji: '🌊' },
+  water: { kind: 'emoji', emoji: '🌊' },
+  won: { kind: 'emoji', emoji: '🏆' },
+  win: { kind: 'emoji', emoji: '🏆' },
+  crown: { kind: 'emoji', emoji: '👑' },
+  king: { kind: 'emoji', emoji: '👑' },
+  queen: { kind: 'emoji', emoji: '👑' },
+  gold: { kind: 'emoji', emoji: '👑' },
+  dance: { kind: 'emoji', emoji: '🪩' },
+  party: { kind: 'emoji', emoji: '🪩' },
+  vibe: { kind: 'emoji', emoji: '🪩' },
+  fly: { kind: 'emoji', emoji: '🕊️' },
+  wings: { kind: 'emoji', emoji: '🕊️' },
+  away: { kind: 'emoji', emoji: '🕊️' },
+  free: { kind: 'emoji', emoji: '🕊️' },
+  angel: { kind: 'emoji', emoji: '🪽' },
+  heaven: { kind: 'emoji', emoji: '🪽' },
+  devil: { kind: 'emoji', emoji: '😈' },
+  wild: { kind: 'emoji', emoji: '😈' },
+  diamond: { kind: 'emoji', emoji: '💎' },
+  money: { kind: 'emoji', emoji: '💎' },
+  rich: { kind: 'emoji', emoji: '💎' },
+  fast: { kind: 'emoji', emoji: '⚡' },
+  run: { kind: 'emoji', emoji: '⚡' },
+  drive: { kind: 'emoji', emoji: '⚡' },
+  ride: { kind: 'emoji', emoji: '⚡' },
+  world: { kind: 'emoji', emoji: '🌍' },
+  earth: { kind: 'emoji', emoji: '🌍' },
+  rose: { kind: 'emoji', emoji: '🌹' },
+  flower: { kind: 'emoji', emoji: '🌹' },
+  bloom: { kind: 'emoji', emoji: '🌹' },
+  ghost: { kind: 'emoji', emoji: '👻' },
+  shadow: { kind: 'emoji', emoji: '👻' },
+  smile: { kind: 'emoji', emoji: '😊' },
+  happy: { kind: 'emoji', emoji: '😊' },
 };
 
-function hashTextSeed(input: string): number {
-  let h = 2166136261;
-  for (let i = 0; i < input.length; i++) {
-    h ^= input.charCodeAt(i);
-    h = Math.imul(h, 16777619);
-  }
-  return h >>> 0;
+function getWordVisual(cleanKey: string): WordVisual | null {
+  return KEYWORD_VISUAL_MAP[cleanKey] ?? null;
 }
 
-function getLineTrajectory(lineIndex: number, seed: number): LineTrajectory {
-  return LINE_TRAJECTORIES[Math.abs(lineIndex + seed) % LINE_TRAJECTORIES.length];
+function getWordStagger(wordIdx: number): number {
+  return STAGGER_PATTERN[Math.abs(wordIdx) % STAGGER_PATTERN.length];
 }
 
-function getWordEmoji(cleanKey: string): WordEmojiMatch | null {
-  return EMOJI_MAP[cleanKey] ?? null;
-}
-
-function getTunnelStyle(offset: number, traj: LineTrajectory, wordIdx: number, reducedMotion: boolean) {
-  const swayDir = wordIdx % 2 === 0 ? -1 : 1;
+function getTunnelStyle(
+  offset: number,
+  wordIdx: number,
+  reducedMotion: boolean,
+  performanceMode: 'high' | 'balanced' | 'low'
+): TunnelPose {
   if (reducedMotion) {
     if (offset === 0) {
-      return { y: 0, x: 0, scale: 1, rotate: 0, skewX: 0, opacity: 1, filter: 'blur(0px)', zIndex: 30 };
+      return { x: 0, y: 0, scale: 1, opacity: 1, filter: 'none', zIndex: 30 };
     }
     if (offset === 1) {
-      return { y: -56, x: 0, scale: 0.58, rotate: 0, skewX: 0, opacity: 0.6, filter: 'blur(0px)', zIndex: 20 };
+      return { x: 0, y: -54, scale: 0.58, opacity: 0.56, filter: 'none', zIndex: 20 };
     }
-    return { y: 0, x: 0, scale: 1, rotate: 0, skewX: 0, opacity: 0, filter: 'blur(0px)', zIndex: 10 };
+    return { x: 0, y: 0, scale: 1, opacity: 0, filter: 'none', zIndex: 10 };
   }
+
+  const stagger = getWordStagger(wordIdx);
 
   switch (offset) {
     case -1:
       return {
-        y: traj.outY,
-        x: traj.outX,
-        scale: traj.outScale,
-        rotate: traj.outRotate,
-        skewX: 0,
+        x: stagger * 44,
+        y: 86,
+        scale: 1.9,
         opacity: 0,
-        filter: 'none',
+        filter: performanceMode === 'high' ? 'blur(5px)' : 'none',
         zIndex: 40,
       };
     case 0:
-      return { y: 0, x: 0, scale: 1, rotate: 0, skewX: 0, opacity: 1, filter: 'none', zIndex: 30 };
+      return { x: 0, y: 0, scale: 1, opacity: 1, filter: 'none', zIndex: 30 };
     case 1:
-      return {
-        y: traj.inY * 0.48,
-        x: traj.inX * 0.48 + swayDir * 16,
-        scale: 0.56,
-        rotate: traj.inRotate * 0.5,
-        skewX: traj.inSkewX * 0.45,
-        opacity: 0.68,
-        filter: 'none',
-        zIndex: 20,
-      };
+      return { x: stagger * 38, y: -62, scale: 0.56, opacity: 0.68, filter: 'none', zIndex: 20 };
     case 2:
-      return {
-        y: traj.inY * 0.82,
-        x: traj.inX * 0.82 - swayDir * 14,
-        scale: 0.36,
-        rotate: traj.inRotate * 0.8,
-        skewX: traj.inSkewX * 0.75,
-        opacity: 0.36,
-        filter: 'none',
-        zIndex: 12,
-      };
+      return { x: stagger * 30, y: -112, scale: 0.36, opacity: 0.36, filter: 'none', zIndex: 12 };
     case 3:
     default:
-      return {
-        y: traj.inY * 1.08,
-        x: traj.inX * 1.08 + swayDir * 8,
-        scale: 0.24,
-        rotate: traj.inRotate,
-        skewX: traj.inSkewX,
-        opacity: 0.14,
-        filter: 'none',
-        zIndex: 6,
-      };
-  }
-}
-
-function pointOnPerimeter(dist: number, w: number, h: number, inset: number): { x: number; y: number } {
-  const rw = Math.max(10, w - inset * 2);
-  const rh = Math.max(10, h - inset * 2);
-  const perim = 2 * (rw + rh);
-  const d = ((dist % perim) + perim) % perim;
-
-  if (d < rw) return { x: inset + d, y: inset };
-  if (d < rw + rh) return { x: inset + rw, y: inset + (d - rw) };
-  if (d < 2 * rw + rh) return { x: inset + rw - (d - rw - rh), y: inset + rh };
-  return { x: inset, y: inset + rh - (d - 2 * rw - rh) };
-}
-
-function tracePerimeterSegment(
-  ctx: CanvasRenderingContext2D,
-  startDist: number,
-  endDist: number,
-  w: number,
-  h: number,
-  inset: number
-) {
-  const rw = Math.max(10, w - inset * 2);
-  const rh = Math.max(10, h - inset * 2);
-  const perim = 2 * (rw + rh);
-  const corners = [0, rw, rw + rh, 2 * rw + rh, perim];
-
-  const p0 = pointOnPerimeter(startDist, w, h, inset);
-  ctx.beginPath();
-  ctx.moveTo(p0.x, p0.y);
-
-  let cur = startDist;
-  let guard = 0;
-  while (cur < endDist && guard++ < 8) {
-    const mod = ((cur % perim) + perim) % perim;
-    let nextCornerOffset = perim;
-    for (const c of corners) {
-      if (c > mod + 0.01) {
-        nextCornerOffset = c;
-        break;
-      }
-    }
-    const step = Math.min(endDist - cur, nextCornerOffset - mod);
-    cur += step;
-    const p = pointOnPerimeter(cur, w, h, inset);
-    ctx.lineTo(p.x, p.y);
+      return { x: stagger * 18, y: -158, scale: 0.22, opacity: 0.14, filter: 'none', zIndex: 6 };
   }
 }
 
@@ -369,11 +218,63 @@ export const KineticFlowStage = memo(function KineticFlowStage() {
   const beatSync = useSonoraStore((s) => s.beatSync);
   const reducedMotion = useSonoraStore((s) => s.settings.reducedMotion);
   const performanceMode = useSonoraStore((s) => s.settings.performanceMode);
+  const isFullScreen = useSonoraStore((s) => s.windowState.isFullScreen);
+  const isMaximized = useSonoraStore((s) => s.windowState.isMaximized);
+  const route = useSonoraStore((s) => s.route);
+  const ambientVisibility = useSonoraStore((s) => s.settings.ambientLineVisibility ?? 'fullscreen');
+  const ambientStyle = useSonoraStore((s) => s.settings.ambientLineStyle ?? 'hybrid');
+  const ambientThickness = useSonoraStore((s) => s.settings.ambientLineThickness ?? 3);
+  const ambientIntensity = useSonoraStore((s) => s.settings.ambientLineIntensity ?? 1.0);
+  const ambientGlow = useSonoraStore((s) => s.settings.ambientLineGlow ?? 0.8);
+  const ambientFlow = useSonoraStore((s) => s.settings.ambientLineFlow ?? true);
+  const ambientColorMode = useSonoraStore((s) => s.settings.ambientLineColorMode ?? 'song');
+  const ambientFlowSpeed = useSonoraStore((s) => s.settings.ambientLineFlowSpeed ?? 1.0);
+  const ambientBeatSync = useSonoraStore((s) => s.settings.ambientLineBeatSync ?? true);
+  const themePreset = useSonoraStore((s) => s.settings.themePreset);
+
+  const cornerRadius = isFullScreen || isMaximized ? 0 : 8;
+  const ownsEdgeLight = route === 'now-playing' || route === 'lyrics';
+  const edgeActive =
+    ownsEdgeLight &&
+    (ambientVisibility === 'always' || (ambientVisibility === 'fullscreen' && isFullScreen));
+  const edgeParams = resolveEdgeLightParams({
+    style: ambientStyle,
+    thickness: ambientThickness,
+    intensity: ambientIntensity,
+    glow: ambientGlow,
+    performanceMode,
+  });
 
   const canvasRef = useRef<HTMLCanvasElement | null>(null);
+  const edgeOverlayRef = useRef<HTMLDivElement | null>(null);
   const wordPulseRef = useRef(0);
-  const originBiasRef = useRef<{ x: number; y: number }>({ x: 0, y: 0 });
-  const trackSeed = useMemo(() => hashTextSeed(track?.id || 'kinetic-flow'), [track?.id]);
+  const vanishDriftRef = useRef(0);
+  const edgeConfigRef = useRef({
+    flow: ambientFlow,
+    flowSpeed: ambientFlowSpeed,
+    beatSync: ambientBeatSync,
+    intensity: ambientIntensity,
+    active: edgeActive,
+  });
+  useEffect(() => {
+    edgeConfigRef.current = {
+      flow: ambientFlow,
+      flowSpeed: ambientFlowSpeed,
+      beatSync: ambientBeatSync,
+      intensity: ambientIntensity,
+      active: edgeActive,
+    };
+  }, [ambientFlow, ambientFlowSpeed, ambientBeatSync, ambientIntensity, edgeActive]);
+  const targetColorsRef = useRef<{ primary: Rgb; accent: Rgb }>(
+    resolveEdgeColors({ colorMode: ambientColorMode, palette, themePreset })
+  );
+  useEffect(() => {
+    targetColorsRef.current = resolveEdgeColors({
+      colorMode: ambientColorMode,
+      palette,
+      themePreset,
+    });
+  }, [ambientColorMode, palette, themePreset]);
   const ytVideoId = useMemo(
     () => extractYouTubeVideoId(track?.externalUrl || track?.uri, track?.albumArtUrl),
     [track?.externalUrl, track?.uri, track?.albumArtUrl]
@@ -412,6 +313,7 @@ export const KineticFlowStage = memo(function KineticFlowStage() {
       const totalWeight = Math.max(1, weights.reduce((a, b) => a + b, 0));
 
       let acc = 0;
+      const lineStartIdx = items.length;
       for (let wi = 0; wi < tokens.length; wi++) {
         const tok = tokens[wi];
         const wordStart = Math.round(lineStartMs + (acc / totalWeight) * activeSpanMs);
@@ -422,11 +324,19 @@ export const KineticFlowStage = memo(function KineticFlowStage() {
           text: tok,
           cleanKey,
           startMs: wordStart,
+          durationSec: 0.36,
           lineTimeMs: lineStartMs,
           lineIndex: li,
           wordIndex: runningIdx,
         });
         runningIdx++;
+      }
+
+      const lineEndMs = lineStartMs + activeSpanMs;
+      for (let k = lineStartIdx; k < items.length; k++) {
+        const nextStartMs = k + 1 < items.length ? items[k + 1].startMs : lineEndMs;
+        const durSec = (nextStartMs - items[k].startMs) / 1000;
+        items[k].durationSec = Math.min(1.5, Math.max(0.12, durSec));
       }
     }
     return items;
@@ -452,10 +362,8 @@ export const KineticFlowStage = memo(function KineticFlowStage() {
       const idx = Math.max(0, lo - 1);
       setActiveWordIdx((prev) => {
         if (prev !== idx) {
-          wordPulseRef.current = 0.7;
-          const activeLineIdx = wordTimeline[idx]?.lineIndex ?? 0;
-          const t = getLineTrajectory(activeLineIdx, trackSeed);
-          originBiasRef.current = { x: t.biasX, y: t.biasY };
+          wordPulseRef.current = 0.72;
+          vanishDriftRef.current = getWordStagger(idx) * 0.015;
           return idx;
         }
         return prev;
@@ -463,13 +371,16 @@ export const KineticFlowStage = memo(function KineticFlowStage() {
     };
 
     return subscribePlaybackClock(computeWordIdx);
-  }, [wordTimeline, lyricOffsetMs, trackSeed]);
+  }, [wordTimeline, lyricOffsetMs]);
 
-  const seekToLine = useCallback((timeMs: number | null) => {
-    seekSyncedLine(timeMs);
-  }, [seekSyncedLine]);
+  const seekToLine = useCallback(
+    (timeMs: number | null) => {
+      seekSyncedLine(timeMs);
+    },
+    [seekSyncedLine]
+  );
 
-  // Canvas loop: radial warp streaks + beat-flowing luminous perimeter comets
+  // Layer 2 canvas: calm upper-center radial warp streaks + rAF driver for CSS edge-glow variables
   useEffect(() => {
     const canvas = canvasRef.current;
     if (!canvas) return;
@@ -478,12 +389,11 @@ export const KineticFlowStage = memo(function KineticFlowStage() {
 
     let w = canvas.clientWidth || 1200;
     let h = canvas.clientHeight || 720;
-    let dpr = 1;
+    const dpr = 1;
 
     const resize = () => {
       w = canvas.clientWidth || 1200;
       h = canvas.clientHeight || 720;
-      dpr = 1;
       canvas.width = Math.round(w * dpr);
       canvas.height = Math.round(h * dpr);
     };
@@ -494,23 +404,22 @@ export const KineticFlowStage = memo(function KineticFlowStage() {
     const maxR = Math.hypot(w, h) * 0.65;
     const streaks: WarpStreak[] = Array.from({ length: 55 }, (_, i) => ({
       angle: ((i * 137.508) % 360) * (Math.PI / 180) + (Math.random() - 0.5) * 0.08,
-      dist: 40 + Math.random() * maxR,
-      speed: 85 + Math.random() * 195,
-      len: 10 + Math.random() * 34,
-      alpha: 0.14 + Math.random() * 0.36,
-      width: 0.7 + (i % 3) * 0.38,
+      dist: 36 + Math.random() * maxR,
+      speed: 78 + Math.random() * 175,
+      len: 10 + Math.random() * 28,
+      alpha: 0.12 + Math.random() * 0.28,
+      width: 0.55 + (i % 3) * 0.3,
     }));
-
-    const primaryRgb = hexToRgb(palette.primary, [225, 29, 72]);
-    const accentRgb = hexToRgb(palette.accent, [251, 146, 60]);
 
     let rafId = 0;
     let lastNow = performance.now();
-    let edgePhase = 0;
-    let smoothBiasX = 0;
-    let smoothBiasY = 0;
+    let edgeAngleDeg = 24;
+    let bloomEnv = 0;
+    let playFactor = isPlaying ? 1 : 0;
+    let smoothDriftX = 0;
+    const curPrimary: Rgb = [...targetColorsRef.current.primary];
+    const curAccent: Rgb = [...targetColorsRef.current.accent];
     let hidden = typeof document !== 'undefined' && document.visibilityState === 'hidden';
-    const shadowScale = performanceMode === 'low' ? 0 : performanceMode === 'balanced' ? 0.5 : 1;
 
     const frame = (now: number) => {
       rafId = 0;
@@ -518,38 +427,100 @@ export const KineticFlowStage = memo(function KineticFlowStage() {
       const dt = Math.min(0.05, Math.max(0.001, (now - lastNow) / 1000));
       lastNow = now;
 
-      const audio = beatSync ? audioEngine.sample(dt, vibeEnergy, track?.id, isPlaying) : null;
-      const bp = reducedMotion || !audio ? 0 : audio.beatPulse * 0.72 + audio.bass * 0.28;
-      wordPulseRef.current = Math.max(0, wordPulseRef.current - dt * 2.4);
+      // Smooth ~600ms color transition on song/theme change without restarting rAF loop
+      const cLerp = 1 - Math.exp(-dt * 5.0);
+      const tgtP = targetColorsRef.current.primary;
+      const tgtA = targetColorsRef.current.accent;
+      curPrimary[0] += (tgtP[0] - curPrimary[0]) * cLerp;
+      curPrimary[1] += (tgtP[1] - curPrimary[1]) * cLerp;
+      curPrimary[2] += (tgtP[2] - curPrimary[2]) * cLerp;
+      curAccent[0] += (tgtA[0] - curAccent[0]) * cLerp;
+      curAccent[1] += (tgtA[1] - curAccent[1]) * cLerp;
+      curAccent[2] += (tgtA[2] - curAccent[2]) * cLerp;
 
-      if (!reducedMotion) {
-        const flowSpeed = isPlaying
-          ? 0.24 + bp * 1.45 + wordPulseRef.current * 0.7
-          : 0.08 + bp * 0.25;
-        edgePhase = (edgePhase + dt * flowSpeed) % 1;
+      const audio = beatSync ? audioEngine.sample(dt, vibeEnergy, track?.id, isPlaying) : null;
+      const tapOverride = getTapBeatOverride(track?.id);
+      const bpm = tapOverride?.bpm ?? getSongBpm(vibeEnergy, track?.id);
+      const starBeat = beatSync
+        ? getBeatState(getLiveProgressMs(), bpm, isPlaying, tapOverride?.phaseAnchorMs ?? 0)
+        : null;
+
+      const rawBass = audio ? audio.bass : 0;
+      const rawBeat = Math.max(
+        audio ? audio.beatPulse : 0,
+        starBeat ? starBeat.beatPulse * (starBeat.isBarDownbeat ? 1.0 : 0.86) : 0
+      );
+      const bp = reducedMotion || !beatSync ? 0 : Math.min(1, rawBeat * 0.72 + rawBass * 0.28);
+
+      wordPulseRef.current = Math.max(0, wordPulseRef.current * Math.exp(-dt * 4.5));
+      if (wordPulseRef.current < 0.01) wordPulseRef.current = 0;
+
+      playFactor += ((isPlaying ? 1 : 0) - playFactor) * (1 - Math.exp(-dt * 3.0));
+
+      const edgeCfg = edgeConfigRef.current;
+      const safeInt = Math.min(1.5, Math.max(0.25, edgeCfg.intensity));
+      const edgeSpeedMult = Math.min(2.5, Math.max(0.2, edgeCfg.flowSpeed));
+      const edgeBeatOn = beatSync && edgeCfg.beatSync;
+
+      const edgeBeatHit =
+        edgeBeatOn && isPlaying
+          ? Math.min(1, rawBeat * 0.85 + rawBass * 0.3 + wordPulseRef.current * 0.35)
+          : 0;
+      const bloomRate = edgeBeatHit > bloomEnv ? 28 : 3.57;
+      bloomEnv += (edgeBeatHit - bloomEnv) * (1 - Math.exp(-dt * bloomRate));
+
+      if (!reducedMotion && edgeCfg.flow) {
+        const beatEnergy = edgeBeatOn
+          ? Math.min(1.15, bloomEnv * 0.85 + rawBass * 0.3 + wordPulseRef.current * 0.2)
+          : 0;
+        const baseDegPerSec = (14 + playFactor * (55.4 - 14)) * edgeSpeedMult;
+        const surgeDegPerSec = edgeBeatOn ? playFactor * 95 * edgeSpeedMult : 0;
+        edgeAngleDeg = (edgeAngleDeg + (baseDegPerSec + beatEnergy * surgeDegPerSec) * dt) % 360;
       }
 
-      smoothBiasX += (originBiasRef.current.x - smoothBiasX) * (1 - Math.exp(-5 * dt));
-      smoothBiasY += (originBiasRef.current.y - smoothBiasY) * (1 - Math.exp(-5 * dt));
+      if (edgeCfg.active) {
+        const baseInt = Math.min(1, (0.56 + playFactor * 0.19) * safeInt);
+        const edgeIntensity = reducedMotion
+          ? Math.min(1, 0.75 * safeInt)
+          : Math.min(1, baseInt + (edgeBeatOn ? bloomEnv * 0.28 * safeInt : 0));
+
+        const overlay = edgeOverlayRef.current;
+        if (overlay) {
+          overlay.style.setProperty('--edge-angle', `${edgeAngleDeg.toFixed(2)}deg`);
+          overlay.style.setProperty(
+            '--edge-c1',
+            `rgb(${Math.round(curPrimary[0])}, ${Math.round(curPrimary[1])}, ${Math.round(curPrimary[2])})`
+          );
+          overlay.style.setProperty(
+            '--edge-c2',
+            `rgb(${Math.round(curAccent[0])}, ${Math.round(curAccent[1])}, ${Math.round(curAccent[2])})`
+          );
+          overlay.style.setProperty('--edge-intensity', edgeIntensity.toFixed(3));
+        }
+      }
+
+      smoothDriftX += (vanishDriftRef.current - smoothDriftX) * (1 - Math.exp(-dt * 4.5));
 
       ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
       ctx.clearRect(0, 0, w, h);
 
-      // 1. Directional Radial Warp Speed Streaks
-      const cx = w * (0.5 + smoothBiasX);
-      const cy = h * (0.5 + smoothBiasY);
-      const diagMax = Math.hypot(w, h) * 0.62;
-      const speedMult = reducedMotion ? 0.08 : (isPlaying ? 0.9 + bp * 1.45 : 0.24) + wordPulseRef.current * 0.6;
+      // Subtle radial warp speed streaks from upper-center vanishing point
+      const cx = w * (0.5 + smoothDriftX);
+      const cy = h * 0.36;
+      const diagMax = Math.hypot(w, h) * 0.68;
+      const speedMult = reducedMotion
+        ? 0.06
+        : (isPlaying ? 0.72 + bp * 1.15 : 0.2) + wordPulseRef.current * 0.55;
 
       ctx.lineCap = 'round';
       for (const s of streaks) {
-        s.dist += s.speed * speedMult * (0.45 + (s.dist / diagMax) * 1.45) * dt;
+        s.dist += s.speed * speedMult * (0.42 + (s.dist / diagMax) * 1.4) * dt;
         if (s.dist > diagMax) {
-          s.dist = 32 + Math.random() * 60;
+          s.dist = 28 + Math.random() * 52;
         }
 
         const r1 = s.dist;
-        const r2 = r1 + s.len * (0.65 + (r1 / diagMax) * 1.35) * (1 + bp * 0.45);
+        const r2 = r1 + s.len * (0.62 + (r1 / diagMax) * 1.25) * (1 + bp * 0.32);
         const x1 = cx + Math.cos(s.angle) * r1;
         const y1 = cy + Math.sin(s.angle) * r1;
         const x2 = cx + Math.cos(s.angle) * r2;
@@ -557,84 +528,16 @@ export const KineticFlowStage = memo(function KineticFlowStage() {
 
         const fadeIn = Math.min(1, r1 / 120);
         const fadeOut = Math.max(0, 1 - r1 / diagMax);
-        const a = Math.min(0.54, s.alpha * fadeIn * (0.45 + fadeOut * 0.65) * (0.85 + bp * 0.5));
+        const a = Math.min(0.42, s.alpha * fadeIn * (0.45 + fadeOut * 0.55) * (0.78 + bp * 0.42));
         if (a <= 0.01) continue;
 
-        ctx.strokeStyle = `rgba(255, 255, 255, ${a.toFixed(3)})`;
+        ctx.strokeStyle = `rgba(255, 250, 244, ${a.toFixed(3)})`;
         ctx.lineWidth = s.width;
         ctx.beginPath();
         ctx.moveTo(x1, y1);
         ctx.lineTo(x2, y2);
         ctx.stroke();
       }
-
-      // 2. Soft Diffused Screen-Edge Ambilight Washes (zero hard lines)
-      const offInset = -10;
-      const rw = Math.max(10, w - offInset * 2);
-      const rh = Math.max(10, h - offInset * 2);
-      const perim = 2 * (rw + rh);
-
-      ctx.save();
-      ctx.globalCompositeOperation = 'screen';
-
-      // Subtle continuous ambient edge glow spilling softly inward from off-screen
-      const [pr, pg, pb] = primaryRgb;
-      const [ar, ag, ab] = accentRgb;
-      ctx.shadowColor = `rgba(${pr}, ${pg}, ${pb}, ${(0.42 + bp * 0.28).toFixed(3)})`;
-      ctx.shadowBlur = (44 + bp * 34) * shadowScale;
-      ctx.strokeStyle = `rgba(${pr}, ${pg}, ${pb}, 0.24)`;
-      ctx.lineWidth = 10;
-      ctx.strokeRect(offInset, offInset, rw, rh);
-
-      if (!reducedMotion) {
-        const cometCount = 3;
-        const tailLen = perim * (0.2 + bp * 0.08);
-
-        for (let ci = 0; ci < cometCount; ci++) {
-          const headDist = ((edgePhase + ci / cometCount) % 1) * perim;
-          const tailDist = headDist - tailLen;
-          const [cr, cg, cb] = ci % 2 === 0 ? [pr, pg, pb] : [ar, ag, ab];
-
-          // Tapered multi-step radial glow pools gliding smoothly along the edge
-          const washSteps = 5;
-          for (let wi = 0; wi < washSteps; wi++) {
-            const frac = wi / (washSteps - 1);
-            const envelope = Math.sin(frac * Math.PI);
-            const pt = pointOnPerimeter(tailDist + tailLen * frac, w, h, 0);
-            const bloomR = (150 + envelope * 95) * (1 + bp * 0.35);
-            const alpha = 0.04 + envelope * (0.14 + bp * 0.16);
-
-            const grad = ctx.createRadialGradient(pt.x, pt.y, 0, pt.x, pt.y, bloomR);
-            grad.addColorStop(0, `rgba(${cr}, ${cg}, ${cb}, ${alpha.toFixed(3)})`);
-            grad.addColorStop(0.45, `rgba(${cr}, ${cg}, ${cb}, ${(alpha * 0.42).toFixed(3)})`);
-            grad.addColorStop(1, `rgba(${cr}, ${cg}, ${cb}, 0)`);
-            ctx.fillStyle = grad;
-            ctx.beginPath();
-            ctx.arc(pt.x, pt.y, bloomR, 0, Math.PI * 2);
-            ctx.fill();
-          }
-
-          // Off-screen soft Gaussian shadow surge spilling gently inward
-          ctx.lineJoin = 'round';
-          ctx.lineCap = 'round';
-          tracePerimeterSegment(ctx, tailDist, headDist, w, h, offInset);
-          ctx.shadowColor = `rgba(${cr}, ${cg}, ${cb}, ${(0.7 + bp * 0.3).toFixed(3)})`;
-          ctx.shadowBlur = (48 + bp * 36) * shadowScale;
-          ctx.strokeStyle = `rgba(${cr}, ${cg}, ${cb}, 0.42)`;
-          ctx.lineWidth = 12;
-          ctx.stroke();
-
-          // Warm luminous core aura (off-screen so only feathered light enters)
-          tracePerimeterSegment(ctx, headDist - tailLen * 0.45, headDist, w, h, offInset);
-          ctx.shadowColor = `rgba(255, 255, 255, ${(0.48 + bp * 0.28).toFixed(3)})`;
-          ctx.shadowBlur = (28 + bp * 20) * shadowScale;
-          ctx.strokeStyle = 'rgba(255, 255, 255, 0.34)';
-          ctx.lineWidth = 8;
-          ctx.stroke();
-          ctx.shadowBlur = 0;
-        }
-      }
-      ctx.restore();
 
       rafId = requestAnimationFrame(frame);
     };
@@ -661,7 +564,7 @@ export const KineticFlowStage = memo(function KineticFlowStage() {
       document.removeEventListener('visibilitychange', onVisibility);
       ro.disconnect();
     };
-  }, [beatSync, vibeEnergy, track?.id, isPlaying, reducedMotion, performanceMode, palette.primary, palette.accent]);
+  }, [beatSync, vibeEnergy, track?.id, isPlaying, reducedMotion]);
 
   // Sliding depth window (-1..3) around activeWordIdx
   const visibleTunnelWords = useMemo(() => {
@@ -676,9 +579,14 @@ export const KineticFlowStage = memo(function KineticFlowStage() {
     return out;
   }, [track, wordTimeline, activeWordIdx]);
 
+  const artFilter =
+    performanceMode === 'low'
+      ? 'blur(8px) saturate(1.18) brightness(0.5) contrast(1.06)'
+      : 'blur(16px) saturate(1.28) brightness(0.54) contrast(1.08)';
+
   return (
     <div className="relative h-full w-full overflow-hidden bg-[#06050a] select-none">
-      {/* Layer 1: Live YouTube Video (when playing YT) or Atmospheric Album Art Backdrop */}
+      {/* Layer 1: Live YouTube Video (when playing YT) or Soft Atmospheric Album Art Backdrop */}
       {!(ytVideoId && ytEmbedReady) && (
         <AnimatePresence mode="sync">
           {track?.albumArtUrl ? (
@@ -702,7 +610,7 @@ export const KineticFlowStage = memo(function KineticFlowStage() {
                       scale: { duration: 16, repeat: Infinity, ease: 'easeInOut' },
                     }
               }
-              style={{ filter: 'blur(7px) saturate(1.22) brightness(0.6) contrast(1.12)' }}
+              style={{ filter: artFilter }}
               className="pointer-events-none absolute inset-0 h-full w-full object-cover"
             />
           ) : (
@@ -729,20 +637,77 @@ export const KineticFlowStage = memo(function KineticFlowStage() {
         onReadyChange={setYtEmbedReady}
       />
 
-      {/* Deep cinematic spotlight vignette keeping center glowing behind text */}
+      {/* Deep cinematic spotlight vignette keeping center crisp behind text */}
       <div
         aria-hidden="true"
         style={{
           background:
-            'radial-gradient(ellipse 68% 64% at 50% 48%, rgba(8,6,12,0.12) 0%, rgba(5,4,8,0.68) 68%, rgba(2,2,5,0.94) 100%)',
+            'radial-gradient(ellipse 68% 64% at 50% 48%, rgba(8,6,12,0.14) 0%, rgba(5,4,8,0.68) 68%, rgba(2,2,5,0.92) 100%)',
         }}
-        className="pointer-events-none absolute inset-0"
+        className="pointer-events-none absolute inset-0 z-10"
       />
 
-      {/* Layer 2: Directional Radial Warp Streaks & Beat-Flowing Edge Light Comets */}
+      {/* Layer 2: Upper-Center Radial Warp Streaks */}
       <canvas ref={canvasRef} aria-hidden="true" className="pointer-events-none absolute inset-0 z-20 h-full w-full" />
 
-      {/* Layer 3: Multi-Directional Kinetic Word-by-Word Tunnel with Emoji Shapes */}
+      {/* 2-Layer GPU-Composited Conic-Gradient Flowing Edge Glow (linked to Settings → Ambient Edge Light) */}
+      <div
+        ref={edgeOverlayRef}
+        aria-hidden="true"
+        className={`pointer-events-none absolute inset-0 z-40 overflow-hidden transition-opacity duration-500 ease-out ${
+          edgeActive ? 'opacity-100' : 'opacity-0'
+        }`}
+        style={
+          {
+            borderRadius: cornerRadius ? `${cornerRadius}px` : 'inherit',
+            '--edge-angle': '24deg',
+            '--edge-c1': `rgb(${targetColorsRef.current.primary.join(', ')})`,
+            '--edge-c2': `rgb(${targetColorsRef.current.accent.join(', ')})`,
+            '--edge-intensity': Math.min(1, edgeParams.baseIntensity).toFixed(3),
+          } as CSSProperties
+        }
+      >
+        {/* Layer 1 — Wide soft inward colored glow ring (blur wrapper outside mask so inner edge feathers smoothly) */}
+        {edgeActive && edgeParams.showMist && (
+          <div
+            style={{
+              position: 'absolute',
+              inset: 0,
+              borderRadius: 'inherit',
+              filter: `blur(${edgeParams.mistBlurPx}px)`,
+              opacity: `calc(var(--edge-intensity) * ${edgeParams.mistOpacityFactor.toFixed(3)})`,
+              mixBlendMode: 'screen',
+            }}
+          >
+            <div
+              style={{
+                position: 'absolute',
+                inset: `${edgeParams.mistInsetPx}px`,
+                padding: `${edgeParams.mistPaddingPx}px`,
+                borderRadius: 'inherit',
+                background: EDGE_BEAM_GRADIENT,
+                ...HOLLOW_RING_MASK,
+              }}
+            />
+          </div>
+        )}
+        {/* Layer 2 — Crisp LED perimeter filament */}
+        {edgeActive && edgeParams.showLed && (
+          <div
+            style={{
+              position: 'absolute',
+              inset: 0,
+              padding: `${edgeParams.ledPaddingPx}px`,
+              borderRadius: 'inherit',
+              background: EDGE_BEAM_GRADIENT,
+              ...HOLLOW_RING_MASK,
+              opacity: 'var(--edge-intensity)',
+            }}
+          />
+        )}
+      </div>
+
+      {/* Layer 3: Cohesive 3D Z-Tunnel Word-by-Word Stage with Hybrid Inline Icons & Emojis */}
       {track && (
         <div
           style={{ perspective: '900px' }}
@@ -754,10 +719,36 @@ export const KineticFlowStage = memo(function KineticFlowStage() {
             <div className="relative flex h-56 w-full max-w-4xl items-center justify-center">
               <AnimatePresence initial={false}>
                 {visibleTunnelWords.map(({ word, offset }) => {
-                  const traj = getLineTrajectory(word.lineIndex, trackSeed);
-                  const pose = getTunnelStyle(offset, traj, word.wordIndex, reducedMotion);
-                  const emojiMatch = getWordEmoji(word.cleanKey);
+                  const pose = getTunnelStyle(offset, word.wordIndex, reducedMotion, performanceMode);
+                  const exitPose = getTunnelStyle(-1, word.wordIndex, reducedMotion, performanceMode);
+                  const visual = getWordVisual(word.cleanKey);
                   const isActive = offset === 0;
+                  const isExiting = offset === -1;
+                  const transitionDuration = reducedMotion
+                    ? 0.16
+                    : Math.min(0.32, Math.max(0.14, word.durationSec * 0.85));
+                  const enterStagger = getWordStagger(word.wordIndex);
+
+                  const wordContent = (
+                    <>
+                      <span>{word.text}</span>
+                      {visual?.kind === 'icon' && (
+                        <visual.icon
+                          aria-hidden="true"
+                          strokeWidth={2.2}
+                          className="ml-[0.18em] inline-block h-[0.68em] w-[0.68em] shrink-0 text-white drop-shadow-[0_0_14px_rgba(255,255,255,0.45)]"
+                        />
+                      )}
+                      {visual?.kind === 'emoji' && (
+                        <span
+                          aria-hidden="true"
+                          className="ml-[0.18em] inline-block text-[0.72em] leading-none align-[-0.04em] drop-shadow-[0_0_14px_rgba(255,255,255,0.35)]"
+                        >
+                          {visual.emoji}
+                        </span>
+                      )}
+                    </>
+                  );
 
                   return (
                     <motion.div
@@ -766,21 +757,17 @@ export const KineticFlowStage = memo(function KineticFlowStage() {
                         reducedMotion
                           ? { opacity: 0 }
                           : {
-                              y: traj.inY * 1.18,
-                              x: traj.inX * 1.18,
-                              scale: 0.18,
-                              rotate: traj.inRotate,
-                              skewX: traj.inSkewX,
+                              x: enterStagger * 12,
+                              y: -186,
+                              scale: 0.16,
                               opacity: 0,
-                              filter: 'blur(4px)',
+                              filter: 'none',
                             }
                       }
                       animate={{
-                        y: pose.y,
                         x: pose.x,
+                        y: pose.y,
                         scale: pose.scale,
-                        rotate: pose.rotate,
-                        skewX: pose.skewX,
                         opacity: pose.opacity,
                         filter: pose.filter,
                       }}
@@ -788,82 +775,70 @@ export const KineticFlowStage = memo(function KineticFlowStage() {
                         reducedMotion
                           ? { opacity: 0 }
                           : {
-                              y: traj.outY,
-                              x: traj.outX,
-                              scale: traj.outScale,
-                              rotate: traj.outRotate,
+                              x: exitPose.x,
+                              y: exitPose.y,
+                              scale: exitPose.scale,
                               opacity: 0,
-                              filter: 'blur(16px)',
+                              filter: exitPose.filter,
                             }
                       }
-                      transition={
-                        reducedMotion
-                          ? { duration: 0.18 }
-                          : { duration: 0.36, ease: [0.22, 1, 0.36, 1] }
-                      }
+                      transition={{
+                        duration: transitionDuration,
+                        ease: [0.22, 1, 0.36, 1],
+                      }}
                       style={{ zIndex: pose.zIndex }}
-                      className={`absolute flex items-center justify-center text-center whitespace-nowrap ${
+                      className={`absolute flex items-center justify-center text-center whitespace-nowrap will-change-[transform,opacity] ${
                         isActive ? 'pointer-events-auto' : 'pointer-events-none'
                       }`}
                     >
                       {isActive ? (
+                        <button
+                          type="button"
+                          onClick={() => seekToLine(word.lineTimeMs)}
+                          style={{
+                            fontSize: 'clamp(3.1rem, 8.2vw, 6.2rem)',
+                            textShadow:
+                              '0 0 28px rgba(255,255,255,0.42), 0 0 10px rgba(255,255,255,0.28), 0 10px 30px rgba(0,0,0,0.88), 0 2px 8px rgba(0,0,0,0.9)',
+                          }}
+                          className="inline-flex cursor-pointer items-center justify-center border-0 bg-transparent px-3 py-1 font-extrabold leading-none tracking-[-0.04em] text-white transition-opacity hover:opacity-90 focus:outline-none"
+                        >
+                          {wordContent}
+                        </button>
+                      ) : (
                         <div className="relative flex items-center justify-center">
-                          {/* Floating expressive accent emojis shaping an arc around matched words */}
-                          {emojiMatch && !reducedMotion && (
+                          {/* Lightweight directional zoom-blur echo trails on exit */}
+                          {isExiting && !reducedMotion && performanceMode !== 'low' && (
                             <>
-                              <motion.span
+                              <span
                                 aria-hidden="true"
-                                initial={{ opacity: 0, scale: 0.4, x: 12, y: 10 }}
-                                animate={{ opacity: 0.85, scale: 1, x: -24, y: -26, rotate: -14 }}
-                                transition={{ type: 'spring', stiffness: 320, damping: 18, delay: 0.04 }}
-                                className="pointer-events-none absolute -top-4 -left-7 text-2xl sm:text-3xl drop-shadow-[0_4px_12px_rgba(0,0,0,0.65)]"
+                                style={{
+                                  fontSize: 'clamp(3.1rem, 8.2vw, 6.2rem)',
+                                  transform: `translate3d(${(-exitPose.x * 0.18).toFixed(1)}px, -14px, 0) scale(0.92)`,
+                                }}
+                                className="pointer-events-none absolute inline-flex items-center justify-center px-2 font-bold leading-none tracking-[-0.03em] text-white/26"
                               >
-                                {emojiMatch.accents[0]}
-                              </motion.span>
-                              <motion.span
+                                {wordContent}
+                              </span>
+                              <span
                                 aria-hidden="true"
-                                initial={{ opacity: 0, scale: 0.4, x: -12, y: -10 }}
-                                animate={{ opacity: 0.78, scale: 1, x: 26, y: 20, rotate: 14 }}
-                                transition={{ type: 'spring', stiffness: 320, damping: 18, delay: 0.08 }}
-                                className="pointer-events-none absolute -bottom-3 -right-7 text-xl sm:text-2xl drop-shadow-[0_4px_12px_rgba(0,0,0,0.65)]"
+                                style={{
+                                  fontSize: 'clamp(3.1rem, 8.2vw, 6.2rem)',
+                                  transform: `translate3d(${(-exitPose.x * 0.34).toFixed(1)}px, -28px, 0) scale(0.84)`,
+                                }}
+                                className="pointer-events-none absolute inline-flex items-center justify-center px-2 font-bold leading-none tracking-[-0.03em] text-white/13"
                               >
-                                {emojiMatch.accents[1]}
-                              </motion.span>
+                                {wordContent}
+                              </span>
                             </>
                           )}
 
-                          <button
-                            type="button"
-                            onClick={() => seekToLine(word.lineTimeMs)}
+                          <span
                             style={{ fontSize: 'clamp(3.1rem, 8.2vw, 6.2rem)' }}
-                            className="cursor-pointer border-0 bg-transparent px-3 py-1 font-extrabold leading-none tracking-[-0.04em] text-white drop-shadow-[0_10px_32px_rgba(0,0,0,0.82)] transition-opacity hover:opacity-90 focus:outline-none"
+                            className="inline-flex items-center justify-center px-2 font-bold leading-none tracking-[-0.03em] text-white/90 drop-shadow-[0_6px_18px_rgba(0,0,0,0.65)]"
                           >
-                            <span>{word.text}</span>
-                            {emojiMatch && (
-                              <motion.span
-                                aria-hidden="true"
-                                initial={reducedMotion ? { opacity: 1 } : { scale: 0.5, rotate: -14 }}
-                                animate={reducedMotion ? { opacity: 1 } : { scale: [0.5, 1.18, 1], rotate: [-14, 6, 0] }}
-                                transition={{ duration: 0.34, ease: [0.22, 1, 0.36, 1] }}
-                                className="ml-[0.18em] inline-block text-[0.76em] align-[-0.04em] drop-shadow-[0_4px_16px_rgba(255,255,255,0.4)]"
-                              >
-                                {emojiMatch.main}
-                              </motion.span>
-                            )}
-                          </button>
+                            {wordContent}
+                          </span>
                         </div>
-                      ) : (
-                        <span
-                          style={{ fontSize: 'clamp(3.1rem, 8.2vw, 6.2rem)' }}
-                          className="px-2 font-bold leading-none tracking-[-0.03em] text-white/90 drop-shadow-[0_6px_18px_rgba(0,0,0,0.65)]"
-                        >
-                          <span>{word.text}</span>
-                          {emojiMatch && (
-                            <span aria-hidden="true" className="ml-[0.16em] inline-block text-[0.72em] opacity-85">
-                              {emojiMatch.main}
-                            </span>
-                          )}
-                        </span>
                       )}
                     </motion.div>
                   );

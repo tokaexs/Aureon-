@@ -54,7 +54,17 @@ export function PlaybackDock({ onControl }: PlaybackDockProps) {
         hideInFullscreen ? 'pointer-events-none' : ''
       }`}
     >
-      <div className="glass-surface rounded-[24px] px-4 sm:px-5 py-3">
+      <div
+        className="glass-surface rounded-[24px] px-4 sm:px-5 py-3"
+        style={{
+          background:
+            'color-mix(in srgb, var(--sonora-glass-tint, rgba(10, 9, 16, 0.94)) 55%, rgba(8, 7, 14, 0.96))',
+          backdropFilter: 'blur(28px) saturate(1.35)',
+          WebkitBackdropFilter: 'blur(28px) saturate(1.35)',
+          borderColor: 'rgba(255, 255, 255, 0.12)',
+          boxShadow: '0 24px 60px -14px rgba(0, 0, 0, 0.9)',
+        }}
+      >
         {/* 60fps Smooth Progress Scrubber */}
         <SmoothProgressBar
           durationMs={track?.durationMs ?? 0}
