@@ -11,7 +11,7 @@ export const HogwartsLyricsOverlay = memo(function HogwartsLyricsOverlay() {
     activeLineIndex,
     activeWordIndex,
     seekToLine,
-  } = useSyncedLyricProgress();
+  } = useSyncedLyricProgress({ trackLineProgress: false });
 
   const houseOverride = useSonoraStore((s) => s.hogwartsHouseOverride);
   const sortNonce = useSonoraStore((s) => s.hogwartsSortNonce);

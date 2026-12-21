@@ -7,6 +7,7 @@ import {
   getLiveProgressMs,
   subscribePlaybackClock,
 } from '@/utils/playbackClock';
+import { LYRIC_LOOKAHEAD_MS } from '@/utils/lyricTimeline';
 import {
   extractYouTubeVideoId,
   YouTubeVideoBackdrop,
@@ -367,6 +368,7 @@ export const KineticFlowStage = memo(function KineticFlowStage() {
   const vibeEnergy = useSonoraStore((s) => s.vibe.energy);
   const beatSync = useSonoraStore((s) => s.beatSync);
   const reducedMotion = useSonoraStore((s) => s.settings.reducedMotion);
+  const performanceMode = useSonoraStore((s) => s.settings.performanceMode);
 
   const canvasRef = useRef<HTMLCanvasElement | null>(null);
   const wordPulseRef = useRef(0);
@@ -439,7 +441,7 @@ export const KineticFlowStage = memo(function KineticFlowStage() {
     }
 
     const computeWordIdx = () => {
-      const effectiveMs = getLiveProgressMs() + lyricOffsetMs;
+      const effectiveMs = getLiveProgressMs() + lyricOffsetMs + LYRIC_LOOKAHEAD_MS;
       let lo = 0;
       let hi = wordTimeline.length;
       while (lo < hi) {
@@ -507,9 +509,13 @@ export const KineticFlowStage = memo(function KineticFlowStage() {
     let edgePhase = 0;
     let smoothBiasX = 0;
     let smoothBiasY = 0;
+    let hidden = typeof document !== 'undefined' && document.visibilityState === 'hidden';
+    const shadowScale = performanceMode === 'low' ? 0 : performanceMode === 'balanced' ? 0.5 : 1;
 
     const frame = (now: number) => {
-      const dt = Math.min(0.05, (now - lastNow) / 1000);
+      rafId = 0;
+      if (hidden) return;
+      const dt = Math.min(0.05, Math.max(0.001, (now - lastNow) / 1000));
       lastNow = now;
 
       const audio = beatSync ? audioEngine.sample(dt, vibeEnergy, track?.id, isPlaying) : null;
@@ -575,7 +581,7 @@ export const KineticFlowStage = memo(function KineticFlowStage() {
       const [pr, pg, pb] = primaryRgb;
       const [ar, ag, ab] = accentRgb;
       ctx.shadowColor = `rgba(${pr}, ${pg}, ${pb}, ${(0.42 + bp * 0.28).toFixed(3)})`;
-      ctx.shadowBlur = 44 + bp * 34;
+      ctx.shadowBlur = (44 + bp * 34) * shadowScale;
       ctx.strokeStyle = `rgba(${pr}, ${pg}, ${pb}, 0.24)`;
       ctx.lineWidth = 10;
       ctx.strokeRect(offInset, offInset, rw, rh);
@@ -613,7 +619,7 @@ export const KineticFlowStage = memo(function KineticFlowStage() {
           ctx.lineCap = 'round';
           tracePerimeterSegment(ctx, tailDist, headDist, w, h, offInset);
           ctx.shadowColor = `rgba(${cr}, ${cg}, ${cb}, ${(0.7 + bp * 0.3).toFixed(3)})`;
-          ctx.shadowBlur = 48 + bp * 36;
+          ctx.shadowBlur = (48 + bp * 36) * shadowScale;
           ctx.strokeStyle = `rgba(${cr}, ${cg}, ${cb}, 0.42)`;
           ctx.lineWidth = 12;
           ctx.stroke();
@@ -621,7 +627,7 @@ export const KineticFlowStage = memo(function KineticFlowStage() {
           // Warm luminous core aura (off-screen so only feathered light enters)
           tracePerimeterSegment(ctx, headDist - tailLen * 0.45, headDist, w, h, offInset);
           ctx.shadowColor = `rgba(255, 255, 255, ${(0.48 + bp * 0.28).toFixed(3)})`;
-          ctx.shadowBlur = 28 + bp * 20;
+          ctx.shadowBlur = (28 + bp * 20) * shadowScale;
           ctx.strokeStyle = 'rgba(255, 255, 255, 0.34)';
           ctx.lineWidth = 8;
           ctx.stroke();
@@ -633,12 +639,29 @@ export const KineticFlowStage = memo(function KineticFlowStage() {
       rafId = requestAnimationFrame(frame);
     };
 
-    rafId = requestAnimationFrame(frame);
+    const startLoop = () => {
+      if (!rafId && !hidden) {
+        lastNow = performance.now();
+        rafId = requestAnimationFrame(frame);
+      }
+    };
+    const onVisibility = () => {
+      hidden = document.visibilityState === 'hidden';
+      if (hidden && rafId) {
+        cancelAnimationFrame(rafId);
+        rafId = 0;
+      } else {
+        startLoop();
+      }
+    };
+    document.addEventListener('visibilitychange', onVisibility);
+    startLoop();
     return () => {
       if (rafId) cancelAnimationFrame(rafId);
+      document.removeEventListener('visibilitychange', onVisibility);
       ro.disconnect();
     };
-  }, [beatSync, vibeEnergy, track?.id, isPlaying, reducedMotion, palette.primary, palette.accent]);
+  }, [beatSync, vibeEnergy, track?.id, isPlaying, reducedMotion, performanceMode, palette.primary, palette.accent]);
 
   // Sliding depth window (-1..3) around activeWordIdx
   const visibleTunnelWords = useMemo(() => {

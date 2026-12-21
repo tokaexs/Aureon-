@@ -275,12 +275,12 @@ const THEME_DEFINITIONS: ThemeDefinitionSeed[] = [
 
 const LYRIC_OVERLAY_MODES = new Set<VisualizerMode>([
   'party', 'star', 'particle-dissolve', 'watercolor', 'scrapbook', 'kinetic-flow',
-  'neon-cards', 'lyric-cover', 'desktop-editorial', 'studio-ui', 'code-ide',
+  'neon-cards', 'doom', 'lyric-cover', 'desktop-editorial', 'studio-ui', 'code-ide',
   'crt-code', 'orbit-kinetic', 'hogwarts', 'periodic-table',
 ]);
 const AUDIO_REACTIVE_MODES = new Set<VisualizerMode>([
   'ambient', 'party', 'star', 'universe', 'particle-dissolve', 'kinetic-flow',
-  'neon-cards', 'dj', 'plasma-wave', 'lyric-cover', 'hogwarts', 'periodic-table',
+  'neon-cards', 'dj', 'plasma-wave', 'doom', 'lyric-cover', 'hogwarts', 'periodic-table',
 ]);
 const HIGH_COST_MODES = new Set<VisualizerMode>([
   'party', 'universe', 'hogwarts', 'dj', 'periodic-table', 'desktop-editorial',

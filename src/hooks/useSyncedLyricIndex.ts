@@ -74,6 +74,7 @@ export function useSyncedLyricIndex() {
       });
       const providerApi = activeProvider === 'ytmusic' ? api.ytmusic : api.spotify;
       void providerApi.controlPlayback('seek', clamped);
+      window.dispatchEvent(new CustomEvent('sonora:refresh-playback', { detail: { delayMs: 700 } }));
     },
     [api, activeProvider, lyricOffsetMs, track]
   );

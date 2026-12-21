@@ -10,8 +10,10 @@ export function useLyricsQuery() {
   const lyricsProviderUrl = useSonoraStore((s) => s.settings.lyricsProviderUrl);
 
   return useQuery<LyricsResult | null>({
-    queryKey: ['lyrics', track?.id, track?.durationMs, enableLicensedLyrics, lyricsProviderUrl],
+    queryKey: ['lyrics', track?.id, track?.title, track?.artist, enableLicensedLyrics, lyricsProviderUrl],
     enabled: Boolean(track),
+    placeholderData: (previousData) =>
+      previousData && previousData.trackId === track?.id ? previousData : undefined,
     staleTime: 1000 * 60 * 10,
     gcTime: 1000 * 60 * 30,
     queryFn: async () => {

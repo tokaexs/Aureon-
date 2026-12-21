@@ -221,7 +221,16 @@ interface ProgressSnapshot {
   liveMs: number;
 }
 
-export function useSyncedLyricProgress() {
+export interface UseSyncedLyricProgressOptions {
+  trackLineProgress?: boolean;
+  trackLiveMs?: boolean;
+  progressSteps?: number;
+}
+
+export function useSyncedLyricProgress(options: UseSyncedLyricProgressOptions = {}) {
+  const trackLineProgress = options.trackLineProgress ?? true;
+  const trackLiveMs = options.trackLiveMs ?? false;
+  const progressSteps = Math.max(1, options.progressSteps ?? 12);
   const { data: lyrics, isLoading } = useLyricsQuery();
   const track = useSonoraStore((s) => s.playback.track);
   const activeProvider = useSonoraStore((s) => s.activeProvider);
@@ -254,7 +263,8 @@ export function useSyncedLyricProgress() {
     const compute = () => {
       const rawLiveMs = Math.max(0, getLiveProgressMs());
       const effectiveMs = Math.max(0, rawLiveMs + lyricOffsetMs);
-      const quantizedLiveMs = Math.floor(rawLiveMs / 250) * 250;
+      const shouldTrackLiveMs = trackLiveMs || lines.length === 0;
+      const quantizedLiveMs = shouldTrackLiveMs ? Math.floor(rawLiveMs / 500) * 500 : 0;
       const position = findLyricPosition(lines, effectiveMs, isSynced, LYRIC_LOOKAHEAD_MS);
       lineProgressRef.current = position.lineProgress;
       timeToNextMsRef.current = position.timeToNextMs;
@@ -262,7 +272,9 @@ export function useSyncedLyricProgress() {
       const idx = position.activeIndex;
       // Compatibility value for existing stages. Continuous consumers should
       // paint from lineProgressRef to avoid React work on every animation frame.
-      const quantizedProgress = Math.round(position.lineProgress * 50) / 50;
+      const quantizedProgress = trackLineProgress
+        ? Math.round(position.lineProgress * progressSteps) / progressSteps
+        : 0;
       const wordIdx = computeActiveWordIndex(
         lines[idx]?.words ?? [],
         position.lineProgress
@@ -287,7 +299,7 @@ export function useSyncedLyricProgress() {
     };
 
     return subscribePlaybackClock(compute);
-  }, [lines, isSynced, lyricOffsetMs]);
+  }, [lines, isSynced, lyricOffsetMs, trackLineProgress, trackLiveMs, progressSteps]);
 
   const seekToLine = useCallback(
     (timeMs: number | null) => {
@@ -302,6 +314,7 @@ export function useSyncedLyricProgress() {
       });
       const providerApi = activeProvider === 'ytmusic' ? api.ytmusic : api.spotify;
       void providerApi.controlPlayback('seek', clamped);
+      window.dispatchEvent(new CustomEvent('sonora:refresh-playback', { detail: { delayMs: 700 } }));
     },
     [api, activeProvider, lyricOffsetMs, track]
   );

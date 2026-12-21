@@ -156,7 +156,7 @@ export const OrbitKineticStage = memo(function OrbitKineticStage() {
     activeWordIndex,
     liveMs,
     seekToLine,
-  } = useSyncedLyricProgress();
+  } = useSyncedLyricProgress({ trackLineProgress: false });
 
   const palette = useSonoraStore((s) => s.palette);
   const vibe = useSonoraStore((s) => s.vibe);
@@ -243,35 +243,67 @@ export const OrbitKineticStage = memo(function OrbitKineticStage() {
   );
 
   // 60fps DOM-ref loop driving smooth spiral orbit, metro camera pan & watermark sway
+  const liveLoopRef = useRef({
+    activeLine,
+    allSpiralWords,
+    spiralWindowStart,
+    spiralWindowEnd,
+    isSynced,
+    lyricOffsetMs,
+    displayLinesLength: displayLines.length,
+    hasLyrics: lines.length > 0,
+    totalTrackSpan,
+    reducedMotion,
+    formation,
+  });
+  liveLoopRef.current = {
+    activeLine,
+    allSpiralWords,
+    spiralWindowStart,
+    spiralWindowEnd,
+    isSynced,
+    lyricOffsetMs,
+    displayLinesLength: displayLines.length,
+    hasLyrics: lines.length > 0,
+    totalTrackSpan,
+    reducedMotion,
+    formation,
+  };
+
   useEffect(() => {
     let rafId = 0;
     let last = performance.now();
     let elapsed = 0;
+    let hidden = typeof document !== 'undefined' && document.visibilityState === 'hidden';
+    const initial = liveLoopRef.current;
     let smoothProgress = computeExactLineProgress(
-      activeLine,
-      isSynced,
-      lyricOffsetMs,
-      displayLines.length
+      initial.activeLine,
+      initial.isSynced,
+      initial.lyricOffsetMs,
+      initial.displayLinesLength
     );
     let smoothWordPos = computeContinuousWordPos(
-      allSpiralWords,
-      isSynced,
-      lyricOffsetMs,
-      displayLines.length
+      initial.allSpiralWords,
+      initial.isSynced,
+      initial.lyricOffsetMs,
+      initial.displayLinesLength
     );
 
     const tick = (now: number) => {
-      const dt = Math.min(0.05, (now - last) / 1000);
+      rafId = 0;
+      if (hidden) return;
+      const dt = Math.min(0.05, Math.max(0.001, (now - last) / 1000));
       last = now;
-      if (getPlaybackClockSnapshot().isPlaying || lines.length === 0) {
+      const cur = liveLoopRef.current;
+      if (getPlaybackClockSnapshot().isPlaying || !cur.hasLyrics) {
         elapsed += dt;
       }
 
       const targetP = computeExactLineProgress(
-        activeLine,
-        isSynced,
-        lyricOffsetMs,
-        displayLines.length
+        cur.activeLine,
+        cur.isSynced,
+        cur.lyricOffsetMs,
+        cur.displayLinesLength
       );
       if (Math.abs(targetP - smoothProgress) > 0.6) {
         smoothProgress = targetP;
@@ -280,10 +312,10 @@ export const OrbitKineticStage = memo(function OrbitKineticStage() {
       }
 
       const targetWordPos = computeContinuousWordPos(
-        allSpiralWords,
-        isSynced,
-        lyricOffsetMs,
-        displayLines.length
+        cur.allSpiralWords,
+        cur.isSynced,
+        cur.lyricOffsetMs,
+        cur.displayLinesLength
       );
       if (Math.abs(targetWordPos - smoothWordPos) > 2.8) {
         smoothWordPos = targetWordPos;
@@ -291,25 +323,26 @@ export const OrbitKineticStage = memo(function OrbitKineticStage() {
         smoothWordPos += (targetWordPos - smoothWordPos) * (1 - Math.exp(-12 * dt));
       }
 
-      if (watermarkRef.current && !reducedMotion) {
+      if (watermarkRef.current && !cur.reducedMotion) {
         const sx = Math.sin(elapsed * 0.42) * 16;
         watermarkRef.current.style.transform = `translate3d(${sx.toFixed(2)}px, 0, 0)`;
       }
 
-      if (spiralGroupRef.current && !reducedMotion) {
+      if (spiralGroupRef.current && !cur.reducedMotion) {
         const tilt = Math.sin(elapsed * 0.5) * 3.5 - 5;
         const rot = (elapsed * 9) % 360;
         spiralGroupRef.current.style.transform = `rotate(${tilt.toFixed(2)}deg)`;
         spiralGroupRef.current.dataset.rot = rot.toFixed(1);
       }
 
-      if (formation === 'orbital-rings') {
+      if (cur.formation === 'orbital-rings') {
         const tiltRad = -0.087; // ~ -5 deg
         const cosT = Math.cos(tiltRad);
         const sinT = Math.sin(tiltRad);
 
-        for (let idx = spiralWindowStart; idx < spiralWindowEnd; idx++) {
-          const item = allSpiralWords[idx];
+        for (let idx = cur.spiralWindowStart; idx < cur.spiralWindowEnd; idx++) {
+          const item = cur.allSpiralWords[idx];
+          if (!item) continue;
           const el = spiralWordRefs.current.get(item.id);
           if (!el) continue;
 
@@ -349,7 +382,7 @@ export const OrbitKineticStage = memo(function OrbitKineticStage() {
       }
 
       if (metroRowRef.current) {
-        const panX = -smoothProgress * totalTrackSpan;
+        const panX = -smoothProgress * cur.totalTrackSpan;
         metroRowRef.current.style.transform = `translate3d(${panX.toFixed(2)}px, -50%, 0)`;
       }
 
@@ -360,23 +393,28 @@ export const OrbitKineticStage = memo(function OrbitKineticStage() {
       rafId = requestAnimationFrame(tick);
     };
 
-    rafId = requestAnimationFrame(tick);
+    const startLoop = () => {
+      if (!rafId && !hidden) {
+        last = performance.now();
+        rafId = requestAnimationFrame(tick);
+      }
+    };
+    const onVisibility = () => {
+      hidden = document.visibilityState === 'hidden';
+      if (hidden && rafId) {
+        cancelAnimationFrame(rafId);
+        rafId = 0;
+      } else {
+        startLoop();
+      }
+    };
+    document.addEventListener('visibilitychange', onVisibility);
+    startLoop();
     return () => {
       if (rafId) cancelAnimationFrame(rafId);
+      document.removeEventListener('visibilitychange', onVisibility);
     };
-  }, [
-    activeLine,
-    allSpiralWords,
-    spiralWindowStart,
-    spiralWindowEnd,
-    isSynced,
-    lyricOffsetMs,
-    displayLines.length,
-    lines.length,
-    totalTrackSpan,
-    reducedMotion,
-    formation,
-  ]);
+  }, []);
 
   const safePadding = hideHud ? 'pt-8 pb-8' : 'pt-14 pb-32';
 

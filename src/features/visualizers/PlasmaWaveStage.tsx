@@ -372,6 +372,7 @@ export function PlasmaWaveStage() {
     let last = performance.now();
     let elapsed = 17.3 + Math.random() * 140;
     let uiAccum = 0;
+    let hidden = typeof document !== 'undefined' && document.visibilityState === 'hidden';
 
     const resize = () => {
       const mode = liveRef.current.performanceMode;
@@ -390,7 +391,9 @@ export function PlasmaWaveStage() {
     resize();
 
     const frame = (now: number) => {
-      const dt = Math.min(0.05, (now - last) / 1000);
+      rafId = 0;
+      if (hidden) return;
+      const dt = Math.min(0.05, Math.max(0.001, (now - last) / 1000));
       last = now;
       const { isPlaying: playing, intensity, reducedMotion: rm, theme: targetTheme } = liveRef.current;
 
@@ -398,10 +401,11 @@ export function PlasmaWaveStage() {
       const sample = audioEngine.sample(dt, intensity, undefined, playing);
 
       const bands = sample.bands;
+      const energyDamp = 1 - Math.exp(-dt * 10);
       for (let i = 0; i < 16; i++) {
         const idx = Math.min(bands.length - 1, Math.floor((i / 15) * (bands.length - 1)));
-        const target = playing ? Math.min(1, (bands[idx] ?? 0) * (0.9 + intensity * 0.4)) : 0.16;
-        energy[i] += (target - energy[i]) * Math.min(1, dt * 10);
+        const target = playing ? Math.min(1, ((bands[idx] ?? 0) / 255) * (0.9 + intensity * 0.4)) : 0.16;
+        energy[i] += (target - energy[i]) * energyDamp;
       }
 
       uiAccum += dt;
@@ -410,7 +414,7 @@ export function PlasmaWaveStage() {
         setBeatGlow(playing && !rm ? sample.beatPulse * 0.6 + sample.bass * 0.4 : 0);
       }
 
-      const ck = Math.min(1, dt * 3.5);
+      const ck = 1 - Math.exp(-dt * 3.5);
       lerpVec(curCore, targetTheme.core, ck);
       lerpVec(curA, targetTheme.a, ck);
       lerpVec(curB, targetTheme.b, ck);
@@ -437,9 +441,26 @@ export function PlasmaWaveStage() {
       rafId = requestAnimationFrame(frame);
     };
 
-    rafId = requestAnimationFrame(frame);
+    const startLoop = () => {
+      if (!rafId && !hidden) {
+        last = performance.now();
+        rafId = requestAnimationFrame(frame);
+      }
+    };
+    const onVisibility = () => {
+      hidden = document.visibilityState === 'hidden';
+      if (hidden && rafId) {
+        cancelAnimationFrame(rafId);
+        rafId = 0;
+      } else {
+        startLoop();
+      }
+    };
+    document.addEventListener('visibilitychange', onVisibility);
+    startLoop();
     return () => {
-      cancelAnimationFrame(rafId);
+      if (rafId) cancelAnimationFrame(rafId);
+      document.removeEventListener('visibilitychange', onVisibility);
       observer.disconnect();
       gl.deleteBuffer(buf);
       gl.deleteShader(vs);

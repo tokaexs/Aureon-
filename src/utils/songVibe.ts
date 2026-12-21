@@ -1,4 +1,4 @@
-import { ArtworkPalette, TrackMetadata, VisualizerMode } from '@/types/sonora';
+import { ArtworkPalette, ThemePreset, TrackMetadata, VisualizerMode } from '@/types/sonora';
 
 export type SongMood = 'pop-party' | 'romantic' | 'sad' | 'default';
 
@@ -70,20 +70,11 @@ function classifyHueVibe(r: number, g: number, b: number, energy: number): strin
   return energy > 0.95 ? 'Electric Magenta' : 'Rose Mirage';
 }
 
-function detectSongMood(text: string, energy: number): SongMood {
-  if (
-    /\b(pop|party|dance|club|remix|dj|disco|pulse|rush|fire|burn|hyper|neon|bass|riot|groove|funk|banger|hype|edm|house|techno|trap|hip\s*hop|nach|nacho|bhangra|swag|patola|badshah|diljit|honey\s*singh|raftaar|krsna|divine|karan\s*aujla|ap\s*dhillon|shubh|talwiinder|beats|beat|vibe|bounce|jump|rock|lit|turnt|shot|tequila|vodka|daaru|peg|saturday|weekend|thunder|electric|laser|phonk|afro|reggaeton|rap|drill)\b/.test(
-      text
-    ) ||
-    energy >= 1.04
-  ) {
-    return 'pop-party';
-  }
+function detectSongMood(text: string, visualEnergyHint?: number): SongMood {
   if (
     /\b(sad|cry|tears|broken|alone|lonely|hurt|pain|miss|lost|empty|rain|goodbye|sorry|cold|melancholy|grief|sorrow|dard|judai|tanha|tanhai|udaas|gham|aansu|alvida|bewafa|yaad|khamoshi|faded|numb|acoustic|unplugged|ballad|lullaby)\b/.test(
       text
-    ) ||
-    energy <= 0.72
+    )
   ) {
     return 'sad';
   }
@@ -94,12 +85,21 @@ function detectSongMood(text: string, energy: number): SongMood {
   ) {
     return 'romantic';
   }
+  if (
+    /\b(pop|party|dance|club|remix|dj|disco|pulse|rush|fire|burn|hyper|neon|bass|riot|groove|funk|banger|hype|edm|house|techno|trap|hip\s*hop|nach|nacho|bhangra|swag|patola|badshah|diljit|honey\s*singh|raftaar|krsna|divine|karan\s*aujla|ap\s*dhillon|shubh|talwiinder|beats|beat|vibe|bounce|jump|rock|lit|turnt|shot|tequila|vodka|daaru|peg|saturday|weekend|thunder|electric|laser|phonk|afro|reggaeton|rap|drill)\b/.test(
+      text
+    ) ||
+    (typeof visualEnergyHint === 'number' && visualEnergyHint >= 1.15)
+  ) {
+    return 'pop-party';
+  }
   return 'default';
 }
 
 export function deriveSongVibe(
   track: TrackMetadata | null,
-  palette: ArtworkPalette
+  palette: ArtworkPalette,
+  themePreset: ThemePreset = 'auto'
 ): SongVibeProfile {
   if (!track) {
     return {
@@ -127,26 +127,26 @@ export function deriveSongVibe(
   } else if (track.durationMs > 0) {
     // Shorter upbeat tracks tend toward higher energy; longer tracks toward atmospheric
     const mins = track.durationMs / 60_000;
-    energy = mins < 3.0 ? 1.16 : mins < 3.85 ? 1.05 : mins > 5.0 ? 0.72 : 0.92;
+    energy = mins < 3.0 ? 1.02 : mins < 3.85 ? 0.95 : mins > 5.0 ? 0.74 : 0.88;
   }
 
   if (track.explicit) {
     energy = Math.min(1.3, energy + 0.08);
   }
 
-  const mood = detectSongMood(text, energy);
+  const mood = detectSongMood(text, track.visualEnergyHint);
   const moodPalette = mood !== 'default' ? MOOD_PALETTES[mood] : undefined;
-  const activePalette = moodPalette ?? palette;
+  const useMoodPalette = themePreset === 'auto' && Boolean(moodPalette);
+  const activePalette = useMoodPalette && moodPalette ? moodPalette : palette;
 
   const { r, g, b } = hexToRgb(activePalette.primary);
-  const vibeLabel =
-    mood === 'pop-party'
+  const vibeLabel = useMoodPalette
+    ? mood === 'pop-party'
       ? 'Pop • Red & Black'
       : mood === 'romantic'
         ? 'Romantic • Velvet Wine'
-        : mood === 'sad'
-          ? 'Sad • Midnight Rain'
-          : classifyHueVibe(r, g, b, energy);
+        : 'Sad • Midnight Rain'
+    : classifyHueVibe(r, g, b, energy);
 
   const suggestedVisualizer: VisualizerMode =
     mood === 'pop-party' || energy >= 1.12

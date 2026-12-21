@@ -1,3 +1,4 @@
+import { getElectronAPI } from '@/services/electronBridge';
 import { ArtworkPalette, ThemePreset } from '@/types/sonora';
 import { SongVibeProfile } from '@/utils/songVibe';
 
@@ -111,9 +112,8 @@ function clampColorSaturation(hex: string, maxSaturation = 0.88): string {
   return rgbToHex(clampChannel(color.r), clampChannel(color.g), clampChannel(color.b));
 }
 
-function ensureAccentContrast(hex: string): string {
+function ensureAccentContrast(hex: string, minimumLuminance = 0.16): string {
   const color = hexToRgb(clampColorSaturation(hex));
-  const minimumLuminance = 0.235;
   if (relativeLuminance(color.r, color.g, color.b) >= minimumLuminance) {
     return rgbToHex(color.r, color.g, color.b);
   }
@@ -137,35 +137,21 @@ function ensureAccentContrast(hex: string): string {
 function ensureReadablePalette(palette: ArtworkPalette): ArtworkPalette {
   return {
     ...palette,
-    primary: ensureAccentContrast(palette.primary),
-    secondary: ensureAccentContrast(palette.secondary),
-    accent: ensureAccentContrast(palette.accent),
+    primary: ensureAccentContrast(palette.primary, 0.16),
+    secondary: clampColorSaturation(palette.secondary, 0.9),
+    accent: ensureAccentContrast(palette.accent, 0.18),
     background: clampBackgroundLuminance(palette.background),
   };
 }
 
 const paletteCache = new Map<string, ArtworkPalette>();
 
-export async function extractPaletteFromArtwork(
-  imageUrl: string,
-  preset: ThemePreset = 'dynamic'
-): Promise<ArtworkPalette> {
-  if (preset !== 'dynamic' && preset !== 'auto') {
-    return ensureReadablePalette(PRESET_PALETTES[preset]);
-  }
-
-  if (!imageUrl) {
-    return PRESET_PALETTES['midnight-violet'];
-  }
-
-  const cached = paletteCache.get(imageUrl);
-  if (cached) {
-    return cached;
-  }
-
+function extractFromImageSource(src: string): Promise<ArtworkPalette | null> {
   return new Promise((resolve) => {
     const img = new Image();
-    img.crossOrigin = 'anonymous';
+    if (!src.startsWith('data:')) {
+      img.crossOrigin = 'anonymous';
+    }
     img.onload = () => {
       try {
         const canvas = document.createElement('canvas');
@@ -174,7 +160,7 @@ export async function extractPaletteFromArtwork(
         canvas.height = size;
         const ctx = canvas.getContext('2d');
         if (!ctx) {
-          resolve(PRESET_PALETTES['midnight-violet']);
+          resolve(null);
           return;
         }
         ctx.drawImage(img, 0, 0, size, size);
@@ -193,7 +179,7 @@ export async function extractPaletteFromArtwork(
         }
 
         if (buckets.length < 3) {
-          resolve(PRESET_PALETTES['midnight-violet']);
+          resolve(null);
           return;
         }
 
@@ -218,19 +204,55 @@ export async function extractPaletteFromArtwork(
           background: rgbToHex(primary.r * 0.08, primary.g * 0.08, primary.b * 0.12),
           glow: `rgba(${primary.r}, ${primary.g}, ${primary.b}, 0.45)`,
         });
-        if (paletteCache.size > 60) {
-          const oldest = paletteCache.keys().next().value;
-          if (oldest !== undefined) paletteCache.delete(oldest);
-        }
-        paletteCache.set(imageUrl, result);
         resolve(result);
       } catch {
-        resolve(PRESET_PALETTES['midnight-violet']);
+        resolve(null);
       }
     };
-    img.onerror = () => resolve(PRESET_PALETTES['midnight-violet']);
-    img.src = imageUrl;
+    img.onerror = () => resolve(null);
+    img.src = src;
   });
+}
+
+export async function extractPaletteFromArtwork(
+  imageUrl: string,
+  preset: ThemePreset = 'dynamic'
+): Promise<ArtworkPalette> {
+  if (preset !== 'dynamic' && preset !== 'auto') {
+    return ensureReadablePalette(PRESET_PALETTES[preset]);
+  }
+
+  if (!imageUrl) {
+    return PRESET_PALETTES['midnight-violet'];
+  }
+
+  const cached = paletteCache.get(imageUrl);
+  if (cached) {
+    return cached;
+  }
+
+  let result = await extractFromImageSource(imageUrl);
+  if (!result && imageUrl.startsWith('https://')) {
+    try {
+      const res = await getElectronAPI()?.system.fetchImageDataUrl(imageUrl);
+      if (res?.ok && res.dataUrl) {
+        result = await extractFromImageSource(res.dataUrl);
+      }
+    } catch {
+      // Fall through to default preset below
+    }
+  }
+
+  if (!result) {
+    return PRESET_PALETTES['midnight-violet'];
+  }
+
+  if (paletteCache.size > 60) {
+    const oldest = paletteCache.keys().next().value;
+    if (oldest !== undefined) paletteCache.delete(oldest);
+  }
+  paletteCache.set(imageUrl, result);
+  return result;
 }
 
 export function applyPaletteCssVars(

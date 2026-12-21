@@ -308,7 +308,7 @@ export function DJModeStage() {
             const next = new Array<number>(WAVE_BARS);
             for (let i = 0; i < WAVE_BARS; i++) {
               const idx = Math.min(src.length - 1, Math.floor((i / WAVE_BARS) * src.length));
-              const target = Math.max(0.12, Math.min(1, (src[idx] ?? 0) * 1.15));
+              const target = Math.max(0.12, Math.min(1, ((src[idx] ?? 0) / 255) * 1.15));
               next[i] = prev[i] * 0.55 + target * 0.45;
             }
             return next;

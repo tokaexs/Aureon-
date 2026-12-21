@@ -171,7 +171,7 @@ export const EditorialOSStage = memo(function EditorialOSStage() {
     activeWordIndex,
     liveMs,
     seekToLine,
-  } = useSyncedLyricProgress();
+  } = useSyncedLyricProgress({ progressSteps: 25 });
 
   const palette = useSonoraStore((s) => s.palette);
   const vibe = useSonoraStore((s) => s.vibe);

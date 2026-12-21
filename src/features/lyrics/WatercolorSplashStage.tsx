@@ -177,36 +177,18 @@ export const WatercolorSplashStage = memo(function WatercolorSplashStage() {
     [track?.id, vibeEnergy]
   );
 
-  const trackHasFastLyrics = useMemo(() => {
-    if (!lyrics?.isSynced || lyrics.lines.length < 6) return false;
-    let totalGap = 0;
-    let gapCount = 0;
-    for (let i = 1; i < Math.min(lyrics.lines.length, 28); i++) {
-      const prev = lyrics.lines[i - 1]?.timeMs;
-      const cur = lyrics.lines[i]?.timeMs;
-      if (prev != null && cur != null && cur > prev && cur - prev < 12000) {
-        totalGap += cur - prev;
-        gapCount++;
-      }
-    }
-    return gapCount >= 4 && totalGap / gapCount < 2700;
-  }, [lyrics]);
-
   const resolvedMood = useMemo(() => {
     if (themePreset === 'red-black') return 'pop-party' as const;
     if (themePreset === 'party-prism') return 'party-prism' as const;
     if (themePreset === 'watercolor-classic') return 'default' as const;
     if (themePreset === 'auto') {
-      const isPartySong =
-        mood === 'pop-party' ||
-        (mood === 'default' && (vibeEnergy >= 0.96 || trackHasFastLyrics || profile.watercolorVariant === 'prism-wash'));
-      if (isPartySong) {
+      if (mood === 'pop-party') {
         return profile.seed % 3 === 0 ? ('party-prism' as const) : ('pop-party' as const);
       }
       return mood;
     }
     return 'default' as const;
-  }, [themePreset, mood, vibeEnergy, trackHasFastLyrics, profile.watercolorVariant, profile.seed]);
+  }, [themePreset, mood, profile.seed]);
 
   // Measure lyric pacing so faster lyrics trigger faster, wider paint splashes
   const lyricSpeed = useMemo(() => {

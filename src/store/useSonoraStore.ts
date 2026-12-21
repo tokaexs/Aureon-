@@ -358,8 +358,14 @@ export const useSonoraStore = create<SonoraStoreState>((set, get) => ({
     set({ particleDensity: Math.max(0.5, Math.min(1.5, particleDensity)) }),
 
   setColorLock: (colorLock) => {
-    if (colorLock) paletteRequestToken++;
-    set({ colorLock });
+    if (colorLock) {
+      paletteRequestToken++;
+      set({ colorLock: true });
+      return;
+    }
+    set({ colorLock: false });
+    const art = get().playback.track?.albumArtUrl || '';
+    void get().refreshPaletteForArtwork(art);
   },
 
   setBeatSync: (beatSync) => set({ beatSync }),
@@ -415,12 +421,18 @@ export const useSonoraStore = create<SonoraStoreState>((set, get) => ({
       starFormationOverride: preset.starFormation,
       hogwartsHouseOverride: preset.hogwartsHouse ?? 'auto',
       particleDensity: preset.particleDensity,
-      colorLock: preset.colorLock,
+      colorLock: false,
     });
-    void get().updateSettings({
-      themePreset: preset.themePreset,
-      animationIntensity: preset.animationIntensity,
-    });
+    void (async () => {
+      await get().updateSettings({
+        themePreset: preset.themePreset,
+        animationIntensity: preset.animationIntensity,
+      });
+      if (preset.colorLock) {
+        paletteRequestToken++;
+        set({ colorLock: true });
+      }
+    })();
   },
 
   deleteVisualizerPreset: (id) => {
@@ -580,6 +592,7 @@ export const useSonoraStore = create<SonoraStoreState>((set, get) => ({
 
     const isMateriallyUnchanged =
       prevId === nextId &&
+      prev.track?.albumArtUrl === playback.track?.albumArtUrl &&
       prev.isPlaying === playback.isPlaying &&
       prev.hasActiveDevice === playback.hasActiveDevice &&
       prev.isDemoMode === playback.isDemoMode &&
@@ -594,12 +607,13 @@ export const useSonoraStore = create<SonoraStoreState>((set, get) => ({
       return;
     }
 
+    const artChanged = prev.track?.albumArtUrl !== playback.track?.albumArtUrl;
     set({
       playback,
       ...(typeof playback.shuffleState === 'boolean' ? { shuffleOn: playback.shuffleState } : {}),
       ...(playback.repeatState ? { repeatState: playback.repeatState } : {}),
     });
-    if (playback.track && nextId !== prevId) {
+    if (playback.track && (nextId !== prevId || artChanged)) {
       void get().refreshPaletteForArtwork(playback.track.albumArtUrl || '');
     }
   },
@@ -614,7 +628,11 @@ export const useSonoraStore = create<SonoraStoreState>((set, get) => ({
 
   loadSettings: async () => {
     const api = getElectronAPI();
-    if (!api) return;
+    if (!api) {
+      const art = get().playback.track?.albumArtUrl || '';
+      void get().refreshPaletteForArtwork(art);
+      return;
+    }
     const settings = await api.settings.get();
     set({ settings, visualizer: settings.defaultVisualizer });
     const art = get().playback.track?.albumArtUrl || '';
@@ -631,8 +649,11 @@ export const useSonoraStore = create<SonoraStoreState>((set, get) => ({
       set({ settings: saved });
     }
     if (partial.themePreset) {
+      if (get().colorLock) {
+        set({ colorLock: false });
+      }
       const art = get().playback.track?.albumArtUrl || '';
-      void get().refreshPaletteForArtwork(art);
+      await get().refreshPaletteForArtwork(art);
     }
   },
 
@@ -642,7 +663,7 @@ export const useSonoraStore = create<SonoraStoreState>((set, get) => ({
     const preset = get().settings.themePreset;
     const basePalette = await extractPaletteFromArtwork(artUrl, preset);
     if (requestToken !== paletteRequestToken || get().colorLock) return;
-    const vibe = deriveSongVibe(get().playback.track, basePalette);
+    const vibe = deriveSongVibe(get().playback.track, basePalette, preset);
     const palette = preset === 'auto' && vibe.moodPalette ? vibe.moodPalette : basePalette;
     applyPaletteCssVars(palette, vibe);
     set({ palette, vibe });

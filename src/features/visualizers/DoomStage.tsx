@@ -3,11 +3,6 @@ import { AnimatePresence, motion } from 'framer-motion';
 import { useSyncedLyricIndex } from '@/hooks/useSyncedLyricIndex';
 import { useSonoraStore } from '@/store/useSonoraStore';
 import { audioEngine } from '@/utils/audioAnalyser';
-import {
-  getLiveProgressMs,
-  getPlaybackClockSnapshot,
-  subscribePlaybackClock,
-} from '@/utils/playbackClock';
 
 const VERT_SRC = `
 attribute vec2 aPos;
@@ -313,13 +308,6 @@ void main() {
 }
 `;
 
-const formatTime = (ms: number) => {
-  const totalSec = Math.max(0, Math.floor(ms / 1000));
-  const m = Math.floor(totalSec / 60);
-  const s = totalSec % 60;
-  return `${String(m).padStart(2, '0')}:${String(s).padStart(2, '0')}`;
-};
-
 interface RainDrop {
   x: number;
   y: number;
@@ -347,20 +335,18 @@ export function DoomStage() {
   const rainCanvasRef = useRef<HTMLCanvasElement | null>(null);
   const astrolabeRef = useRef<SVGSVGElement | null>(null);
   const lyricGlowRef = useRef<HTMLDivElement | null>(null);
-  const timeTextRef = useRef<HTMLSpanElement | null>(null);
-  const progressBarRef = useRef<HTMLDivElement | null>(null);
   const apparitionWrapRef = useRef<HTMLDivElement | null>(null);
   const flashRef = useRef(0);
 
   const track = useSonoraStore((s) => s.playback.track);
   const isPlaying = useSonoraStore((s) => s.playback.isPlaying);
-  const durationMs = useSonoraStore((s) => s.playback.track?.durationMs ?? 0);
+  const palette = useSonoraStore((s) => s.palette);
   const animationIntensity = useSonoraStore((s) => s.settings.animationIntensity);
   const reducedMotion = useSonoraStore((s) => s.settings.reducedMotion);
   const performanceMode = useSonoraStore((s) => s.settings.performanceMode);
 
   const [apparitionIdx, setApparitionIdx] = useState(() => persistedApparitionIdx);
-  const { lyrics, activeIndex } = useSyncedLyricIndex();
+  const { lyrics, activeIndex, seekToLine } = useSyncedLyricIndex();
 
   useEffect(() => {
     let timerId = 0;
@@ -377,45 +363,6 @@ export function DoomStage() {
     scheduleNext();
     return () => window.clearTimeout(timerId);
   }, []);
-
-  // Direct DOM clock updates — zero React re-renders while music plays
-  useEffect(() => {
-    const dur = durationMs;
-    let lastSec = -1;
-    const sync = () => {
-      const ms = getLiveProgressMs();
-      const pct = dur > 0 ? Math.min(1, Math.max(0, ms / dur)) : 0;
-      if (progressBarRef.current) {
-        progressBarRef.current.style.transform = `scaleX(${pct.toFixed(4)})`;
-      }
-      const sec = Math.floor(ms / 1000);
-      if (sec !== lastSec && timeTextRef.current) {
-        lastSec = sec;
-        timeTextRef.current.textContent = `${formatTime(ms)} / ${formatTime(dur)}`;
-      }
-    };
-    sync();
-    let rafId = 0;
-    let last = 0;
-    const loop = (now: number) => {
-      if (now - last >= 120) {
-        last = now;
-        sync();
-      }
-      rafId = getPlaybackClockSnapshot().isPlaying ? requestAnimationFrame(loop) : 0;
-    };
-    const kick = () => {
-      sync();
-      if (rafId) cancelAnimationFrame(rafId);
-      if (getPlaybackClockSnapshot().isPlaying) rafId = requestAnimationFrame(loop);
-    };
-    kick();
-    const unsub = subscribePlaybackClock(kick);
-    return () => {
-      unsub();
-      if (rafId) cancelAnimationFrame(rafId);
-    };
-  }, [track?.id, durationMs]);
 
   const liveRef = useRef({
     isPlaying,
@@ -489,11 +436,12 @@ export function DoomStage() {
     const uBoltX = gl.getUniformLocation(prog, 'uBoltX');
     const uBoltSeed = gl.getUniformLocation(prog, 'uBoltSeed');
 
-    let energy = new Float32Array(16);
+    const energy = new Float32Array(16);
     let rafId = 0;
     let last = performance.now();
     let elapsed = 31.4 + Math.random() * 140;
     let smoothPulse = 0;
+    let hidden = typeof document !== 'undefined' && document.visibilityState === 'hidden';
 
     // Thunder scheduling
     const strike = { t: 99, sinceLast: 6, x: 0, seed: 1, hidden: false };
@@ -516,7 +464,9 @@ export function DoomStage() {
     resize();
 
     const frame = (now: number) => {
-      const dt = Math.min(0.05, (now - last) / 1000);
+      rafId = 0;
+      if (hidden) return;
+      const dt = Math.min(0.05, Math.max(0.001, (now - last) / 1000));
       last = now;
       const { isPlaying: playing, intensity, reducedMotion: rm } = liveRef.current;
 
@@ -524,10 +474,11 @@ export function DoomStage() {
       const sample = audioEngine.sample(dt, intensity, undefined, playing);
 
       const bands = sample.bands;
+      const energyDamp = 1 - Math.exp(-dt * 10);
       for (let i = 0; i < 16; i++) {
         const idx = Math.min(bands.length - 1, Math.floor((i / 15) * (bands.length - 1)));
-        const target = playing ? Math.min(1, (bands[idx] ?? 0) * (0.88 + intensity * 0.36)) : 0.14;
-        energy[i] += (target - energy[i]) * Math.min(1, dt * 10);
+        const target = playing ? Math.min(1, ((bands[idx] ?? 0) / 255) * (0.88 + intensity * 0.36)) : 0.14;
+        energy[i] += (target - energy[i]) * energyDamp;
       }
 
       // Thunder scheduling (only fires while the song is actively playing)
@@ -570,7 +521,7 @@ export function DoomStage() {
         playing && !rm ? sample.beatPulse * 0.5 + sample.bass * 0.5 : 0,
         flash * (rm ? 0.3 : 0.75)
       );
-      smoothPulse += (targetPulse - smoothPulse) * Math.min(1, dt * 8);
+      smoothPulse += (targetPulse - smoothPulse) * (1 - Math.exp(-dt * 8));
       if (astrolabeRef.current) {
         astrolabeRef.current.style.transform = `scale3d(${(1 + smoothPulse * 0.024).toFixed(4)}, ${(1 + smoothPulse * 0.024).toFixed(4)}, 1)`;
       }
@@ -598,9 +549,26 @@ export function DoomStage() {
       rafId = requestAnimationFrame(frame);
     };
 
-    rafId = requestAnimationFrame(frame);
+    const startLoop = () => {
+      if (!rafId && !hidden) {
+        last = performance.now();
+        rafId = requestAnimationFrame(frame);
+      }
+    };
+    const onVisibility = () => {
+      hidden = document.visibilityState === 'hidden';
+      if (hidden && rafId) {
+        cancelAnimationFrame(rafId);
+        rafId = 0;
+      } else {
+        startLoop();
+      }
+    };
+    document.addEventListener('visibilitychange', onVisibility);
+    startLoop();
     return () => {
-      cancelAnimationFrame(rafId);
+      if (rafId) cancelAnimationFrame(rafId);
+      document.removeEventListener('visibilitychange', onVisibility);
       observer.disconnect();
       gl.deleteBuffer(buf);
       gl.deleteShader(vs);
@@ -658,10 +626,13 @@ export function DoomStage() {
 
     let rafId = 0;
     let last = performance.now();
+    let hidden = typeof document !== 'undefined' && document.visibilityState === 'hidden';
     const slope = -0.14; // sleek diagonal wind slant
 
     const frame = (now: number) => {
-      const dt = Math.min(0.05, (now - last) / 1000);
+      rafId = 0;
+      if (hidden) return;
+      const dt = Math.min(0.05, Math.max(0.001, (now - last) / 1000));
       last = now;
       const { reducedMotion: rm } = liveRef.current;
       const flash = flashRef.current;
@@ -730,17 +701,34 @@ export function DoomStage() {
       rafId = requestAnimationFrame(frame);
     };
 
-    rafId = requestAnimationFrame(frame);
+    const startLoop = () => {
+      if (!rafId && !hidden) {
+        last = performance.now();
+        rafId = requestAnimationFrame(frame);
+      }
+    };
+    const onVisibility = () => {
+      hidden = document.visibilityState === 'hidden';
+      if (hidden && rafId) {
+        cancelAnimationFrame(rafId);
+        rafId = 0;
+      } else {
+        startLoop();
+      }
+    };
+    document.addEventListener('visibilitychange', onVisibility);
+    startLoop();
     return () => {
-      cancelAnimationFrame(rafId);
+      if (rafId) cancelAnimationFrame(rafId);
+      document.removeEventListener('visibilitychange', onVisibility);
       observer.disconnect();
     };
   }, []);
 
-  const prevLine = lyrics?.lines[activeIndex - 1]?.text ?? '';
-  const currentLine = lyrics?.lines[activeIndex]?.text ?? '';
-  const nextLine = lyrics?.lines[activeIndex + 1]?.text ?? '';
+  const activeLineObj = lyrics?.lines[activeIndex] ?? null;
+  const currentLine = activeLineObj?.text ?? '';
   const currentWords = useMemo(() => (currentLine ? currentLine.split(/\s+/) : []), [currentLine]);
+  const accentHex = palette.accent || '#34d399';
 
   const ticks = useMemo(
     () =>
@@ -765,7 +753,7 @@ export function DoomStage() {
       {/* WebGL Emerald Throne Room + Thunder Shader */}
       <canvas ref={canvasRef} className="absolute inset-0 h-full w-full block" />
 
-      {/* Realistic atmospheric Doom apparitions emerging seamlessly (Left • Center • Right • Glowing Eye) */}
+      {/* Atmospheric Doom apparitions emerging seamlessly with feathered edges */}
       <div
         ref={apparitionWrapRef}
         className="pointer-events-none absolute inset-0 overflow-hidden will-change-[opacity]"
@@ -774,18 +762,22 @@ export function DoomStage() {
           {apparitionIdx === 0 && (
             <motion.div
               key="doom-app-profile"
-              initial={{ opacity: 0, x: -32, scale: 1.02 }}
-              animate={{ opacity: 0.68, x: 0, scale: 1.06 }}
-              exit={{ opacity: 0, x: -18, scale: 1.09 }}
-              transition={{ duration: 2.6, ease: [0.22, 1, 0.36, 1] }}
+              initial={reducedMotion ? { opacity: 0 } : { opacity: 0, x: -24, scale: 1.02 }}
+              animate={reducedMotion ? { opacity: 0.46 } : { opacity: 0.56, x: 0, scale: 1.05 }}
+              exit={reducedMotion ? { opacity: 0 } : { opacity: 0, x: -16, scale: 1.07 }}
+              transition={{ duration: reducedMotion ? 0.5 : 2.6, ease: [0.22, 1, 0.36, 1] }}
               className="absolute -left-[4vw] bottom-0 h-[86vh] max-h-[820px] w-auto select-none will-change-transform"
               style={{
                 mixBlendMode: 'lighten',
-                filter: 'contrast(1.12) saturate(1.12)',
+                filter: 'contrast(1.12) saturate(1.08)',
+                WebkitMaskImage:
+                  'radial-gradient(ellipse 72% 82% at 44% 52%, rgba(0,0,0,1) 36%, rgba(0,0,0,0.45) 66%, rgba(0,0,0,0) 96%)',
+                maskImage:
+                  'radial-gradient(ellipse 72% 82% at 44% 52%, rgba(0,0,0,1) 36%, rgba(0,0,0,0.45) 66%, rgba(0,0,0,0) 96%)',
               }}
             >
               <img
-                src="/images/doom-profile.png"
+                src="./images/doom-profile.png"
                 alt=""
                 draggable={false}
                 className="h-full w-auto object-contain object-left-bottom"
@@ -796,18 +788,22 @@ export function DoomStage() {
           {apparitionIdx === 1 && (
             <motion.div
               key="doom-app-hero"
-              initial={{ opacity: 0, y: 18, scale: 1.0 }}
-              animate={{ opacity: 0.48, y: 0, scale: 1.05 }}
-              exit={{ opacity: 0, y: -12, scale: 1.08 }}
-              transition={{ duration: 2.8, ease: [0.22, 1, 0.36, 1] }}
+              initial={reducedMotion ? { opacity: 0 } : { opacity: 0, y: 14, scale: 1.0 }}
+              animate={reducedMotion ? { opacity: 0.36 } : { opacity: 0.42, y: 0, scale: 1.04 }}
+              exit={reducedMotion ? { opacity: 0 } : { opacity: 0, y: -10, scale: 1.06 }}
+              transition={{ duration: reducedMotion ? 0.5 : 2.8, ease: [0.22, 1, 0.36, 1] }}
               className="absolute inset-0 flex items-end justify-center select-none will-change-transform"
               style={{
                 mixBlendMode: 'screen',
-                filter: 'contrast(1.08) brightness(0.92)',
+                filter: 'contrast(1.06) brightness(0.82) saturate(0.85)',
+                WebkitMaskImage:
+                  'radial-gradient(ellipse 68% 78% at 50% 42%, rgba(0,0,0,1) 28%, rgba(0,0,0,0.42) 60%, rgba(0,0,0,0) 94%)',
+                maskImage:
+                  'radial-gradient(ellipse 68% 78% at 50% 42%, rgba(0,0,0,1) 28%, rgba(0,0,0,0.42) 60%, rgba(0,0,0,0) 94%)',
               }}
             >
               <img
-                src="/images/doom-hero.png"
+                src="./images/doom-hero.png"
                 alt=""
                 draggable={false}
                 className="h-[92vh] w-full max-w-[1600px] object-cover object-top"
@@ -818,18 +814,22 @@ export function DoomStage() {
           {apparitionIdx === 2 && (
             <motion.div
               key="doom-app-monolith"
-              initial={{ opacity: 0, x: 34, scale: 1.0 }}
-              animate={{ opacity: 0.64, x: 0, scale: 1.05 }}
-              exit={{ opacity: 0, x: 20, scale: 1.08 }}
-              transition={{ duration: 2.6, ease: [0.22, 1, 0.36, 1] }}
+              initial={reducedMotion ? { opacity: 0 } : { opacity: 0, x: 26, scale: 1.0 }}
+              animate={reducedMotion ? { opacity: 0.44 } : { opacity: 0.54, x: 0, scale: 1.04 }}
+              exit={reducedMotion ? { opacity: 0 } : { opacity: 0, x: 18, scale: 1.06 }}
+              transition={{ duration: reducedMotion ? 0.5 : 2.6, ease: [0.22, 1, 0.36, 1] }}
               className="absolute -right-[2vw] bottom-0 h-[92vh] max-h-[900px] w-auto select-none will-change-transform"
               style={{
                 mixBlendMode: 'lighten',
-                filter: 'contrast(1.16) brightness(0.94)',
+                filter: 'contrast(1.12) brightness(0.88)',
+                WebkitMaskImage:
+                  'radial-gradient(ellipse 74% 84% at 56% 48%, rgba(0,0,0,1) 34%, rgba(0,0,0,0.45) 64%, rgba(0,0,0,0) 96%)',
+                maskImage:
+                  'radial-gradient(ellipse 74% 84% at 56% 48%, rgba(0,0,0,1) 34%, rgba(0,0,0,0.45) 64%, rgba(0,0,0,0) 96%)',
               }}
             >
               <img
-                src="/images/doom-monolith.png"
+                src="./images/doom-monolith.png"
                 alt=""
                 draggable={false}
                 className="h-full w-auto object-contain object-right-bottom"
@@ -840,14 +840,14 @@ export function DoomStage() {
           {apparitionIdx === 3 && (
             <motion.div
               key="doom-app-eye"
-              initial={{ opacity: 0, x: 36, scale: 1.0 }}
-              animate={{ opacity: 0.62, x: 0, scale: 1.04 }}
-              exit={{ opacity: 0, x: 22, scale: 1.07 }}
-              transition={{ duration: 2.8, ease: [0.22, 1, 0.36, 1] }}
+              initial={reducedMotion ? { opacity: 0 } : { opacity: 0, x: 28, scale: 1.0 }}
+              animate={reducedMotion ? { opacity: 0.44 } : { opacity: 0.52, x: 0, scale: 1.03 }}
+              exit={reducedMotion ? { opacity: 0 } : { opacity: 0, x: 18, scale: 1.06 }}
+              transition={{ duration: reducedMotion ? 0.5 : 2.8, ease: [0.22, 1, 0.36, 1] }}
               className="absolute right-0 bottom-0 h-[92vh] max-h-[900px] w-auto select-none will-change-transform"
               style={{
                 mixBlendMode: 'screen',
-                filter: 'contrast(1.12) brightness(0.88) saturate(0.95)',
+                filter: 'contrast(1.1) brightness(0.82) saturate(0.9)',
                 WebkitMaskImage:
                   'radial-gradient(ellipse 82% 86% at 88% 46%, rgba(0,0,0,1) 34%, rgba(0,0,0,0.45) 62%, rgba(0,0,0,0) 96%)',
                 maskImage:
@@ -855,7 +855,7 @@ export function DoomStage() {
               }}
             >
               <img
-                src="/images/doom-eye.png"
+                src="./images/doom-eye.png"
                 alt=""
                 draggable={false}
                 className="h-full w-auto object-contain object-right-bottom"
@@ -879,17 +879,17 @@ export function DoomStage() {
         ref={rainCanvasRef}
         aria-hidden="true"
         className="pointer-events-none absolute inset-0 h-full w-full block"
-        style={{ mixBlendMode: 'screen', opacity: 0.85 }}
+        style={{ mixBlendMode: 'screen', opacity: 0.72 }}
       />
 
-      {/* Precision forged-metal Latverian astrolabe behind the lyrics */}
-      <div className="pointer-events-none absolute inset-0 flex items-center justify-center pb-[12vh]">
+      {/* Refined forged-metal astrolabe framing the active lyric */}
+      <div className="pointer-events-none absolute inset-0 flex items-center justify-center pb-[14vh]">
         <svg
           ref={astrolabeRef}
           viewBox="0 0 600 600"
-          className="h-[72vmin] w-[72vmin] will-change-transform"
+          className="h-[68vmin] w-[68vmin] opacity-[0.72] will-change-transform"
           style={{
-            filter: 'drop-shadow(0 0 18px rgba(16,185,129,0.22))',
+            filter: 'drop-shadow(0 0 18px rgba(16,185,129,0.2))',
           }}
         >
           <defs>
@@ -956,141 +956,80 @@ export function DoomStage() {
               cy="300"
               r="156"
               fill="none"
-              stroke="#84cc16"
+              stroke={accentHex}
               strokeWidth="0.55"
               strokeDasharray="4 22"
-              strokeOpacity="0.3"
+              strokeOpacity="0.34"
             />
           </g>
         </svg>
       </div>
 
-      {/* Subtle cinema scanline / brushed-grain finish */}
-      <div
-        className="pointer-events-none absolute inset-0 opacity-[0.06]"
-        style={{
-          backgroundImage:
-            'repeating-linear-gradient(0deg, rgba(16,185,129,0.28) 0px, rgba(16,185,129,0.28) 1px, transparent 1px, transparent 4px)',
-        }}
-      />
+      {/* Soft cinematic edge vignette matching AUREON's visual stages */}
+      <div className="pointer-events-none absolute inset-0 cinematic-vignette opacity-75" />
 
-      {/* Deep contrast scrim behind the lyric stage */}
+      {/* Deep contrast scrim behind the active lyric */}
       <div
         ref={lyricGlowRef}
         className="pointer-events-none absolute inset-0 will-change-[opacity]"
         style={{
           background:
-            'radial-gradient(ellipse 56% 32% at 50% 44%, rgba(16,185,129,0.16) 0%, rgba(2,7,5,0.46) 52%, transparent 100%)',
+            'radial-gradient(ellipse 56% 32% at 50% 43%, rgba(16,185,129,0.14) 0%, rgba(2,7,5,0.52) 54%, transparent 100%)',
         }}
       />
 
-      {/* Armored visor corner framing */}
-      <div className="pointer-events-none absolute inset-5 sm:inset-9">
-        <div className="absolute left-0 top-0 h-10 w-10 border-l border-t border-emerald-400/40">
-          <span className="absolute -left-[2px] -top-[2px] h-1.5 w-1.5 bg-emerald-400/80 shadow-[0_0_8px_#10b981]" />
-        </div>
-        <div className="absolute right-0 top-0 h-10 w-10 border-r border-t border-emerald-400/40">
-          <span className="absolute -right-[2px] -top-[2px] h-1.5 w-1.5 bg-emerald-400/80 shadow-[0_0_8px_#10b981]" />
-        </div>
-        <div className="absolute bottom-0 left-0 h-10 w-10 border-b border-l border-emerald-400/35" />
-        <div className="absolute bottom-0 right-0 h-10 w-10 border-b border-r border-emerald-400/35" />
-      </div>
-
-      {/* Centered theatrical lyric stage */}
-      <div className="pointer-events-none relative z-10 flex h-full w-full flex-col items-center justify-center px-6 sm:px-14 pb-[10vh] text-center">
-        {!track ? null : (
-          <>
-            <div className="mb-7 flex items-center gap-3 text-[10px] font-medium uppercase tracking-[0.42em] text-emerald-300/60">
-              <span className="h-px w-8 bg-gradient-to-r from-transparent to-emerald-400/55" />
-              <span>Latveria • {track.artist}</span>
-              <span className="h-px w-8 bg-gradient-to-l from-transparent to-emerald-400/55" />
-            </div>
-
-            {currentLine ? (
-              <div className="flex max-w-4xl flex-col items-center gap-5">
-                {prevLine && (
-                  <p className="font-display text-sm sm:text-lg font-medium tracking-wide text-emerald-100/26 transition-all duration-300">
-                    {prevLine}
-                  </p>
-                )}
-
-                <AnimatePresence mode="wait">
-                  <motion.div
-                    key={`doom-lyric-${activeIndex}`}
-                    initial={{ opacity: 0, y: 12 }}
-                    animate={{ opacity: 1, y: 0 }}
-                    exit={{ opacity: 0, y: -10 }}
-                    transition={{ duration: 0.24, ease: [0.22, 1, 0.36, 1] }}
-                    className="flex flex-wrap items-center justify-center gap-x-[0.28em] gap-y-1 font-display text-3xl sm:text-5xl md:text-[3.6rem] font-bold leading-[1.12] tracking-[-0.02em] will-change-transform"
-                    style={{
-                      textShadow:
-                        '0 2px 10px rgba(0,0,0,0.95), 0 0 24px rgba(16,185,129,0.52), 0 0 42px rgba(132,204,22,0.2)',
-                    }}
-                  >
-                    {currentWords.map((word, idx) => (
-                      <motion.span
-                        key={`${activeIndex}-${idx}`}
-                        initial={{ opacity: 0, y: 10 }}
-                        animate={{ opacity: 1, y: 0 }}
-                        transition={{
-                          duration: 0.22,
-                          delay: Math.min(idx * 0.03, 0.24),
-                          ease: [0.22, 1, 0.36, 1],
-                        }}
-                        className="bg-gradient-to-b from-white via-emerald-50 to-emerald-300/90 bg-clip-text text-transparent"
-                      >
-                        {word}
-                      </motion.span>
-                    ))}
-                  </motion.div>
-                </AnimatePresence>
-
-                {nextLine && (
-                  <p className="font-display text-sm sm:text-lg font-medium tracking-wide text-emerald-100/24 transition-all duration-300">
-                    {nextLine}
-                  </p>
-                )}
-              </div>
-            ) : (
-              <div className="flex flex-col items-center gap-2">
-                <p className="bg-gradient-to-b from-white via-emerald-50 to-emerald-300 bg-clip-text font-display text-3xl sm:text-5xl font-bold tracking-tight text-transparent drop-shadow-[0_2px_18px_rgba(16,185,129,0.45)]">
-                  {track.title}
-                </p>
-                <p className="text-xs uppercase tracking-[0.34em] text-emerald-300/65">
-                  {track.artist}
-                </p>
-              </div>
-            )}
-
-            <div className="mt-12 flex flex-col items-center gap-3">
-              <div className="flex items-center gap-3 rounded-full border border-emerald-400/20 bg-[#030a07]/65 px-3.5 py-1.5 backdrop-blur-md shadow-[0_6px_28px_rgba(0,0,0,0.65)]">
-                {track.albumArtUrl && (
-                  <img
-                    src={track.albumArtUrl}
-                    alt={track.title}
-                    className="h-6 w-6 rounded-full object-cover ring-1 ring-emerald-400/45"
-                  />
-                )}
-                <span className="max-w-[200px] truncate text-[11px] font-semibold tracking-wide text-emerald-50/90">
-                  {track.title}
-                </span>
-                <span className="h-2.5 w-px bg-emerald-400/25" />
-                <span
-                  ref={timeTextRef}
-                  className="font-mono text-[10px] tabular-nums text-emerald-300/75"
+      {/* Centered current-lyric stage (track info & progress handled by AUREON's bottom dock) */}
+      <div className="pointer-events-none relative z-10 flex h-full w-full flex-col items-center justify-center px-6 sm:px-14 pb-[14vh] text-center">
+        {!track ? null : currentLine ? (
+          <AnimatePresence mode="wait">
+            <motion.button
+              type="button"
+              key={`doom-lyric-${activeIndex}`}
+              onClick={() => {
+                if (activeLineObj?.timeMs !== null && activeLineObj?.timeMs !== undefined) {
+                  seekToLine(activeLineObj.timeMs);
+                }
+              }}
+              initial={reducedMotion ? { opacity: 0 } : { opacity: 0, y: 12 }}
+              animate={reducedMotion ? { opacity: 1 } : { opacity: 1, y: 0 }}
+              exit={reducedMotion ? { opacity: 0 } : { opacity: 0, y: -10 }}
+              transition={{ duration: reducedMotion ? 0.14 : 0.24, ease: [0.22, 1, 0.36, 1] }}
+              className={`pointer-events-auto flex max-w-4xl flex-wrap items-center justify-center gap-x-[0.28em] gap-y-1 border-0 bg-transparent p-0 font-display text-3xl sm:text-5xl md:text-[3.4rem] font-bold leading-[1.15] tracking-[-0.02em] text-white focus:outline-none will-change-[transform,opacity] ${
+                activeLineObj?.timeMs !== null ? 'cursor-pointer' : ''
+              }`}
+              style={{
+                textShadow: `0 2px 12px rgba(0,0,0,0.94), 0 0 22px rgba(16,185,129,0.44), 0 0 38px ${accentHex}2a`,
+              }}
+            >
+              {currentWords.map((word, idx) => (
+                <motion.span
+                  key={`${activeIndex}-${idx}`}
+                  initial={reducedMotion ? false : { opacity: 0, y: 8 }}
+                  animate={reducedMotion ? { opacity: 1 } : { opacity: 1, y: 0 }}
+                  transition={{
+                    duration: reducedMotion ? 0 : 0.2,
+                    delay: reducedMotion ? 0 : Math.min(idx * 0.028, 0.2),
+                    ease: [0.22, 1, 0.36, 1],
+                  }}
+                  className="bg-gradient-to-b from-white via-white to-emerald-200/90 bg-clip-text text-transparent"
                 >
-                  {formatTime(getLiveProgressMs())} / {formatTime(durationMs)}
-                </span>
-              </div>
-              <div className="h-[2px] w-56 overflow-hidden rounded-full bg-emerald-950/80 ring-1 ring-emerald-400/15">
-                <div
-                  ref={progressBarRef}
-                  className="h-full w-full origin-left rounded-full bg-gradient-to-r from-emerald-500 via-emerald-300 to-lime-300 will-change-transform"
-                  style={{ transform: 'scaleX(0)' }}
-                />
-              </div>
-            </div>
-          </>
+                  {word}
+                </motion.span>
+              ))}
+            </motion.button>
+          </AnimatePresence>
+        ) : (
+          <div className="flex flex-col items-center gap-2">
+            <p
+              className="bg-gradient-to-b from-white via-emerald-50 to-emerald-300/90 bg-clip-text font-display text-3xl sm:text-5xl font-bold tracking-tight text-transparent"
+              style={{ textShadow: `0 2px 18px rgba(16,185,129,0.38)` }}
+            >
+              {track.title}
+            </p>
+            <p className="text-xs uppercase tracking-[0.28em] text-white/60">
+              {track.artist}
+            </p>
+          </div>
         )}
       </div>
     </div>

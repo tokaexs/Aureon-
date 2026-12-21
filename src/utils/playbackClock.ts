@@ -14,6 +14,8 @@ interface PlaybackClockState {
   slewOffsetMs: number;
   slewStartedAt: number;
   slewDurationMs: number;
+  slewLinear: boolean;
+  lastLocalSnapAt: number;
 }
 
 const now = () => (typeof performance !== 'undefined' ? performance.now() : Date.now());
@@ -28,6 +30,8 @@ const state: PlaybackClockState = {
   slewOffsetMs: 0,
   slewStartedAt: 0,
   slewDurationMs: 250,
+  slewLinear: false,
+  lastLocalSnapAt: 0,
 };
 
 type Listener = () => void;
@@ -81,6 +85,7 @@ function applyAnchor(progressMs: number, durationMs: number, at: number): void {
   state.durationMs = durationMs;
   state.slewOffsetMs = 0;
   state.slewStartedAt = 0;
+  state.slewLinear = false;
 }
 
 export function syncPlaybackClock(params: {
@@ -91,6 +96,7 @@ export function syncPlaybackClock(params: {
   playbackRate?: number;
   forceSnap?: boolean;
   sampledAt?: number;
+  requestStartedAt?: number;
   rttMs?: number;
   skipDriftNudge?: boolean;
 }): void {
@@ -99,6 +105,20 @@ export function syncPlaybackClock(params: {
   const playbackRate = Number.isFinite(params.playbackRate)
     ? Math.max(0.25, Math.min(4, params.playbackRate ?? 1))
     : 1;
+  const trackChanged = params.trackId !== state.trackId;
+  const durationChanged = durationMs !== state.durationMs;
+
+  if (!params.forceSnap && !trackChanged) {
+    if (typeof params.requestStartedAt === 'number' && params.requestStartedAt < state.lastLocalSnapAt) {
+      if (durationChanged) state.durationMs = durationMs;
+      return;
+    }
+    if (state.lastLocalSnapAt > 0 && at - state.lastLocalSnapAt < 900) {
+      if (durationChanged) state.durationMs = durationMs;
+      return;
+    }
+  }
+
   const sampleAgeMs =
     params.isPlaying && Number.isFinite(params.sampledAt)
       ? Math.max(0, Math.min(800, Date.now() - (params.sampledAt ?? Date.now())))
@@ -113,15 +133,16 @@ export function syncPlaybackClock(params: {
   const live = getCurrentProgressMs();
   const drift = targetProgressMs - live;
   const absDrift = Math.abs(drift);
-  const trackChanged = params.trackId !== state.trackId;
   const playStateChanged = params.isPlaying !== state.isPlaying;
   const rateChanged = playbackRate !== state.playbackRate;
-  const durationChanged = durationMs !== state.durationMs;
 
   state.playbackRate = playbackRate;
   state.trackId = params.trackId;
 
   if (params.forceSnap || trackChanged || playStateChanged || rateChanged || !params.isPlaying) {
+    if (params.forceSnap) {
+      state.lastLocalSnapAt = at;
+    }
     applyAnchor(targetProgressMs, durationMs, at);
     state.isPlaying = params.isPlaying;
     notifyListeners();
@@ -133,13 +154,19 @@ export function syncPlaybackClock(params: {
   if (!params.skipDriftNudge && absDrift > 350) {
     applyAnchor(targetProgressMs, durationMs, at);
   } else if (!params.skipDriftNudge && absDrift >= 80) {
-    // Apply medium corrections over 250ms so provider polling never causes a
-    // visible backward/forward jump in lyrics or progress UI.
+    // Forward catch-up eases quickly; backward drift slows linearly so playback
+    // never runs backwards across a lyric boundary.
     state.anchorProgressMs = live;
     state.anchorPerfNow = at;
     state.slewOffsetMs = drift;
     state.slewStartedAt = at;
-    state.slewDurationMs = 250;
+    if (drift < 0) {
+      state.slewLinear = true;
+      state.slewDurationMs = Math.max(400, Math.round(absDrift * 3.0));
+    } else {
+      state.slewLinear = false;
+      state.slewDurationMs = Math.max(250, Math.round(absDrift * 1.6));
+    }
   }
 
   if (durationChanged) state.durationMs = durationMs;
@@ -157,12 +184,13 @@ export function getCurrentProgressMs(): number {
 
   if (state.slewOffsetMs !== 0) {
     const t = Math.max(0, Math.min(1, (at - state.slewStartedAt) / state.slewDurationMs));
-    const eased = 1 - (1 - t) * (1 - t) * (1 - t);
+    const eased = state.slewLinear ? t : 1 - (1 - t) * (1 - t);
     correction = state.slewOffsetMs * eased;
     if (t >= 1) {
       state.anchorProgressMs = Math.max(0, Math.min(state.durationMs, base + state.slewOffsetMs));
       state.anchorPerfNow = at;
       state.slewOffsetMs = 0;
+      state.slewLinear = false;
       return state.anchorProgressMs;
     }
   }

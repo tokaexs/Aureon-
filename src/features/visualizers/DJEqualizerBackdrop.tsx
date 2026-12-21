@@ -155,7 +155,7 @@ export function DJEqualizerBackdrop({ isPlaying, strobe = false }: Props) {
           bands.length - 1,
           Math.floor(((COLS_PER_SIDE - 1 - i) / COLS_PER_SIDE) * (bands.length * 0.72))
         );
-        const raw = playing && !still ? bands[bIdx] ?? 0 : 0.18 + 0.08 * Math.sin(elapsed * 1.4 + i * 0.5);
+        const raw = playing && !still ? (bands[bIdx] ?? 0) / 255 : 0.18 + 0.08 * Math.sin(elapsed * 1.4 + i * 0.5);
         const target = Math.max(0.16, Math.min(0.95, raw * 1.15 + 0.14 * (i / COLS_PER_SIDE)));
         const rate = target > heights[i] ? 16 : 6;
         heights[i] += (target - heights[i]) * (1 - Math.exp(-dt * rate));

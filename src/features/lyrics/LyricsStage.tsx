@@ -17,11 +17,13 @@ export const LyricsStage = memo(function LyricsStage({
 }: LyricsStageProps) {
   const { lyrics, isLoading, track, activeIndex, seekToLine } = useSyncedLyricIndex();
   const setRoute = useSonoraStore((s) => s.setRoute);
+  const reducedMotion = useSonoraStore((s) => s.settings.reducedMotion);
 
   const containerRef = useRef<HTMLDivElement | null>(null);
   const activeLineRef = useRef<HTMLDivElement | null>(null);
   const scrollRafRef = useRef<number>(0);
   const resumeTimerRef = useRef<number | null>(null);
+  const lastTrackIdRef = useRef<string | undefined>(undefined);
   const [autoScrollPaused, setAutoScrollPaused] = useState(false);
   const [showResumeSync, setShowResumeSync] = useState(false);
   // Buttery 60fps damped scroll to keep active lyric centered
@@ -39,10 +41,18 @@ export const LyricsStage = memo(function LyricsStage({
       aRect.height / 2;
 
     if (scrollRafRef.current) cancelAnimationFrame(scrollRafRef.current);
+    const isInitialForTrack = lastTrackIdRef.current !== lyrics?.trackId;
+    lastTrackIdRef.current = lyrics?.trackId;
+    if (isInitialForTrack || reducedMotion || Math.abs(targetTop - container.scrollTop) < 0.5) {
+      container.scrollTop = targetTop;
+      scrollRafRef.current = 0;
+      return;
+    }
+
     let lastTime = performance.now();
 
     const step = (now: number) => {
-      const dt = Math.min(0.05, (now - lastTime) / 1000);
+      const dt = Math.min(0.05, Math.max(0.001, (now - lastTime) / 1000));
       lastTime = now;
       const diff = targetTop - container.scrollTop;
       if (Math.abs(diff) < 0.5) {
@@ -50,7 +60,7 @@ export const LyricsStage = memo(function LyricsStage({
         scrollRafRef.current = 0;
         return;
       }
-      container.scrollTop += diff * (1 - Math.exp(-9 * dt));
+      container.scrollTop += diff * (1 - Math.exp(-10 * dt));
       scrollRafRef.current = requestAnimationFrame(step);
     };
 
@@ -61,7 +71,7 @@ export const LyricsStage = memo(function LyricsStage({
         scrollRafRef.current = 0;
       }
     };
-  }, [activeIndex, lyrics?.trackId, autoScrollPaused]);
+  }, [activeIndex, lyrics?.trackId, autoScrollPaused, reducedMotion]);
 
   useEffect(() => () => {
     if (resumeTimerRef.current !== null) window.clearTimeout(resumeTimerRef.current);
@@ -100,6 +110,7 @@ export const LyricsStage = memo(function LyricsStage({
   };
 
   const handleLineClick = (timeMs: number | null) => {
+    resumeAutoScroll();
     seekToLine(timeMs);
   };
 
@@ -201,7 +212,7 @@ export const LyricsStage = memo(function LyricsStage({
               style={{
                 opacity: lineOpacity,
                 transform: isCurrent ? 'scale(1.02) translateZ(0)' : 'scale(0.985) translateZ(0)',
-                willChange: 'opacity, transform',
+                willChange: distance <= 4 ? 'opacity, transform' : 'auto',
               }}
               className={`relative max-w-full break-words [overflow-wrap:anywhere] font-sans leading-snug select-text transition-[opacity,transform] duration-500 ease-[cubic-bezier(0.22,1,0.36,1)] ${
                 isLeft ? 'origin-left' : 'origin-center'

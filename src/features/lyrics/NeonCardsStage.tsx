@@ -112,7 +112,7 @@ export const NeonCardsStage = memo(function NeonCardsStage() {
     activeWordIndex,
     liveMs,
     seekToLine,
-  } = useSyncedLyricProgress();
+  } = useSyncedLyricProgress({ trackLineProgress: false });
 
   const isPlaying = useSonoraStore((s) => s.playback.isPlaying);
   const palette = useSonoraStore((s) => s.palette);
