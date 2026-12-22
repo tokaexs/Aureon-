@@ -207,7 +207,7 @@ async function fetchJsonWithTimeout<T>(url: string): Promise<{ ok: boolean; stat
   try {
     const res = await fetch(url, {
       headers: {
-        'User-Agent': 'AUREON-Desktop/1.0.0',
+        'User-Agent': 'CLEFLYRIC-Desktop/1.0.0',
         Accept: 'application/json',
       },
       signal: controller.signal,
@@ -293,7 +293,7 @@ export async function fetchLyricsForTrack(params: {
       title: params.title,
       artist: params.artist,
       source: 'mock-demo',
-      providerName: 'AUREON Demo Lyrics (Mock)',
+      providerName: 'CLEFLYRIC Demo Lyrics (Mock)',
       isSynced: true,
       lines: demoLines,
       notice:

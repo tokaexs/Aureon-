@@ -1,4 +1,4 @@
-import { ArtworkPalette, ThemePreset, TrackMetadata, VisualizerMode } from '@/types/sonora';
+import { ArtworkPalette, ThemePreset, TrackMetadata, VisualizerMode } from '@/types/cleflyric';
 
 export type SongMood = 'pop-party' | 'romantic' | 'sad' | 'default';
 

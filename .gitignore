@@ -14,7 +14,7 @@ dist/
 node_modules/
 
 # Local 3D intro, film & animation projects
-aureon-3d-intro/
-aureon-ai-film/
+cleflyric-3d-intro/
+cleflyric-ai-film/
 logo-animation/
 

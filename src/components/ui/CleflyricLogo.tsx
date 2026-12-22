@@ -1,22 +1,22 @@
 import { useId } from 'react';
 
-interface AureonLogoProps {
+interface CleflyricLogoProps {
   className?: string;
   monochrome?: boolean;
   label?: string;
 }
 
 /**
- * Resonance Apex — AUREON's minimalist geometric monogram.
- * Combines an architectural A-chevron with a symmetric harmonic wave crossbar.
+ * Cleflyric Monogram — minimalist geometric C-mark.
+ * Combines a circular architectural C-arc with a symmetric harmonic wave crossbar.
  */
-export function AureonLogo({
+export function CleflyricLogo({
   className = 'h-6 w-6',
   monochrome = false,
   label,
-}: AureonLogoProps) {
+}: CleflyricLogoProps) {
   const rawId = useId();
-  const uid = `aureon-logo-${rawId.replace(/[^a-zA-Z0-9_-]/g, '')}`;
+  const uid = `cleflyric-logo-${rawId.replace(/[^a-zA-Z0-9_-]/g, '')}`;
   const frameGradId = `${uid}-frame`;
   const waveGradId = `${uid}-wave`;
   const maskId = `${uid}-cutout`;
@@ -37,12 +37,12 @@ export function AureonLogo({
       <defs>
         {!monochrome && (
           <>
-            <linearGradient id={frameGradId} x1="10" y1="10" x2="54" y2="54" gradientUnits="userSpaceOnUse">
+            <linearGradient id={frameGradId} x1="12" y1="12" x2="52" y2="52" gradientUnits="userSpaceOnUse">
               <stop offset="0%" stopColor="#38BDF8" />
               <stop offset="52%" stopColor="#8B5CF6" />
               <stop offset="100%" stopColor="#C084FC" />
             </linearGradient>
-            <linearGradient id={waveGradId} x1="12" y1="32" x2="52" y2="42" gradientUnits="userSpaceOnUse">
+            <linearGradient id={waveGradId} x1="8" y1="26" x2="56" y2="38" gradientUnits="userSpaceOnUse">
               <stop offset="0%" stopColor="#38BDF8" />
               <stop offset="50%" stopColor="#A78BFA" />
               <stop offset="100%" stopColor="#EC4899" />
@@ -52,25 +52,25 @@ export function AureonLogo({
         <mask id={maskId}>
           <rect width="64" height="64" fill="white" />
           <path
-            d="M 12 37 H 19 C 23 37, 25.5 30.5, 28.8 30.5 C 30.8 30.5, 31.3 34, 32 37 C 32.7 40, 33.2 43.5, 35.2 43.5 C 38.5 43.5, 41 37, 45 37 H 52"
+            d="M 8 32 H 19 C 23 32, 25.5 26.5, 29 26.5 C 31.2 26.5, 32 29.25, 33 32 C 34 34.75, 34.8 37.5, 37 37.5 C 40.5 37.5, 43 32, 47 32 H 56"
             fill="none"
             stroke="black"
-            strokeWidth="9.5"
+            strokeWidth="9.4"
             strokeLinecap="round"
           />
         </mask>
       </defs>
 
       <path
-        d="M 16 50 L 32 13 L 48 50"
+        d="M 46.4 20.0 A 18 18 0 1 0 46.4 44.0"
         stroke={frameStroke}
-        strokeWidth="5.4"
+        strokeWidth="5.6"
         strokeLinecap="round"
         strokeLinejoin="round"
         mask={`url(#${maskId})`}
       />
       <path
-        d="M 12 37 H 19 C 23 37, 25.5 30.5, 28.8 30.5 C 30.8 30.5, 31.3 34, 32 37 C 32.7 40, 33.2 43.5, 35.2 43.5 C 38.5 43.5, 41 37, 45 37 H 52"
+        d="M 8 32 H 19 C 23 32, 25.5 26.5, 29 26.5 C 31.2 26.5, 32 29.25, 33 32 C 34 34.75, 34.8 37.5, 37 37.5 C 40.5 37.5, 43 32, 47 32 H 56"
         stroke={waveStroke}
         strokeWidth="4.2"
         strokeLinecap="round"

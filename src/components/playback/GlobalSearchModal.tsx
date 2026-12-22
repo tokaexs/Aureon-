@@ -4,19 +4,19 @@ import { ListMusic, Play, Plus, Search, X } from 'lucide-react';
 import { GlassCard } from '@/components/liquid-glass/glass-card';
 import { toast } from '@/components/liquid-glass/glass-toast';
 import { getElectronAPI } from '@/services/electronBridge';
-import { useSonoraStore } from '@/store/useSonoraStore';
+import { useCleflyricStore } from '@/store/useCleflyricStore';
 import { modalVariants, overlayTransition, pageTransition } from '@/utils/motion';
 
 export function GlobalSearchModal() {
   const api = getElectronAPI();
-  const searchOpen = useSonoraStore((s) => s.searchOpen);
-  const setSearchOpen = useSonoraStore((s) => s.setSearchOpen);
-  const playlists = useSonoraStore((s) => s.playlists);
-  const knownTracks = useSonoraStore((s) => s.knownTracks);
-  const activeProvider = useSonoraStore((s) => s.activeProvider);
-  const enqueueTrack = useSonoraStore((s) => s.enqueueTrack);
-  const setSelectedPlaylistId = useSonoraStore((s) => s.setSelectedPlaylistId);
-  const setRoute = useSonoraStore((s) => s.setRoute);
+  const searchOpen = useCleflyricStore((s) => s.searchOpen);
+  const setSearchOpen = useCleflyricStore((s) => s.setSearchOpen);
+  const playlists = useCleflyricStore((s) => s.playlists);
+  const knownTracks = useCleflyricStore((s) => s.knownTracks);
+  const activeProvider = useCleflyricStore((s) => s.activeProvider);
+  const enqueueTrack = useCleflyricStore((s) => s.enqueueTrack);
+  const setSelectedPlaylistId = useCleflyricStore((s) => s.setSelectedPlaylistId);
+  const setRoute = useCleflyricStore((s) => s.setRoute);
 
   const [query, setQuery] = useState('');
   const inputRef = useRef<HTMLInputElement | null>(null);

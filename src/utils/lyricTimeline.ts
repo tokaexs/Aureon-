@@ -1,8 +1,8 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { useLyricsQuery } from '@/hooks/useLyricsQuery';
 import { getElectronAPI } from '@/services/electronBridge';
-import { useSonoraStore } from '@/store/useSonoraStore';
-import type { LyricLine } from '@/types/sonora';
+import { useCleflyricStore } from '@/store/useCleflyricStore';
+import type { LyricLine } from '@/types/cleflyric';
 import {
   getLiveProgressMs,
   getPlaybackClockSnapshot,
@@ -232,9 +232,9 @@ export function useSyncedLyricProgress(options: UseSyncedLyricProgressOptions = 
   const trackLiveMs = options.trackLiveMs ?? false;
   const progressSteps = Math.max(1, options.progressSteps ?? 12);
   const { data: lyrics, isLoading } = useLyricsQuery();
-  const track = useSonoraStore((s) => s.playback.track);
-  const activeProvider = useSonoraStore((s) => s.activeProvider);
-  const lyricOffsetMs = useSonoraStore((s) => s.lyricOffsetMs);
+  const track = useCleflyricStore((s) => s.playback.track);
+  const activeProvider = useCleflyricStore((s) => s.activeProvider);
+  const lyricOffsetMs = useCleflyricStore((s) => s.lyricOffsetMs);
   const api = getElectronAPI();
 
   const lines = useMemo(
@@ -314,7 +314,7 @@ export function useSyncedLyricProgress(options: UseSyncedLyricProgressOptions = 
       });
       const providerApi = activeProvider === 'ytmusic' ? api.ytmusic : api.spotify;
       void providerApi.controlPlayback('seek', clamped);
-      window.dispatchEvent(new CustomEvent('sonora:refresh-playback', { detail: { delayMs: 700 } }));
+      window.dispatchEvent(new CustomEvent('cleflyric:refresh-playback', { detail: { delayMs: 700 } }));
     },
     [api, activeProvider, lyricOffsetMs, track]
   );

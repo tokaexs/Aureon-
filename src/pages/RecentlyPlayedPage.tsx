@@ -1,6 +1,6 @@
 import { motion } from 'framer-motion';
 import { Clock, Disc3, Play } from 'lucide-react';
-import { RecentlyPlayedItem } from '@/types/sonora';
+import { RecentlyPlayedItem } from '@/types/cleflyric';
 import { formatDuration, formatRelativeTime } from '@/utils/format';
 
 interface RecentlyPlayedPageProps {

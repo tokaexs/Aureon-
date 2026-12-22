@@ -162,7 +162,7 @@ async function fetchJsonWithTimeout(url) {
     try {
         const res = await fetch(url, {
             headers: {
-                'User-Agent': 'AUREON-Desktop/1.0.0',
+                'User-Agent': 'CLEFLYRIC-Desktop/1.0.0',
                 Accept: 'application/json',
             },
             signal: controller.signal,
@@ -230,7 +230,7 @@ async function fetchLyricsForTrack(params) {
             title: params.title,
             artist: params.artist,
             source: 'mock-demo',
-            providerName: 'AUREON Demo Lyrics (Mock)',
+            providerName: 'CLEFLYRIC Demo Lyrics (Mock)',
             isSynced: true,
             lines: demoLines,
             notice: 'Demo mode uses clearly labeled mock lyrics for previewing the Lyrics experience.',

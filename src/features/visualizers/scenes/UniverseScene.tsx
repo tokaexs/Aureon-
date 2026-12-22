@@ -4,8 +4,8 @@ import * as THREE from 'three';
 import { Reflector } from 'three/examples/jsm/objects/Reflector.js';
 import { toast } from '@/components/liquid-glass/glass-toast';
 import { getElectronAPI } from '@/services/electronBridge';
-import { useSonoraStore } from '@/store/useSonoraStore';
-import { ArtworkPalette } from '@/types/sonora';
+import { useCleflyricStore } from '@/store/useCleflyricStore';
+import { ArtworkPalette } from '@/types/cleflyric';
 import { audioEngine } from '@/utils/audioAnalyser';
 import {
   getLiveProgressMs,
@@ -14,13 +14,13 @@ import {
 } from '@/utils/playbackClock';
 
 /**
- * AUREON — 3D MODE · "Glass Player in the Neon Dark" (Premium edition)
+ * CLEFLYRIC — 3D MODE · "Glass Player in the Neon Dark" (Premium edition)
  *
  * Combines the user's premium layer (cinematic intro, specular sweep,
  * layered parallax frames, edge LEDs, NOW PLAYING typography hierarchy,
  * knurled volume knob + 24-LED ring, peak-hold caps, floor light spill,
  * anamorphic streaks, god-rays, dust motes, and palette accenting) with
- * AUREON's stability, crispness, and live playback/audio wiring.
+ * CLEFLYRIC's stability, crispness, and live playback/audio wiring.
  */
 interface TrackInfo {
   title: string;
@@ -2268,9 +2268,9 @@ export default function UniverseScene({
   onSeek: onSeekProp,
   onVolumeChange: onVolumeChangeProp,
 }: SceneProps) {
-  const storeTrack = useSonoraStore((s) => s.playback.track);
-  const storeVolume = useSonoraStore((s) => s.playback.device?.volumePercent);
-  const activeProvider = useSonoraStore((s) => s.activeProvider);
+  const storeTrack = useCleflyricStore((s) => s.playback.track);
+  const storeVolume = useCleflyricStore((s) => s.playback.device?.volumePercent);
+  const activeProvider = useCleflyricStore((s) => s.activeProvider);
   const api = getElectronAPI();
 
   const accent = useMemo(() => accentFrom(palette), [palette]);
@@ -2304,7 +2304,7 @@ export default function UniverseScene({
   }, []);
 
   const notifyRefresh = useCallback((delayMs = 350) => {
-    window.dispatchEvent(new CustomEvent('sonora:refresh-playback', { detail: { delayMs } }));
+    window.dispatchEvent(new CustomEvent('cleflyric:refresh-playback', { detail: { delayMs } }));
   }, []);
 
   const handleTogglePlay = useCallback(() => {
@@ -2314,9 +2314,9 @@ export default function UniverseScene({
     }
     if (!api) return;
     const providerApi = activeProvider === 'ytmusic' ? api.ytmusic : api.spotify;
-    const currentPlayback = useSonoraStore.getState().playback;
+    const currentPlayback = useCleflyricStore.getState().playback;
     const nextPlay = !currentPlayback.isPlaying;
-    useSonoraStore.getState().setPlayback({
+    useCleflyricStore.getState().setPlayback({
       ...currentPlayback,
       isPlaying: nextPlay,
     });
@@ -2391,9 +2391,9 @@ export default function UniverseScene({
       }
       if (!api) return;
       const pct = Math.round(THREE.MathUtils.clamp(v, 0, 1) * 100);
-      const current = useSonoraStore.getState().playback;
+      const current = useCleflyricStore.getState().playback;
       if (current.device) {
-        useSonoraStore.setState({
+        useCleflyricStore.setState({
           playback: {
             ...current,
             device: { ...current.device, volumePercent: pct },

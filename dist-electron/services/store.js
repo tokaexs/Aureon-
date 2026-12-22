@@ -42,7 +42,7 @@ let ensuredDataDir = null;
 function getDataDir() {
     if (ensuredDataDir)
         return ensuredDataDir;
-    const dir = node_path_1.default.join(electron_1.app.getPath('userData'), 'sonora-data');
+    const dir = node_path_1.default.join(electron_1.app.getPath('userData'), 'cleflyric-data');
     if (!node_fs_1.default.existsSync(dir)) {
         node_fs_1.default.mkdirSync(dir, { recursive: true });
     }

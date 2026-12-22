@@ -1,13 +1,13 @@
 import { Maximize2, Minimize2, Minus, Square, X } from 'lucide-react';
-import { AureonLogo } from '@/components/ui/AureonLogo';
+import { CleflyricLogo } from '@/components/ui/CleflyricLogo';
 import { getElectronAPI } from '@/services/electronBridge';
-import { useSonoraStore } from '@/store/useSonoraStore';
+import { useCleflyricStore } from '@/store/useCleflyricStore';
 
 export function TitleBar() {
-  const windowState = useSonoraStore((s) => s.windowState);
-  const hudVisible = useSonoraStore((s) => s.hudVisible);
-  const connectionStatus = useSonoraStore((s) => s.connectionStatus);
-  const ytMusicStatus = useSonoraStore((s) => s.ytMusicStatus);
+  const windowState = useCleflyricStore((s) => s.windowState);
+  const hudVisible = useCleflyricStore((s) => s.hudVisible);
+  const connectionStatus = useCleflyricStore((s) => s.connectionStatus);
+  const ytMusicStatus = useCleflyricStore((s) => s.ytMusicStatus);
   const api = getElectronAPI();
 
   const isMac = windowState.platform === 'darwin';
@@ -21,9 +21,9 @@ export function TitleBar() {
     >
       <div className={`flex items-center gap-3 ${isMac && !windowState.isFullScreen ? 'pl-16' : ''}`}>
         <div className="flex items-center gap-2">
-          <AureonLogo className="h-4 w-4 shrink-0" />
+          <CleflyricLogo className="h-4 w-4 shrink-0" />
           <span className="font-display text-xs font-bold tracking-[0.35em] text-white/80">
-            AUREON
+            CLEFLYRIC
           </span>
         </div>
         {connectionStatus.connected && (

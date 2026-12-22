@@ -1,4 +1,4 @@
-import type { StarFormationOverride } from '@/types/sonora';
+import type { StarFormationOverride } from '@/types/cleflyric';
 
 export type StarFormation = 'cascade' | 'orbit' | 'ascent' | 'spiral';
 
@@ -118,7 +118,7 @@ export function getStarEnvironment(
   energy: number,
   override: StarFormationOverride = 'auto',
 ): StarEnvironmentProfile {
-  const id = trackId || 'sonora-demo';
+  const id = trackId || 'cleflyric-demo';
   const h = hashString(id);
   const bpm = getSongBpm(energy, id);
 

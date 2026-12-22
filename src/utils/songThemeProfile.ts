@@ -42,7 +42,7 @@ const SCRAPBOOK_VARIANTS: readonly ScrapbookVariant[] = [
 ];
 
 export function getSongThemeProfile(trackId: string | undefined, energy: number): SongThemeProfile {
-  const h = hashId(trackId || 'aureon-default');
+  const h = hashId(trackId || 'cleflyric-default');
 
   const particleVariant =
     energy >= 1.08 && h % 2 === 0

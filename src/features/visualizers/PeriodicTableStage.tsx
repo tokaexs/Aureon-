@@ -1,7 +1,7 @@
 import { memo, useEffect, useMemo, useRef } from 'react';
 import { AnimatePresence, motion } from 'framer-motion';
 import { useSyncedLyricIndex } from '@/hooks/useSyncedLyricIndex';
-import { useSonoraStore } from '@/store/useSonoraStore';
+import { useCleflyricStore } from '@/store/useCleflyricStore';
 import { audioEngine } from '@/utils/audioAnalyser';
 import { hexToRgb } from '@/utils/starBeat';
 
@@ -211,12 +211,12 @@ function drawRoundedRect(
 
 export const PeriodicTableStage = memo(function PeriodicTableStage() {
   const { lyrics, activeIndex, track } = useSyncedLyricIndex();
-  const palette = useSonoraStore((s) => s.palette);
-  const vibeEnergy = useSonoraStore((s) => s.vibe.energy);
-  const beatSync = useSonoraStore((s) => s.beatSync);
-  const reducedMotion = useSonoraStore((s) => s.settings.reducedMotion);
-  const performanceMode = useSonoraStore((s) => s.settings.performanceMode);
-  const isPlaying = useSonoraStore((s) => s.playback.isPlaying);
+  const palette = useCleflyricStore((s) => s.palette);
+  const vibeEnergy = useCleflyricStore((s) => s.vibe.energy);
+  const beatSync = useCleflyricStore((s) => s.beatSync);
+  const reducedMotion = useCleflyricStore((s) => s.settings.reducedMotion);
+  const performanceMode = useCleflyricStore((s) => s.settings.performanceMode);
+  const isPlaying = useCleflyricStore((s) => s.playback.isPlaying);
 
   // ONLY the currently playing lyric
   const activeText = useMemo(() => {
@@ -251,7 +251,7 @@ export const PeriodicTableStage = memo(function PeriodicTableStage() {
     // If no Latin symbol matches (e.g. Punjabi/Hindi/Korean/instrumental), choose a deterministic Reaction Element
     const fallbackElement =
       ignited.length === 0
-        ? ELEMENTS[hashString(`${track?.id ?? 'aureon'}-${activeIndex}`) % ELEMENTS.length]
+        ? ELEMENTS[hashString(`${track?.id ?? 'cleflyric'}-${activeIndex}`) % ELEMENTS.length]
         : null;
 
     if (fallbackElement) {

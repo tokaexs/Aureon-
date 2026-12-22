@@ -1,14 +1,14 @@
-import { SonoraElectronAPI } from '@/types/sonora';
+import { CleflyricElectronAPI } from '@/types/cleflyric';
 
 declare global {
   interface Window {
-    sonora?: SonoraElectronAPI;
+    cleflyric?: CleflyricElectronAPI;
   }
 }
 
-export function getElectronAPI(): SonoraElectronAPI | null {
-  if (typeof window !== 'undefined' && window.sonora) {
-    return window.sonora;
+export function getElectronAPI(): CleflyricElectronAPI | null {
+  if (typeof window !== 'undefined' && window.cleflyric) {
+    return window.cleflyric;
   }
   return null;
 }

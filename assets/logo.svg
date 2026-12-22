@@ -1,37 +1,37 @@
 <svg width="512" height="512" viewBox="0 0 64 64" fill="none" xmlns="http://www.w3.org/2000/svg">
   <defs>
-    <linearGradient id="aureonFrame" x1="10" y1="10" x2="54" y2="54" gradientUnits="userSpaceOnUse">
+    <linearGradient id="cleflyricFrame" x1="12" y1="12" x2="52" y2="52" gradientUnits="userSpaceOnUse">
       <stop offset="0%" stop-color="#38BDF8" />
       <stop offset="52%" stop-color="#8B5CF6" />
       <stop offset="100%" stop-color="#C084FC" />
     </linearGradient>
-    <linearGradient id="aureonWave" x1="12" y1="32" x2="52" y2="42" gradientUnits="userSpaceOnUse">
+    <linearGradient id="cleflyricWave" x1="8" y1="26" x2="56" y2="38" gradientUnits="userSpaceOnUse">
       <stop offset="0%" stop-color="#38BDF8" />
       <stop offset="50%" stop-color="#A78BFA" />
       <stop offset="100%" stop-color="#EC4899" />
     </linearGradient>
-    <mask id="aureonCutout">
+    <mask id="cleflyricCutout">
       <rect width="64" height="64" fill="white" />
       <path
-        d="M 12 37 H 19 C 23 37, 25.5 30.5, 28.8 30.5 C 30.8 30.5, 31.3 34, 32 37 C 32.7 40, 33.2 43.5, 35.2 43.5 C 38.5 43.5, 41 37, 45 37 H 52"
+        d="M 8 32 H 19 C 23 32, 25.5 26.5, 29 26.5 C 31.2 26.5, 32 29.25, 33 32 C 34 34.75, 34.8 37.5, 37 37.5 C 40.5 37.5, 43 32, 47 32 H 56"
         fill="none"
         stroke="black"
-        stroke-width="9.5"
+        stroke-width="9.4"
         stroke-linecap="round"
       />
     </mask>
   </defs>
   <path
-    d="M 16 50 L 32 13 L 48 50"
-    stroke="url(#aureonFrame)"
-    stroke-width="5.4"
+    d="M 46.4 20.0 A 18 18 0 1 0 46.4 44.0"
+    stroke="url(#cleflyricFrame)"
+    stroke-width="5.6"
     stroke-linecap="round"
     stroke-linejoin="round"
-    mask="url(#aureonCutout)"
+    mask="url(#cleflyricCutout)"
   />
   <path
-    d="M 12 37 H 19 C 23 37, 25.5 30.5, 28.8 30.5 C 30.8 30.5, 31.3 34, 32 37 C 32.7 40, 33.2 43.5, 35.2 43.5 C 38.5 43.5, 41 37, 45 37 H 52"
-    stroke="url(#aureonWave)"
+    d="M 8 32 H 19 C 23 32, 25.5 26.5, 29 26.5 C 31.2 26.5, 32 29.25, 33 32 C 34 34.75, 34.8 37.5, 37 37.5 C 40.5 37.5, 43 32, 47 32 H 56"
+    stroke="url(#cleflyricWave)"
     stroke-width="4.2"
     stroke-linecap="round"
   />

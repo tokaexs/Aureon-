@@ -1,37 +1,37 @@
 @import "tailwindcss";
 @custom-variant dark (&:where(.dark, .dark *));
 
-@property --sonora-primary {
+@property --cleflyric-primary {
   syntax: "<color>";
   inherits: true;
   initial-value: #8b5cf6;
 }
-@property --sonora-secondary {
+@property --cleflyric-secondary {
   syntax: "<color>";
   inherits: true;
   initial-value: #4f46e5;
 }
-@property --sonora-accent {
+@property --cleflyric-accent {
   syntax: "<color>";
   inherits: true;
   initial-value: #3b82f6;
 }
-@property --sonora-glow {
+@property --cleflyric-glow {
   syntax: "<color>";
   inherits: true;
   initial-value: rgba(139, 92, 246, 0.45);
 }
-@property --sonora-background {
+@property --cleflyric-background {
   syntax: "<color>";
   inherits: true;
   initial-value: #05050a;
 }
-@property --sonora-glass-tint {
+@property --cleflyric-glass-tint {
   syntax: "<color>";
   inherits: true;
   initial-value: rgba(14, 13, 22, 0.84);
 }
-@property --sonora-glass-border {
+@property --cleflyric-glass-border {
   syntax: "<color>";
   inherits: true;
   initial-value: rgba(255, 255, 255, 0.09);
@@ -56,18 +56,18 @@
 
 @layer base {
   :root {
-    --sonora-primary: #8b5cf6;
-    --sonora-secondary: #4f46e5;
-    --sonora-accent: #3b82f6;
-    --sonora-glow: rgba(139, 92, 246, 0.45);
-    --sonora-background: #05050a;
-    --sonora-glass-tint: rgba(14, 13, 22, 0.84);
-    --sonora-glass-border: rgba(255, 255, 255, 0.09);
-    --sonora-text-muted: rgba(248, 250, 252, 0.68);
-    --sonora-radius-panel: 24px;
-    --sonora-radius-control: 12px;
-    --sonora-hairline: rgba(255, 255, 255, 0.1);
-    transition-property: --sonora-primary, --sonora-secondary, --sonora-accent, --sonora-glow, --sonora-background, --sonora-glass-tint, --sonora-glass-border;
+    --cleflyric-primary: #8b5cf6;
+    --cleflyric-secondary: #4f46e5;
+    --cleflyric-accent: #3b82f6;
+    --cleflyric-glow: rgba(139, 92, 246, 0.45);
+    --cleflyric-background: #05050a;
+    --cleflyric-glass-tint: rgba(14, 13, 22, 0.84);
+    --cleflyric-glass-border: rgba(255, 255, 255, 0.09);
+    --cleflyric-text-muted: rgba(248, 250, 252, 0.68);
+    --cleflyric-radius-panel: 24px;
+    --cleflyric-radius-control: 12px;
+    --cleflyric-hairline: rgba(255, 255, 255, 0.1);
+    transition-property: --cleflyric-primary, --cleflyric-secondary, --cleflyric-accent, --cleflyric-glow, --cleflyric-background, --cleflyric-glass-tint, --cleflyric-glass-border;
     transition-duration: 600ms;
     transition-timing-function: cubic-bezier(0.22, 1, 0.36, 1);
   }
@@ -77,7 +77,7 @@
   }
 
   :where(button, a, input, select, textarea, [role="button"]):focus-visible {
-    outline: 2px solid color-mix(in srgb, var(--sonora-accent) 75%, white);
+    outline: 2px solid color-mix(in srgb, var(--cleflyric-accent) 75%, white);
     outline-offset: 2px;
   }
 
@@ -111,27 +111,27 @@
 }
 
 .glass-surface {
-  background: var(--sonora-glass-tint, rgba(14, 13, 22, 0.84));
+  background: var(--cleflyric-glass-tint, rgba(14, 13, 22, 0.84));
   backdrop-filter: blur(20px);
   -webkit-backdrop-filter: blur(20px);
-  border: 1px solid var(--sonora-glass-border, rgba(255, 255, 255, 0.09));
+  border: 1px solid var(--cleflyric-glass-border, rgba(255, 255, 255, 0.09));
   box-shadow: 0 20px 50px -16px rgba(0, 0, 0, 0.72);
 }
 
-.sonora-glass-panel {
-  background: var(--sonora-glass-tint, rgba(13, 12, 21, 0.84));
+.cleflyric-glass-panel {
+  background: var(--cleflyric-glass-tint, rgba(13, 12, 21, 0.84));
   backdrop-filter: blur(22px);
   -webkit-backdrop-filter: blur(22px);
-  border: 1px solid var(--sonora-glass-border, rgba(255, 255, 255, 0.09));
+  border: 1px solid var(--cleflyric-glass-border, rgba(255, 255, 255, 0.09));
   box-shadow: 0 22px 54px -14px rgba(0, 0, 0, 0.75);
   transform: translateZ(0);
 }
 
 .liquid-glass-card {
-  background: var(--sonora-glass-tint, rgba(14, 13, 22, 0.82));
+  background: var(--cleflyric-glass-tint, rgba(14, 13, 22, 0.82));
   backdrop-filter: blur(20px);
   -webkit-backdrop-filter: blur(20px);
-  border: 1px solid var(--sonora-glass-border, rgba(255, 255, 255, 0.09));
+  border: 1px solid var(--cleflyric-glass-border, rgba(255, 255, 255, 0.09));
   box-shadow: 0 20px 48px -12px rgba(0, 0, 0, 0.65);
   transition: border-color 0.25s ease, background-color 0.25s ease;
   transform: translateZ(0);
@@ -189,7 +189,7 @@
 
 [data-performance-mode="low"] [class*="backdrop-blur-"],
 [data-performance-mode="low"] .glass-surface,
-[data-performance-mode="low"] .sonora-glass-panel,
+[data-performance-mode="low"] .cleflyric-glass-panel,
 [data-performance-mode="low"] .liquid-glass-card,
 [data-performance-mode="low"] .glass-pill {
   -webkit-backdrop-filter: blur(4px) !important;
@@ -212,7 +212,7 @@
 [data-contrast-safe] [class~="text-white/45"],
 [data-contrast-safe] [class~="text-white/50"],
 [data-contrast-safe] [class~="text-white/55"] {
-  color: var(--sonora-text-muted) !important;
+  color: var(--cleflyric-text-muted) !important;
 }
 
 /* Hide scrollbars cleanly in lyrics stage while preserving scroll */
@@ -225,7 +225,7 @@
 }
 
 /* Subtle GPU-composited audio waveform pulse */
-@keyframes sonoraEqPulse {
+@keyframes cleflyricEqPulse {
   0%, 100% {
     opacity: 0.55;
     transform: scaleY(calc(var(--eq-scale, 0.6) * 0.48));
@@ -236,11 +236,11 @@
   }
 }
 
-.sonora-eq-bar {
-  animation: sonoraEqPulse 1.15s cubic-bezier(0.4, 0, 0.2, 1) infinite;
+.cleflyric-eq-bar {
+  animation: cleflyricEqPulse 1.15s cubic-bezier(0.4, 0, 0.2, 1) infinite;
 }
 
-@keyframes sonoraArtFloat {
+@keyframes cleflyricArtFloat {
   0%, 100% {
     transform: translate3d(0, 0px, 0);
   }
@@ -249,8 +249,8 @@
   }
 }
 
-.sonora-art-float {
-  animation: sonoraArtFloat 5.5s ease-in-out infinite;
+.cleflyric-art-float {
+  animation: cleflyricArtFloat 5.5s ease-in-out infinite;
 }
 
 /* Subtle custom scrollbar */

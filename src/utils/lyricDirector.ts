@@ -1,4 +1,4 @@
-import type { ArtworkPalette, TrackMetadata } from '@/types/sonora';
+import type { ArtworkPalette, TrackMetadata } from '@/types/cleflyric';
 import { hashSeed, TimedLine } from '@/utils/lyricTimeline';
 import type { SongVibeProfile } from '@/utils/songVibe';
 import { hexToRgb } from '@/utils/starBeat';
@@ -711,7 +711,7 @@ export function analyzeSongLyricIdentity(
   palette: ArtworkPalette,
   vibe: SongVibeProfile
 ): SongLyricIdentity {
-  const seedKey = `${track?.id || 'sonora'}::${track?.title || 'untitled'}::${track?.artist || ''}`;
+  const seedKey = `${track?.id || 'cleflyric'}::${track?.title || 'untitled'}::${track?.artist || ''}`;
   const seed = hashSeed(seedKey);
 
   const combinedText = [

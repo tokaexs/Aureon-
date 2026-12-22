@@ -1,4 +1,4 @@
-import type { TrackMetadata } from '@/types/sonora';
+import type { TrackMetadata } from '@/types/cleflyric';
 import { getDrumWheelNeighbors, type SongLyricIdentity } from '@/utils/lyricDirector';
 import type { TimedLine } from '@/utils/lyricTimeline';
 

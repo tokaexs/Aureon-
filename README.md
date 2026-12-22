@@ -1,8 +1,8 @@
-# AUREON
+# CLEFLYRIC
 
 **Your music. Your visual universe.**
 
-AUREON is an immersive desktop music experience built with Electron, React, TypeScript, Vite, and Three.js. It combines live music playback with reactive visualizers, synchronized lyrics, dynamic artwork palettes, and a polished liquid-glass interface.
+CLEFLYRIC is an immersive desktop music experience built with Electron, React, TypeScript, Vite, and Three.js. It combines live music playback with reactive visualizers, synchronized lyrics, dynamic artwork palettes, and a polished liquid-glass interface.
 
 ## Features
 
@@ -89,16 +89,16 @@ This starts the Vite renderer and Electron process with live development output.
    http://127.0.0.1:43821/callback
    ```
 
-3. Copy `.env.example` to `.env` and set `SPOTIFY_CLIENT_ID`, or enter the Client ID in AUREON's connection/settings screen.
+3. Copy `.env.example` to `.env` and set `SPOTIFY_CLIENT_ID`, or enter the Client ID in CLEFLYRIC's connection/settings screen.
 
-AUREON uses OAuth 2.0 PKCE and does not require or store a Spotify client secret.
+CLEFLYRIC uses OAuth 2.0 PKCE and does not require or store a Spotify client secret.
 
 ### Environment Variables
 
 | Variable | Description | Default |
 | --- | --- | --- |
 | `SPOTIFY_CLIENT_ID` | Spotify OAuth application Client ID | Optional; can be stored in Settings |
-| `SONORA_OAUTH_PORT` | Local loopback port for Spotify OAuth | `43821` |
+| `CLEFLYRIC_OAUTH_PORT` | Local loopback port for Spotify OAuth | `43821` |
 | `LYRICS_API_URL` | Licensed lyrics API endpoint | `https://lrclib.net/api/get` |
 
 Never commit `.env` or Spotify tokens to source control.
@@ -144,13 +144,13 @@ The lyrics service supports a licensed REST provider and demo-only mock lyrics.
 - Demo tracks use mock lyrics for previewing the visualizer.
 - Live tracks are looked up through LRCLIB by default.
 - A custom provider endpoint can be configured in Settings or with `LYRICS_API_URL`.
-- AUREON does not scrape or extract copyrighted lyrics.
+- CLEFLYRIC does not scrape or extract copyrighted lyrics.
 
 ## Privacy and Security
 
 - Spotify tokens are stored locally using Electron `safeStorage` when OS encryption is available.
 - IPC requests are validated and limited to trusted local renderer origins.
-- AUREON does not record or extract audio streams.
+- CLEFLYRIC does not record or extract audio streams.
 - Visuals use playback metadata and album artwork, not captured audio.
 
 ## License

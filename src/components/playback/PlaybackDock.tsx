@@ -15,8 +15,8 @@ import {
 import { GlassTabs } from '@/components/liquid-glass/glass-tabs';
 import { SmoothProgressBar } from '@/components/playback/SmoothProgressBar';
 import { toggleAppFullscreen } from '@/hooks/useKeyboardShortcuts';
-import { selectShouldHideFullscreenHud, useSonoraStore } from '@/store/useSonoraStore';
-import { VisualizerMode } from '@/types/sonora';
+import { selectShouldHideFullscreenHud, useCleflyricStore } from '@/store/useCleflyricStore';
+import { VisualizerMode } from '@/types/cleflyric';
 import { THEME_BY_ID } from '@/utils/themeRegistry';
 import { pageTransition } from '@/utils/motion';
 
@@ -25,13 +25,13 @@ interface PlaybackDockProps {
 }
 
 export function PlaybackDock({ onControl }: PlaybackDockProps) {
-  const playback = useSonoraStore((s) => s.playback);
-  const visualizer = useSonoraStore((s) => s.visualizer);
-  const setVisualizer = useSonoraStore((s) => s.setVisualizer);
-  const setRoute = useSonoraStore((s) => s.setRoute);
-  const windowState = useSonoraStore((s) => s.windowState);
-  const topBarThemes = useSonoraStore((s) => s.topBarThemes);
-  const hideInFullscreen = useSonoraStore(selectShouldHideFullscreenHud);
+  const playback = useCleflyricStore((s) => s.playback);
+  const visualizer = useCleflyricStore((s) => s.visualizer);
+  const setVisualizer = useCleflyricStore((s) => s.setVisualizer);
+  const setRoute = useCleflyricStore((s) => s.setRoute);
+  const windowState = useCleflyricStore((s) => s.windowState);
+  const topBarThemes = useCleflyricStore((s) => s.topBarThemes);
+  const hideInFullscreen = useCleflyricStore(selectShouldHideFullscreenHud);
 
   const dockOptions = useMemo(
     () =>
@@ -58,7 +58,7 @@ export function PlaybackDock({ onControl }: PlaybackDockProps) {
         className="glass-surface rounded-[24px] px-4 sm:px-5 py-3"
         style={{
           background:
-            'color-mix(in srgb, var(--sonora-glass-tint, rgba(10, 9, 16, 0.94)) 55%, rgba(8, 7, 14, 0.96))',
+            'color-mix(in srgb, var(--cleflyric-glass-tint, rgba(10, 9, 16, 0.94)) 55%, rgba(8, 7, 14, 0.96))',
           backdropFilter: 'blur(28px) saturate(1.35)',
           WebkitBackdropFilter: 'blur(28px) saturate(1.35)',
           borderColor: 'rgba(255, 255, 255, 0.12)',
@@ -72,7 +72,7 @@ export function PlaybackDock({ onControl }: PlaybackDockProps) {
           compact
           showThumb={false}
           onSeek={(targetMs) => onControl('seek', targetMs)}
-          fillGradient="linear-gradient(90deg, var(--sonora-primary), var(--sonora-accent))"
+          fillGradient="linear-gradient(90deg, var(--cleflyric-primary), var(--cleflyric-accent))"
           glowShadow="none"
         />
 

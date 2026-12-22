@@ -6,8 +6,8 @@ import {
   extractYouTubeVideoId,
   YouTubeVideoBackdrop,
 } from '@/components/visuals/YouTubeVideoBackdrop';
-import { useSonoraStore } from '@/store/useSonoraStore';
-import { VisualizerMode } from '@/types/sonora';
+import { useCleflyricStore } from '@/store/useCleflyricStore';
+import { VisualizerMode } from '@/types/cleflyric';
 import { resolveHogwartsHouse } from '@/utils/hogwartsHouses';
 import { overlayTransition } from '@/utils/motion';
 import UniverseScene from './scenes/UniverseScene';
@@ -108,27 +108,27 @@ export const VisualEngine = memo(function VisualEngine({
   className = '',
   isActive = true,
 }: VisualEngineProps) {
-  const visualizer = useSonoraStore((s) => s.visualizer);
-  const palette = useSonoraStore((s) => s.palette);
-  const vibeEnergy = useSonoraStore((s) => s.vibe.energy);
-  const track = useSonoraStore((s) => s.playback.track);
+  const visualizer = useCleflyricStore((s) => s.visualizer);
+  const palette = useCleflyricStore((s) => s.palette);
+  const vibeEnergy = useCleflyricStore((s) => s.vibe.energy);
+  const track = useCleflyricStore((s) => s.playback.track);
   const trackId = track?.id;
   const trackUrl = track?.externalUrl || track?.uri;
   const trackArtUrl = track?.albumArtUrl;
-  const hogwartsHouseOverride = useSonoraStore((s) => s.hogwartsHouseOverride);
-  const hogwartsSortNonce = useSonoraStore((s) => s.hogwartsSortNonce);
+  const hogwartsHouseOverride = useCleflyricStore((s) => s.hogwartsHouseOverride);
+  const hogwartsSortNonce = useCleflyricStore((s) => s.hogwartsSortNonce);
   const hogwartsHouse = useMemo(
     () => resolveHogwartsHouse(track, hogwartsHouseOverride, hogwartsSortNonce),
     [track, hogwartsHouseOverride, hogwartsSortNonce]
   );
-  const starFormationOverride = useSonoraStore((s) => s.starFormationOverride);
-  const particleDensity = useSonoraStore((s) => s.particleDensity);
-  const beatSync = useSonoraStore((s) => s.beatSync);
-  const performanceMode = useSonoraStore((s) => s.settings.performanceMode);
-  const metadataReactivity = useSonoraStore((s) => s.settings.metadataReactivity);
-  const animationIntensity = useSonoraStore((s) => s.settings.animationIntensity);
-  const reducedMotion = useSonoraStore((s) => s.settings.reducedMotion);
-  const isPlaying = useSonoraStore((s) => s.playback.isPlaying);
+  const starFormationOverride = useCleflyricStore((s) => s.starFormationOverride);
+  const particleDensity = useCleflyricStore((s) => s.particleDensity);
+  const beatSync = useCleflyricStore((s) => s.beatSync);
+  const performanceMode = useCleflyricStore((s) => s.settings.performanceMode);
+  const metadataReactivity = useCleflyricStore((s) => s.settings.metadataReactivity);
+  const animationIntensity = useCleflyricStore((s) => s.settings.animationIntensity);
+  const reducedMotion = useCleflyricStore((s) => s.settings.reducedMotion);
+  const isPlaying = useCleflyricStore((s) => s.playback.isPlaying);
 
   const [isVisible, setIsVisible] = useState(
     () => typeof document === 'undefined' || document.visibilityState !== 'hidden'

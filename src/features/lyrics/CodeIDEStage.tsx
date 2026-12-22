@@ -2,7 +2,7 @@ import { memo, useEffect, useMemo, useRef } from 'react';
 import { motion } from 'framer-motion';
 import { AlertCircle, Terminal } from 'lucide-react';
 import { LyricMotifArt } from '@/features/lyrics/LyricMotifArt';
-import { selectShouldHideFullscreenHud, useSonoraStore } from '@/store/useSonoraStore';
+import { selectShouldHideFullscreenHud, useCleflyricStore } from '@/store/useCleflyricStore';
 import {
   buildCodeFileHeader,
   CodeToken,
@@ -107,10 +107,10 @@ export const CodeIDEStage = memo(function CodeIDEStage() {
     seekToLine,
   } = useSyncedLyricProgress();
 
-  const palette = useSonoraStore((s) => s.palette);
-  const vibe = useSonoraStore((s) => s.vibe);
-  const reducedMotion = useSonoraStore((s) => s.settings.reducedMotion);
-  const hideHud = useSonoraStore(selectShouldHideFullscreenHud);
+  const palette = useCleflyricStore((s) => s.palette);
+  const vibe = useCleflyricStore((s) => s.vibe);
+  const reducedMotion = useCleflyricStore((s) => s.settings.reducedMotion);
+  const hideHud = useCleflyricStore(selectShouldHideFullscreenHud);
 
   const editorRef = useRef<HTMLDivElement | null>(null);
   const targetTiltRef = useRef({ rx: 1, ry: -3, ty: 0 });

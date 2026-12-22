@@ -17,7 +17,7 @@ import {
   YouTubeVideoBackdrop,
 } from '@/components/visuals/YouTubeVideoBackdrop';
 import { useSyncedLyricIndex } from '@/hooks/useSyncedLyricIndex';
-import { useSonoraStore } from '@/store/useSonoraStore';
+import { useCleflyricStore } from '@/store/useCleflyricStore';
 import { audioEngine } from '@/utils/audioAnalyser';
 import {
   EDGE_BEAM_GRADIENT,
@@ -211,26 +211,26 @@ function getTunnelStyle(
 
 export const KineticFlowStage = memo(function KineticFlowStage() {
   const { lyrics, isLoading, track, seekToLine: seekSyncedLine } = useSyncedLyricIndex();
-  const isPlaying = useSonoraStore((s) => s.playback.isPlaying);
-  const lyricOffsetMs = useSonoraStore((s) => s.lyricOffsetMs);
-  const palette = useSonoraStore((s) => s.palette);
-  const vibeEnergy = useSonoraStore((s) => s.vibe.energy);
-  const beatSync = useSonoraStore((s) => s.beatSync);
-  const reducedMotion = useSonoraStore((s) => s.settings.reducedMotion);
-  const performanceMode = useSonoraStore((s) => s.settings.performanceMode);
-  const isFullScreen = useSonoraStore((s) => s.windowState.isFullScreen);
-  const isMaximized = useSonoraStore((s) => s.windowState.isMaximized);
-  const route = useSonoraStore((s) => s.route);
-  const ambientVisibility = useSonoraStore((s) => s.settings.ambientLineVisibility ?? 'fullscreen');
-  const ambientStyle = useSonoraStore((s) => s.settings.ambientLineStyle ?? 'hybrid');
-  const ambientThickness = useSonoraStore((s) => s.settings.ambientLineThickness ?? 3);
-  const ambientIntensity = useSonoraStore((s) => s.settings.ambientLineIntensity ?? 1.0);
-  const ambientGlow = useSonoraStore((s) => s.settings.ambientLineGlow ?? 0.8);
-  const ambientFlow = useSonoraStore((s) => s.settings.ambientLineFlow ?? true);
-  const ambientColorMode = useSonoraStore((s) => s.settings.ambientLineColorMode ?? 'song');
-  const ambientFlowSpeed = useSonoraStore((s) => s.settings.ambientLineFlowSpeed ?? 1.0);
-  const ambientBeatSync = useSonoraStore((s) => s.settings.ambientLineBeatSync ?? true);
-  const themePreset = useSonoraStore((s) => s.settings.themePreset);
+  const isPlaying = useCleflyricStore((s) => s.playback.isPlaying);
+  const lyricOffsetMs = useCleflyricStore((s) => s.lyricOffsetMs);
+  const palette = useCleflyricStore((s) => s.palette);
+  const vibeEnergy = useCleflyricStore((s) => s.vibe.energy);
+  const beatSync = useCleflyricStore((s) => s.beatSync);
+  const reducedMotion = useCleflyricStore((s) => s.settings.reducedMotion);
+  const performanceMode = useCleflyricStore((s) => s.settings.performanceMode);
+  const isFullScreen = useCleflyricStore((s) => s.windowState.isFullScreen);
+  const isMaximized = useCleflyricStore((s) => s.windowState.isMaximized);
+  const route = useCleflyricStore((s) => s.route);
+  const ambientVisibility = useCleflyricStore((s) => s.settings.ambientLineVisibility ?? 'fullscreen');
+  const ambientStyle = useCleflyricStore((s) => s.settings.ambientLineStyle ?? 'hybrid');
+  const ambientThickness = useCleflyricStore((s) => s.settings.ambientLineThickness ?? 3);
+  const ambientIntensity = useCleflyricStore((s) => s.settings.ambientLineIntensity ?? 1.0);
+  const ambientGlow = useCleflyricStore((s) => s.settings.ambientLineGlow ?? 0.8);
+  const ambientFlow = useCleflyricStore((s) => s.settings.ambientLineFlow ?? true);
+  const ambientColorMode = useCleflyricStore((s) => s.settings.ambientLineColorMode ?? 'song');
+  const ambientFlowSpeed = useCleflyricStore((s) => s.settings.ambientLineFlowSpeed ?? 1.0);
+  const ambientBeatSync = useCleflyricStore((s) => s.settings.ambientLineBeatSync ?? true);
+  const themePreset = useCleflyricStore((s) => s.settings.themePreset);
 
   const cornerRadius = isFullScreen || isMaximized ? 0 : 8;
   const ownsEdgeLight = route === 'now-playing' || route === 'lyrics';

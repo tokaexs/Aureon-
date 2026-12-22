@@ -44,7 +44,7 @@ import { PartyLyricsStage } from '@/features/lyrics/PartyLyricsStage';
 import { StarLyricsStage } from '@/features/lyrics/StarLyricsStage';
 import { toggleAppFullscreen } from '@/hooks/useKeyboardShortcuts';
 import { getElectronAPI } from '@/services/electronBridge';
-import { selectShouldHideFullscreenHud, useSonoraStore } from '@/store/useSonoraStore';
+import { selectShouldHideFullscreenHud, useCleflyricStore } from '@/store/useCleflyricStore';
 import { formatDuration } from '@/utils/format';
 import { resolveHogwartsHouse } from '@/utils/hogwartsHouses';
 
@@ -58,22 +58,22 @@ const PANEL_TAB_OPTIONS = [
 ];
 
 export function NowPlayingPage({ onControl }: NowPlayingPageProps) {
-  const playback = useSonoraStore((s) => s.playback);
-  const visualizer = useSonoraStore((s) => s.visualizer);
-  const palette = useSonoraStore((s) => s.palette);
-  const vibe = useSonoraStore((s) => s.vibe);
-  const shuffleOn = useSonoraStore((s) => s.shuffleOn);
-  const repeatState = useSonoraStore((s) => s.repeatState);
-  const updateSettings = useSonoraStore((s) => s.updateSettings);
-  const setRoute = useSonoraStore((s) => s.setRoute);
-  const windowState = useSonoraStore((s) => s.windowState);
-  const hideHud = useSonoraStore(selectShouldHideFullscreenHud);
-  const miniPlayer = useSonoraStore((s) => s.miniPlayer);
-  const themePreset = useSonoraStore((s) => s.settings.themePreset);
-  const likedTrackIds = useSonoraStore((s) => s.likedTrackIds);
-  const toggleLikeTrack = useSonoraStore((s) => s.toggleLikeTrack);
-  const hogwartsHouseOverride = useSonoraStore((s) => s.hogwartsHouseOverride);
-  const hogwartsSortNonce = useSonoraStore((s) => s.hogwartsSortNonce);
+  const playback = useCleflyricStore((s) => s.playback);
+  const visualizer = useCleflyricStore((s) => s.visualizer);
+  const palette = useCleflyricStore((s) => s.palette);
+  const vibe = useCleflyricStore((s) => s.vibe);
+  const shuffleOn = useCleflyricStore((s) => s.shuffleOn);
+  const repeatState = useCleflyricStore((s) => s.repeatState);
+  const updateSettings = useCleflyricStore((s) => s.updateSettings);
+  const setRoute = useCleflyricStore((s) => s.setRoute);
+  const windowState = useCleflyricStore((s) => s.windowState);
+  const hideHud = useCleflyricStore(selectShouldHideFullscreenHud);
+  const miniPlayer = useCleflyricStore((s) => s.miniPlayer);
+  const themePreset = useCleflyricStore((s) => s.settings.themePreset);
+  const likedTrackIds = useCleflyricStore((s) => s.likedTrackIds);
+  const toggleLikeTrack = useCleflyricStore((s) => s.toggleLikeTrack);
+  const hogwartsHouseOverride = useCleflyricStore((s) => s.hogwartsHouseOverride);
+  const hogwartsSortNonce = useCleflyricStore((s) => s.hogwartsSortNonce);
   const api = getElectronAPI();
 
   const [pure3D, setPure3D] = useState(false);
@@ -156,7 +156,7 @@ export function NowPlayingPage({ onControl }: NowPlayingPageProps) {
           ? 'linear-gradient(90deg, #FDBA74, #A78BFA)'
           : visualizer === 'star'
             ? 'linear-gradient(90deg, #9F1239, #FB7185)'
-            : 'linear-gradient(90deg, var(--sonora-primary), var(--sonora-accent))';
+            : 'linear-gradient(90deg, var(--cleflyric-primary), var(--cleflyric-accent))';
 
   const sliderAccentHex =
     visualizer === 'hogwarts'
@@ -202,7 +202,7 @@ export function NowPlayingPage({ onControl }: NowPlayingPageProps) {
             <p className="text-sm text-white/65 leading-relaxed mb-6">
               {playback.error
                 ? playback.error
-                : 'Start playing a song on any Spotify app or device. AUREON will automatically transform into its visual universe.'}
+                : 'Start playing a song on any Spotify app or device. CLEFLYRIC will automatically transform into its visual universe.'}
             </p>
             <div className="flex flex-wrap items-center justify-center gap-3">
               <GlassButton
@@ -319,7 +319,7 @@ export function NowPlayingPage({ onControl }: NowPlayingPageProps) {
                     transition={{ type: 'spring', stiffness: 260, damping: 26, mass: 0.9 }}
                     className="relative z-10 will-change-[transform,opacity]"
                   >
-                    <div className={`relative ${playback.isPlaying ? 'sonora-art-float will-change-transform' : ''}`}>
+                    <div className={`relative ${playback.isPlaying ? 'cleflyric-art-float will-change-transform' : ''}`}>
                       {track.albumArtUrl ? (
                         <div className="relative overflow-hidden rounded-2xl shadow-[0_28px_72px_rgba(0,0,0,0.88)] ring-1 ring-white/15">
                           <img
@@ -344,7 +344,7 @@ export function NowPlayingPage({ onControl }: NowPlayingPageProps) {
                 animate={{ opacity: 1, x: 0 }}
                 exit={{ opacity: 0, x: 20 }}
                 transition={{ duration: 0.28, ease: [0.22, 1, 0.36, 1] }}
-                className="hidden lg:flex flex-col justify-between w-[340px] xl:w-[380px] h-full max-h-[456px] shrink-0 rounded-[24px] sonora-glass-panel p-5 will-change-[transform,opacity]"
+                className="hidden lg:flex flex-col justify-between w-[340px] xl:w-[380px] h-full max-h-[456px] shrink-0 rounded-[24px] cleflyric-glass-panel p-5 will-change-[transform,opacity]"
               >
                 {/* Top Tabs: Lyrics | Details + Open Full Lyrics */}
                 <div className="flex items-center justify-between gap-2 pb-3 border-b border-white/[0.08]">
@@ -469,7 +469,7 @@ export function NowPlayingPage({ onControl }: NowPlayingPageProps) {
                       <span
                         key={i}
                         className={`h-full w-[2px] origin-bottom rounded-full transition-transform duration-500 ease-out will-change-transform ${
-                          playback.isPlaying ? 'sonora-eq-bar' : ''
+                          playback.isPlaying ? 'cleflyric-eq-bar' : ''
                         }`}
                         style={
                           {
@@ -496,7 +496,7 @@ export function NowPlayingPage({ onControl }: NowPlayingPageProps) {
           hideHud || miniPlayer ? 'translate-y-8 opacity-0 pointer-events-none' : 'translate-y-0 opacity-100 pointer-events-auto'
         }`}
       >
-        <div className="flex-1 min-w-0 rounded-[24px] sonora-glass-panel px-5 py-3.5">
+        <div className="flex-1 min-w-0 rounded-[24px] cleflyric-glass-panel px-5 py-3.5">
           {/* Row 1: Track Thumb + Title + Vibe + Heart/More */}
           <div className="flex items-center justify-between gap-3 mb-2.5">
             <div className="flex items-center gap-3.5 min-w-0 flex-1">
@@ -703,7 +703,7 @@ export function NowPlayingPage({ onControl }: NowPlayingPageProps) {
         </div>
 
         {/* Bottom-Right Volume & Stage View Pill */}
-        <div className="hidden sm:flex items-center gap-3 rounded-[22px] sonora-glass-panel px-4 py-3 shrink-0">
+        <div className="hidden sm:flex items-center gap-3 rounded-[22px] cleflyric-glass-panel px-4 py-3 shrink-0">
           <div className="flex items-center gap-2.5 w-32 lg:w-36">
             <button
               type="button"

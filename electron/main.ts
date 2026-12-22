@@ -64,7 +64,7 @@ function getAssetPath(...segments: string[]): string {
 
 function sendShortcut(action: string): void {
   if (mainWindow && !mainWindow.isDestroyed()) {
-    mainWindow.webContents.send('sonora:shortcut-action', action);
+    mainWindow.webContents.send('cleflyric:shortcut-action', action);
   }
 }
 
@@ -192,11 +192,11 @@ function createTray(): void {
     }
 
     tray = new Tray(icon);
-    tray.setToolTip('AUREON — Your Music. Your Visual Universe.');
+    tray.setToolTip('CLEFLYRIC — Your Music. Your Visual Universe.');
 
     const contextMenu = Menu.buildFromTemplate([
       {
-        label: 'Show AUREON',
+        label: 'Show CLEFLYRIC',
         click: () => {
           mainWindow?.show();
           mainWindow?.focus();
@@ -234,7 +234,7 @@ function createTray(): void {
       },
       { type: 'separator' },
       {
-        label: 'Quit AUREON',
+        label: 'Quit CLEFLYRIC',
         click: () => {
           isQuitting = true;
           app.quit();
@@ -265,7 +265,7 @@ function createMainWindow(): void {
     minHeight: 560,
     backgroundColor: '#040407',
     show: false,
-    title: 'AUREON',
+    title: 'CLEFLYRIC',
     icon: windowIcon,
     titleBarStyle: process.platform === 'darwin' ? 'hiddenInset' : 'hidden',
     trafficLightPosition: process.platform === 'darwin' ? { x: 18, y: 18 } : undefined,
@@ -341,7 +341,7 @@ if (!gotLock) {
   });
 
   app.whenReady().then(() => {
-    app.setName('AUREON');
+    app.setName('CLEFLYRIC');
     session.defaultSession.setDisplayMediaRequestHandler((_request, callback) => {
       void desktopCapturer
         .getSources({ types: ['screen'] })

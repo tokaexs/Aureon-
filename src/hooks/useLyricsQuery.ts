@@ -1,13 +1,13 @@
 import { useQuery } from '@tanstack/react-query';
 import { getElectronAPI } from '@/services/electronBridge';
-import { useSonoraStore } from '@/store/useSonoraStore';
-import { LyricsResult } from '@/types/sonora';
+import { useCleflyricStore } from '@/store/useCleflyricStore';
+import { LyricsResult } from '@/types/cleflyric';
 
 export function useLyricsQuery() {
   const api = getElectronAPI();
-  const track = useSonoraStore((s) => s.playback.track);
-  const enableLicensedLyrics = useSonoraStore((s) => s.settings.enableLicensedLyrics);
-  const lyricsProviderUrl = useSonoraStore((s) => s.settings.lyricsProviderUrl);
+  const track = useCleflyricStore((s) => s.playback.track);
+  const enableLicensedLyrics = useCleflyricStore((s) => s.settings.enableLicensedLyrics);
+  const lyricsProviderUrl = useCleflyricStore((s) => s.settings.lyricsProviderUrl);
 
   return useQuery<LyricsResult | null>({
     queryKey: ['lyrics', track?.id, track?.title, track?.artist, enableLicensedLyrics, lyricsProviderUrl],
@@ -28,7 +28,7 @@ export function useLyricsQuery() {
           providerName: 'Desktop Required',
           isSynced: false,
           lines: [],
-          notice: 'Connect Spotify or YouTube Music in the AUREON desktop app to load synced lyrics.',
+          notice: 'Connect Spotify or YouTube Music in the CLEFLYRIC desktop app to load synced lyrics.',
         };
       }
 

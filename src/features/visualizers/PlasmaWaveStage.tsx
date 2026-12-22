@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { AnimatePresence, motion } from 'framer-motion';
 import { useSyncedLyricIndex } from '@/hooks/useSyncedLyricIndex';
-import { useSonoraStore } from '@/store/useSonoraStore';
+import { useCleflyricStore } from '@/store/useCleflyricStore';
 import { audioEngine } from '@/utils/audioAnalyser';
 import { getSongThemeProfile } from '@/utils/songThemeProfile';
 
@@ -233,15 +233,15 @@ void main() {
 
 export function PlasmaWaveStage() {
   const canvasRef = useRef<HTMLCanvasElement | null>(null);
-  const track = useSonoraStore((s) => s.playback.track);
-  const isPlaying = useSonoraStore((s) => s.playback.isPlaying);
-  const animationIntensity = useSonoraStore((s) => s.settings.animationIntensity);
-  const reducedMotion = useSonoraStore((s) => s.settings.reducedMotion);
-  const performanceMode = useSonoraStore((s) => s.settings.performanceMode);
-  const themePreset = useSonoraStore((s) => s.settings.themePreset);
-  const palette = useSonoraStore((s) => s.palette);
-  const mood = useSonoraStore((s) => s.vibe.mood);
-  const vibeEnergy = useSonoraStore((s) => s.vibe.energy);
+  const track = useCleflyricStore((s) => s.playback.track);
+  const isPlaying = useCleflyricStore((s) => s.playback.isPlaying);
+  const animationIntensity = useCleflyricStore((s) => s.settings.animationIntensity);
+  const reducedMotion = useCleflyricStore((s) => s.settings.reducedMotion);
+  const performanceMode = useCleflyricStore((s) => s.settings.performanceMode);
+  const themePreset = useCleflyricStore((s) => s.settings.themePreset);
+  const palette = useCleflyricStore((s) => s.palette);
+  const mood = useCleflyricStore((s) => s.vibe.mood);
+  const vibeEnergy = useCleflyricStore((s) => s.vibe.energy);
 
   const [beatGlow, setBeatGlow] = useState(0);
 

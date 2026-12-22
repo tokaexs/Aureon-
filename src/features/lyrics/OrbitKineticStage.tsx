@@ -1,7 +1,7 @@
 import { memo, useEffect, useMemo, useRef } from 'react';
 import { AnimatePresence, motion } from 'framer-motion';
 import { LyricMotifArt } from '@/features/lyrics/LyricMotifArt';
-import { selectShouldHideFullscreenHud, useSonoraStore } from '@/store/useSonoraStore';
+import { selectShouldHideFullscreenHud, useCleflyricStore } from '@/store/useCleflyricStore';
 import { analyzeLineSemantics, analyzeSongLyricIdentity } from '@/utils/lyricDirector';
 import {
   computeExactLineProgress,
@@ -158,10 +158,10 @@ export const OrbitKineticStage = memo(function OrbitKineticStage() {
     seekToLine,
   } = useSyncedLyricProgress({ trackLineProgress: false });
 
-  const palette = useSonoraStore((s) => s.palette);
-  const vibe = useSonoraStore((s) => s.vibe);
-  const reducedMotion = useSonoraStore((s) => s.settings.reducedMotion);
-  const hideHud = useSonoraStore(selectShouldHideFullscreenHud);
+  const palette = useCleflyricStore((s) => s.palette);
+  const vibe = useCleflyricStore((s) => s.vibe);
+  const reducedMotion = useCleflyricStore((s) => s.settings.reducedMotion);
+  const hideHud = useCleflyricStore(selectShouldHideFullscreenHud);
 
   const watermarkRef = useRef<HTMLDivElement | null>(null);
   const spiralGroupRef = useRef<SVGGElement | null>(null);

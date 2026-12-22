@@ -32,7 +32,7 @@ const SCOPES = [
 ].join(' ');
 let rateLimitUntil = 0;
 function getOAuthPort() {
-    const port = Number(process.env.SONORA_OAUTH_PORT || 43821);
+    const port = Number(process.env.CLEFLYRIC_OAUTH_PORT || process.env.SONORA_OAUTH_PORT || 43821);
     return Number.isFinite(port) && port > 1024 ? port : 43821;
 }
 function getRedirectUri() {
@@ -237,10 +237,10 @@ async function startSpotifyOAuth(customClientId) {
                 res.writeHead(ok ? 200 : 400, { 'Content-Type': 'text/html; charset=utf-8' });
                 res.end(`<!doctype html>
 <html>
-<head><meta charset="utf-8"><title>AUREON — Spotify Auth</title></head>
+<head><meta charset="utf-8"><title>CLEFLYRIC — Spotify Auth</title></head>
 <body style="margin:0;background:#040407;color:#fff;font-family:-apple-system,BlinkMacSystemFont,'Segoe UI',sans-serif;display:flex;align-items:center;justify-content:center;height:100vh;">
   <div style="text-align:center;padding:40px;border-radius:24px;background:rgba(255,255,255,0.04);border:1px solid rgba(255,255,255,0.1);max-width:420px;">
-    <div style="font-size:12px;letter-spacing:0.3em;color:#A78BFA;margin-bottom:12px;">AUREON</div>
+    <div style="font-size:12px;letter-spacing:0.3em;color:#A78BFA;margin-bottom:12px;">CLEFLYRIC</div>
     <h1 style="margin:0 0 10px;font-size:22px;">${title}</h1>
     <p style="margin:0;color:rgba(255,255,255,0.68);font-size:14px;line-height:1.5;">${subtitle}</p>
   </div>
@@ -271,7 +271,7 @@ async function startSpotifyOAuth(customClientId) {
             }
             try {
                 await exchangeCodeForTokens(codeParam, verifier, clientId);
-                sendHtml('Connected to AUREON', 'Authentication succeeded. You can close this window and return to AUREON.', true);
+                sendHtml('Connected to CLEFLYRIC', 'Authentication succeeded. You can close this window and return to CLEFLYRIC.', true);
                 cleanup();
                 const status = await getConnectionStatus();
                 if (!settled) {

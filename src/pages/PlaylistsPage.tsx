@@ -5,34 +5,34 @@ import { ArrowDown, ArrowUp, Clock, Heart, ListMusic, Play, Plus, Shuffle, Trash
 import { GlassButton } from '@/components/liquid-glass/glass-button';
 import { toast } from '@/components/liquid-glass/glass-toast';
 import { getElectronAPI } from '@/services/electronBridge';
-import { useSonoraStore } from '@/store/useSonoraStore';
-import { SonoraPlaylist, TrackMetadata } from '@/types/sonora';
+import { useCleflyricStore } from '@/store/useCleflyricStore';
+import { CleflyricPlaylist, TrackMetadata } from '@/types/cleflyric';
 import { formatDuration } from '@/utils/format';
 
 const FAVORITES_ID = '__favorites__';
 
 export function PlaylistsPage() {
   const api = getElectronAPI();
-  const playlists = useSonoraStore((s) => s.playlists);
-  const knownTracks = useSonoraStore((s) => s.knownTracks);
-  const registerTracks = useSonoraStore((s) => s.registerTracks);
-  const setPlaylistTrackIds = useSonoraStore((s) => s.setPlaylistTrackIds);
-  const connectionStatus = useSonoraStore((s) => s.connectionStatus);
-  const activeProvider = useSonoraStore((s) => s.activeProvider);
-  const setRoute = useSonoraStore((s) => s.setRoute);
-  const selectedPlaylistId = useSonoraStore((s) => s.selectedPlaylistId);
-  const setSelectedPlaylistId = useSonoraStore((s) => s.setSelectedPlaylistId);
-  const openCreatePlaylist = useSonoraStore((s) => s.openCreatePlaylist);
-  const setOpenCreatePlaylist = useSonoraStore((s) => s.setOpenCreatePlaylist);
-  const createPlaylist = useSonoraStore((s) => s.createPlaylist);
-  const deletePlaylist = useSonoraStore((s) => s.deletePlaylist);
-  const toggleTrackInPlaylist = useSonoraStore((s) => s.toggleTrackInPlaylist);
-  const moveTrackInPlaylist = useSonoraStore((s) => s.moveTrackInPlaylist);
-  const likedTrackIds = useSonoraStore((s) => s.likedTrackIds);
-  const toggleLikeTrack = useSonoraStore((s) => s.toggleLikeTrack);
-  const setShuffleOn = useSonoraStore((s) => s.setShuffleOn);
-  const currentTrackId = useSonoraStore((s) => s.playback.track?.id);
-  const isPlaying = useSonoraStore((s) => s.playback.isPlaying);
+  const playlists = useCleflyricStore((s) => s.playlists);
+  const knownTracks = useCleflyricStore((s) => s.knownTracks);
+  const registerTracks = useCleflyricStore((s) => s.registerTracks);
+  const setPlaylistTrackIds = useCleflyricStore((s) => s.setPlaylistTrackIds);
+  const connectionStatus = useCleflyricStore((s) => s.connectionStatus);
+  const activeProvider = useCleflyricStore((s) => s.activeProvider);
+  const setRoute = useCleflyricStore((s) => s.setRoute);
+  const selectedPlaylistId = useCleflyricStore((s) => s.selectedPlaylistId);
+  const setSelectedPlaylistId = useCleflyricStore((s) => s.setSelectedPlaylistId);
+  const openCreatePlaylist = useCleflyricStore((s) => s.openCreatePlaylist);
+  const setOpenCreatePlaylist = useCleflyricStore((s) => s.setOpenCreatePlaylist);
+  const createPlaylist = useCleflyricStore((s) => s.createPlaylist);
+  const deletePlaylist = useCleflyricStore((s) => s.deletePlaylist);
+  const toggleTrackInPlaylist = useCleflyricStore((s) => s.toggleTrackInPlaylist);
+  const moveTrackInPlaylist = useCleflyricStore((s) => s.moveTrackInPlaylist);
+  const likedTrackIds = useCleflyricStore((s) => s.likedTrackIds);
+  const toggleLikeTrack = useCleflyricStore((s) => s.toggleLikeTrack);
+  const setShuffleOn = useCleflyricStore((s) => s.setShuffleOn);
+  const currentTrackId = useCleflyricStore((s) => s.playback.track?.id);
+  const isPlaying = useCleflyricStore((s) => s.playback.isPlaying);
 
   const [newTitle, setNewTitle] = useState('');
   const [newDesc, setNewDesc] = useState('');
@@ -51,11 +51,11 @@ export function PlaylistsPage() {
     [allKnownTracks, likedTrackIds]
   );
 
-  const favoritesPlaylist: SonoraPlaylist = useMemo(
+  const favoritesPlaylist: CleflyricPlaylist = useMemo(
     () => ({
       id: FAVORITES_ID,
       name: 'Liked Tracks',
-      description: 'Tracks you have hearted while listening in AUREON.',
+      description: 'Tracks you have hearted while listening in CLEFLYRIC.',
       trackIds: favoriteTrackIds,
     }),
     [favoriteTrackIds]

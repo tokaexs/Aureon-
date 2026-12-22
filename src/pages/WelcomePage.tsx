@@ -1,9 +1,9 @@
 import { motion } from 'framer-motion';
 import { ArrowRight, Disc3, Flame, Globe2, ListMusic, MicVocal, Sparkles, Star } from 'lucide-react';
 import { GlassButton } from '@/components/liquid-glass/glass-button';
-import { AureonLogo } from '@/components/ui/AureonLogo';
-import { useSonoraStore } from '@/store/useSonoraStore';
-import { VisualizerMode } from '@/types/sonora';
+import { CleflyricLogo } from '@/components/ui/CleflyricLogo';
+import { useCleflyricStore } from '@/store/useCleflyricStore';
+import { VisualizerMode } from '@/types/cleflyric';
 
 const QUICK_MODES: Array<{ id: VisualizerMode; label: string; subtitle: string; icon: typeof Star }> = [
   { id: 'star', label: 'Star Galaxy', subtitle: 'Beat-reactive constellations & meteors', icon: Star },
@@ -14,16 +14,16 @@ const QUICK_MODES: Array<{ id: VisualizerMode; label: string; subtitle: string; 
 ];
 
 export function WelcomePage() {
-  const setRoute = useSonoraStore((s) => s.setRoute);
-  const setVisualizer = useSonoraStore((s) => s.setVisualizer);
-  const setSelectedPlaylistId = useSonoraStore((s) => s.setSelectedPlaylistId);
-  const connectionStatus = useSonoraStore((s) => s.connectionStatus);
-  const ytMusicStatus = useSonoraStore((s) => s.ytMusicStatus);
-  const activeProvider = useSonoraStore((s) => s.activeProvider);
-  const playback = useSonoraStore((s) => s.playback);
-  const vibe = useSonoraStore((s) => s.vibe);
-  const playlists = useSonoraStore((s) => s.playlists);
-  const knownTracks = useSonoraStore((s) => s.knownTracks);
+  const setRoute = useCleflyricStore((s) => s.setRoute);
+  const setVisualizer = useCleflyricStore((s) => s.setVisualizer);
+  const setSelectedPlaylistId = useCleflyricStore((s) => s.setSelectedPlaylistId);
+  const connectionStatus = useCleflyricStore((s) => s.connectionStatus);
+  const ytMusicStatus = useCleflyricStore((s) => s.ytMusicStatus);
+  const activeProvider = useCleflyricStore((s) => s.activeProvider);
+  const playback = useCleflyricStore((s) => s.playback);
+  const vibe = useCleflyricStore((s) => s.vibe);
+  const playlists = useCleflyricStore((s) => s.playlists);
+  const knownTracks = useCleflyricStore((s) => s.knownTracks);
 
   const connected = connectionStatus.connected || ytMusicStatus.connected;
 
@@ -42,7 +42,7 @@ export function WelcomePage() {
           className="relative z-10 max-w-3xl will-change-[transform,opacity]"
         >
           <div className="mx-auto mb-5 flex h-16 w-16 items-center justify-center rounded-2xl border border-white/15 bg-[#0d0c16]/80 shadow-[0_0_40px_rgba(139,92,246,0.25)] backdrop-blur-md">
-            <AureonLogo className="h-10 w-10" label="AUREON logo" />
+            <CleflyricLogo className="h-10 w-10" label="CLEFLYRIC logo" />
           </div>
 
           <div className="mb-6 inline-flex items-center gap-2 rounded-full border border-white/15 bg-[#0d0c16]/80 px-4 py-1.5 text-xs font-medium tracking-[0.22em] uppercase text-violet-glow backdrop-blur-md">
@@ -51,7 +51,7 @@ export function WelcomePage() {
           </div>
 
           <h1 className="font-display text-5xl sm:text-7xl md:text-8xl font-extrabold tracking-[0.14em] sm:tracking-[0.18em] text-white drop-shadow-[0_4px_24px_rgba(0,0,0,0.9)] mb-4">
-            AUREON
+            CLEFLYRIC
           </h1>
 
           <p className="font-display text-sm sm:text-base tracking-[0.36em] uppercase text-violet-200 drop-shadow-[0_2px_12px_rgba(0,0,0,0.9)] mb-5">
@@ -126,7 +126,7 @@ export function WelcomePage() {
                 {track ? track.title : 'Start a song on Spotify or YouTube Music'}
               </h2>
               <p className="mt-0.5 text-xs sm:text-sm text-white/65 truncate">
-                {track ? `${track.artist} • ${track.album} • ${vibe.vibeLabel}` : 'AUREON syncs automatically with your active playback.'}
+                {track ? `${track.artist} • ${track.album} • ${vibe.vibeLabel}` : 'CLEFLYRIC syncs automatically with your active playback.'}
               </p>
             </div>
           </div>

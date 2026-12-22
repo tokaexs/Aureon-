@@ -4,19 +4,19 @@ import { ListOrdered, Play, X } from 'lucide-react';
 import { GlassCard } from '@/components/liquid-glass/glass-card';
 import { toast } from '@/components/liquid-glass/glass-toast';
 import { getElectronAPI } from '@/services/electronBridge';
-import { useSonoraStore } from '@/store/useSonoraStore';
-import { TrackMetadata } from '@/types/sonora';
+import { useCleflyricStore } from '@/store/useCleflyricStore';
+import { TrackMetadata } from '@/types/cleflyric';
 import { formatDuration } from '@/utils/format';
 import { drawerTransition, drawerVariants, overlayTransition } from '@/utils/motion';
 
 export function QueueDrawer() {
   const api = getElectronAPI();
-  const queueOpen = useSonoraStore((s) => s.queueOpen);
-  const setQueueOpen = useSonoraStore((s) => s.setQueueOpen);
-  const activeQueueTrackIds = useSonoraStore((s) => s.activeQueueTrackIds);
-  const knownTracks = useSonoraStore((s) => s.knownTracks);
-  const activeProvider = useSonoraStore((s) => s.activeProvider);
-  const currentTrack = useSonoraStore((s) => s.playback.track);
+  const queueOpen = useCleflyricStore((s) => s.queueOpen);
+  const setQueueOpen = useCleflyricStore((s) => s.setQueueOpen);
+  const activeQueueTrackIds = useCleflyricStore((s) => s.activeQueueTrackIds);
+  const knownTracks = useCleflyricStore((s) => s.knownTracks);
+  const activeProvider = useCleflyricStore((s) => s.activeProvider);
+  const currentTrack = useCleflyricStore((s) => s.playback.track);
 
   const queueTracks = useMemo(() => {
     const ids = activeQueueTrackIds ?? Object.keys(knownTracks);

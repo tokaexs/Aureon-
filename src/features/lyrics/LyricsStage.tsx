@@ -2,7 +2,7 @@ import { memo, useEffect, useRef, useState } from 'react';
 import { MicVocal, Sparkles } from 'lucide-react';
 import { GlassButton } from '@/components/liquid-glass/glass-button';
 import { useSyncedLyricIndex } from '@/hooks/useSyncedLyricIndex';
-import { useSonoraStore } from '@/store/useSonoraStore';
+import { useCleflyricStore } from '@/store/useCleflyricStore';
 
 interface LyricsStageProps {
   compact?: boolean;
@@ -16,8 +16,8 @@ export const LyricsStage = memo(function LyricsStage({
   hideHeader = false,
 }: LyricsStageProps) {
   const { lyrics, isLoading, track, activeIndex, seekToLine } = useSyncedLyricIndex();
-  const setRoute = useSonoraStore((s) => s.setRoute);
-  const reducedMotion = useSonoraStore((s) => s.settings.reducedMotion);
+  const setRoute = useCleflyricStore((s) => s.setRoute);
+  const reducedMotion = useCleflyricStore((s) => s.settings.reducedMotion);
 
   const containerRef = useRef<HTMLDivElement | null>(null);
   const activeLineRef = useRef<HTMLDivElement | null>(null);
@@ -118,7 +118,7 @@ export const LyricsStage = memo(function LyricsStage({
     return (
       <div className="flex flex-col items-center justify-center h-full text-center px-6">
         <MicVocal className="h-10 w-10 text-white/25 mb-3" />
-        <p className="text-sm text-white/60">Play a track to experience AUREON Lyrics.</p>
+        <p className="text-sm text-white/60">Play a track to experience CLEFLYRIC Lyrics.</p>
       </div>
     );
   }

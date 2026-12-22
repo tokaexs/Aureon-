@@ -3,7 +3,7 @@ import { motion } from 'framer-motion';
 import { Activity, Mic, Minus, Plus, RotateCcw } from 'lucide-react';
 import { toast } from '@/components/liquid-glass/glass-toast';
 import { useSyncedLyricIndex } from '@/hooks/useSyncedLyricIndex';
-import { useSonoraStore } from '@/store/useSonoraStore';
+import { useCleflyricStore } from '@/store/useCleflyricStore';
 import { audioEngine } from '@/utils/audioAnalyser';
 import { getLiveProgressMs, subscribePlaybackClock } from '@/utils/playbackClock';
 import { getSongThemeProfile } from '@/utils/songThemeProfile';
@@ -17,14 +17,14 @@ import {
 
 export const PartyLyricsStage = memo(function PartyLyricsStage() {
   const { lyrics, isLoading, track, activeIndex, seekToLine } = useSyncedLyricIndex();
-  const palette = useSonoraStore((s) => s.palette);
-  const themePreset = useSonoraStore((s) => s.settings.themePreset);
-  const mood = useSonoraStore((s) => s.vibe.mood);
-  const vibeEnergy = useSonoraStore((s) => s.vibe.energy);
-  const lyricOffsetMs = useSonoraStore((s) => s.lyricOffsetMs);
-  const reducedMotion = useSonoraStore((s) => s.settings.reducedMotion);
-  const partyStageMode = useSonoraStore((s) => s.partyStageMode);
-  const setPartyStageMode = useSonoraStore((s) => s.setPartyStageMode);
+  const palette = useCleflyricStore((s) => s.palette);
+  const themePreset = useCleflyricStore((s) => s.settings.themePreset);
+  const mood = useCleflyricStore((s) => s.vibe.mood);
+  const vibeEnergy = useCleflyricStore((s) => s.vibe.energy);
+  const lyricOffsetMs = useCleflyricStore((s) => s.lyricOffsetMs);
+  const reducedMotion = useCleflyricStore((s) => s.settings.reducedMotion);
+  const partyStageMode = useCleflyricStore((s) => s.partyStageMode);
+  const setPartyStageMode = useCleflyricStore((s) => s.setPartyStageMode);
 
   const profile = useMemo(() => getSongThemeProfile(track?.id, vibeEnergy), [track?.id, vibeEnergy]);
 
@@ -185,7 +185,7 @@ export const PartyLyricsStage = memo(function PartyLyricsStage() {
     setLiveAudio(audioEngine.isLiveActive());
     if (!ok) {
       toast.error('Microphone access denied', {
-        description: 'Allow Microphone permission for AUREON in macOS System Settings → Privacy & Security.',
+        description: 'Allow Microphone permission for CLEFLYRIC in macOS System Settings → Privacy & Security.',
       });
     }
   };

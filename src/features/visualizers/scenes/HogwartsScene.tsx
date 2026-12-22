@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useRef } from 'react';
 import { useFrame, useThree } from '@react-three/fiber';
 import * as THREE from 'three';
-import type { ArtworkPalette, HogwartsHouseId } from '@/types/sonora';
+import type { ArtworkPalette, HogwartsHouseId } from '@/types/cleflyric';
 import { audioEngine } from '@/utils/audioAnalyser';
 import type { HogwartsHouseProfile } from '@/utils/hogwartsHouses';
 import { getCachedHogwartsCastle } from '../hogwarts/buildCastle';

@@ -1,5 +1,5 @@
 import { AppWindow, Atom, BookOpen, Box, Code2, CreditCard, Disc3, Droplets, Flame, Globe2, Image, Leaf, MicVocal, Newspaper, Orbit, Shield, Sparkles, Star, Terminal, WandSparkles, Waves, Zap } from 'lucide-react';
-import type { VisualizerMode } from '@/types/sonora';
+import type { VisualizerMode } from '@/types/cleflyric';
 
 export interface ThemeDefinition {
   id: VisualizerMode;

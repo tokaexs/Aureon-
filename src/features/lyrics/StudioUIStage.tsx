@@ -3,7 +3,7 @@ import { AnimatePresence, motion } from 'framer-motion';
 import { ArrowRight, ArrowUp, Camera, RefreshCw, Sparkles, X, Zap } from 'lucide-react';
 import { LyricMotifArt } from '@/features/lyrics/LyricMotifArt';
 import { getDestinationPointForTopology, MapTopologySvg } from '@/features/lyrics/MapTopologySvg';
-import { selectShouldHideFullscreenHud, useSonoraStore } from '@/store/useSonoraStore';
+import { selectShouldHideFullscreenHud, useCleflyricStore } from '@/store/useCleflyricStore';
 import {
   analyzeLineSemantics,
   analyzeSongLyricIdentity,
@@ -50,10 +50,10 @@ export const StudioUIStage = memo(function StudioUIStage() {
     seekToLine,
   } = useSyncedLyricProgress();
 
-  const palette = useSonoraStore((s) => s.palette);
-  const vibe = useSonoraStore((s) => s.vibe);
-  const reducedMotion = useSonoraStore((s) => s.settings.reducedMotion);
-  const hideHud = useSonoraStore(selectShouldHideFullscreenHud);
+  const palette = useCleflyricStore((s) => s.palette);
+  const vibe = useCleflyricStore((s) => s.vibe);
+  const reducedMotion = useCleflyricStore((s) => s.settings.reducedMotion);
+  const hideHud = useCleflyricStore(selectShouldHideFullscreenHud);
 
   const displayLines = useMemo<TimedLine[]>(() => {
     if (lines.length > 0) return lines;

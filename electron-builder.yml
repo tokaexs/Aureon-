@@ -1,6 +1,6 @@
-appId: com.aureon.desktop
-productName: AUREON
-copyright: Copyright © 2026 AUREON Studio
+appId: com.cleflyric.desktop
+productName: Cleflyric
+copyright: Copyright © 2026 Cleflyric Studio
 directories:
   output: release
   buildResources: build
@@ -28,7 +28,7 @@ mac:
         - x64
 
 dmg:
-  title: AUREON
+  title: Cleflyric
   window:
     width: 600
     height: 400
@@ -45,4 +45,4 @@ nsis:
   allowToChangeInstallationDirectory: true
   createDesktopShortcut: true
   createStartMenuShortcut: true
-  shortcutName: AUREON
+  shortcutName: Cleflyric

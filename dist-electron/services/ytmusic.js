@@ -41,7 +41,7 @@ try {
 using System;
 using System.Runtime.InteropServices;
 
-public static class SonoraAudioVol {
+public static class CleflyricAudioVol {
   [ComImport, Guid("BCDE0395-E52F-467C-8E3D-C4579291692E")]
   private class MMDeviceEnumerator {}
 
@@ -214,7 +214,7 @@ while ($true) {
         elseif ($rm -eq 'List') { $repeat = 'context' }
       }
 
-      $volPct = if ($volReady) { [SonoraAudioVol]::GetVolumePercent() } else { -1 }
+      $volPct = if ($volReady) { [CleflyricAudioVol]::GetVolumePercent() } else { -1 }
 
       $payload = @{
         hasSession = $true
@@ -240,7 +240,7 @@ while ($true) {
       $act = $parts[0]
       $arg = if ($parts.Count -gt 1) { $parts[1] } else { '0' }
       if ($act -eq 'volume') {
-        $vOk = if ($volReady) { [SonoraAudioVol]::SetVolumePercent([int]$arg) } else { $false }
+        $vOk = if ($volReady) { [CleflyricAudioVol]::SetVolumePercent([int]$arg) } else { $false }
         $vErr = if ($vOk) { '' } else { 'Unable to adjust Windows system volume.' }
         $vJson = (@{ ok = [bool]$vOk; error = $vErr } | ConvertTo-Json -Compress)
         [Console]::Out.WriteLine($vJson)

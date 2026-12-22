@@ -1,5 +1,5 @@
 import { useEffect, useRef } from 'react';
-import { useSonoraStore } from '@/store/useSonoraStore';
+import { useCleflyricStore } from '@/store/useCleflyricStore';
 import { audioEngine } from '@/utils/audioAnalyser';
 
 interface Props {
@@ -61,8 +61,8 @@ function rowColor(rowFrac: number, alpha = 1): string {
 
 export function DJEqualizerBackdrop({ isPlaying, strobe = false }: Props) {
   const canvasRef = useRef<HTMLCanvasElement | null>(null);
-  const performanceMode = useSonoraStore((s) => s.settings.performanceMode);
-  const reducedMotion = useSonoraStore((s) => s.settings.reducedMotion);
+  const performanceMode = useCleflyricStore((s) => s.settings.performanceMode);
+  const reducedMotion = useCleflyricStore((s) => s.settings.reducedMotion);
   const liveRef = useRef({ isPlaying, strobe, performanceMode, reducedMotion });
   liveRef.current = { isPlaying, strobe, performanceMode, reducedMotion };
 

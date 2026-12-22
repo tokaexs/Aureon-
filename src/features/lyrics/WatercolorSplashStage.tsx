@@ -2,7 +2,7 @@ import { memo, useEffect, useMemo, useRef } from 'react';
 import { AnimatePresence, motion } from 'framer-motion';
 import { Droplets } from 'lucide-react';
 import { useSyncedLyricIndex } from '@/hooks/useSyncedLyricIndex';
-import { useSonoraStore } from '@/store/useSonoraStore';
+import { useCleflyricStore } from '@/store/useCleflyricStore';
 import { audioEngine } from '@/utils/audioAnalyser';
 import { getSongThemeProfile } from '@/utils/songThemeProfile';
 import { hexToRgb } from '@/utils/starBeat';
@@ -164,13 +164,13 @@ function createColdPressPaper(ctx: CanvasRenderingContext2D, baseHex: string, da
 
 export const WatercolorSplashStage = memo(function WatercolorSplashStage() {
   const { lyrics, isLoading, track, activeIndex, seekToLine } = useSyncedLyricIndex();
-  const palette = useSonoraStore((s) => s.palette);
-  const vibeEnergy = useSonoraStore((s) => s.vibe.energy);
-  const mood = useSonoraStore((s) => s.vibe.mood);
-  const themePreset = useSonoraStore((s) => s.settings.themePreset);
-  const beatSync = useSonoraStore((s) => s.beatSync);
-  const reducedMotion = useSonoraStore((s) => s.settings.reducedMotion);
-  const isPlaying = useSonoraStore((s) => s.playback.isPlaying);
+  const palette = useCleflyricStore((s) => s.palette);
+  const vibeEnergy = useCleflyricStore((s) => s.vibe.energy);
+  const mood = useCleflyricStore((s) => s.vibe.mood);
+  const themePreset = useCleflyricStore((s) => s.settings.themePreset);
+  const beatSync = useCleflyricStore((s) => s.beatSync);
+  const reducedMotion = useCleflyricStore((s) => s.settings.reducedMotion);
+  const isPlaying = useCleflyricStore((s) => s.playback.isPlaying);
 
   const profile = useMemo(
     () => getSongThemeProfile(track?.id, vibeEnergy),

@@ -32,8 +32,8 @@ import {
 import { GlassTabs } from '@/components/liquid-glass/glass-tabs';
 import { toggleAppFullscreen } from '@/hooks/useKeyboardShortcuts';
 import { getElectronAPI } from '@/services/electronBridge';
-import { selectShouldHideFullscreenHud, useSonoraStore } from '@/store/useSonoraStore';
-import { ScreenRoute, VisualizerMode } from '@/types/sonora';
+import { selectShouldHideFullscreenHud, useCleflyricStore } from '@/store/useCleflyricStore';
+import { ScreenRoute, VisualizerMode } from '@/types/cleflyric';
 import { THEME_BY_ID, THEME_REGISTRY } from '@/utils/themeRegistry';
 import { modalVariants, overlayTransition } from '@/utils/motion';
 
@@ -49,24 +49,24 @@ const MOBILE_NAV_ITEMS: Array<{ id: ScreenRoute; label: string; icon: typeof Hom
 ];
 
 export function TopModeBar() {
-  const route = useSonoraStore((s) => s.route);
-  const visualizer = useSonoraStore((s) => s.visualizer);
-  const setVisualizer = useSonoraStore((s) => s.setVisualizer);
-  const setRoute = useSonoraStore((s) => s.setRoute);
-  const windowState = useSonoraStore((s) => s.windowState);
-  const hideInFullscreen = useSonoraStore(selectShouldHideFullscreenHud);
-  const connected = useSonoraStore(
+  const route = useCleflyricStore((s) => s.route);
+  const visualizer = useCleflyricStore((s) => s.visualizer);
+  const setVisualizer = useCleflyricStore((s) => s.setVisualizer);
+  const setRoute = useCleflyricStore((s) => s.setRoute);
+  const windowState = useCleflyricStore((s) => s.windowState);
+  const hideInFullscreen = useCleflyricStore(selectShouldHideFullscreenHud);
+  const connected = useCleflyricStore(
     (s) => s.connectionStatus.connected || s.ytMusicStatus.connected
   );
-  const queueOpen = useSonoraStore((s) => s.queueOpen);
-  const setQueueOpen = useSonoraStore((s) => s.setQueueOpen);
-  const setSearchOpen = useSonoraStore((s) => s.setSearchOpen);
-  const miniPlayer = useSonoraStore((s) => s.miniPlayer);
-  const setMiniPlayer = useSonoraStore((s) => s.setMiniPlayer);
-  const topBarThemes = useSonoraStore((s) => s.topBarThemes);
-  const toggleTopBarTheme = useSonoraStore((s) => s.toggleTopBarTheme);
-  const moveTopBarTheme = useSonoraStore((s) => s.moveTopBarTheme);
-  const resetTopBarThemes = useSonoraStore((s) => s.resetTopBarThemes);
+  const queueOpen = useCleflyricStore((s) => s.queueOpen);
+  const setQueueOpen = useCleflyricStore((s) => s.setQueueOpen);
+  const setSearchOpen = useCleflyricStore((s) => s.setSearchOpen);
+  const miniPlayer = useCleflyricStore((s) => s.miniPlayer);
+  const setMiniPlayer = useCleflyricStore((s) => s.setMiniPlayer);
+  const topBarThemes = useCleflyricStore((s) => s.topBarThemes);
+  const toggleTopBarTheme = useCleflyricStore((s) => s.toggleTopBarTheme);
+  const moveTopBarTheme = useCleflyricStore((s) => s.moveTopBarTheme);
+  const resetTopBarThemes = useCleflyricStore((s) => s.resetTopBarThemes);
   const api = getElectronAPI();
 
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);

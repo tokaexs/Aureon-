@@ -6,8 +6,8 @@ import {
   MusicProvider,
   PlaybackState,
   ScreenRoute,
-  SonoraPlaylist,
-  SonoraSettings,
+  CleflyricPlaylist,
+  CleflyricSettings,
   SpotifyConnectionStatus,
   SpotifyPlaylistSummary,
   StarFormationOverride,
@@ -16,7 +16,7 @@ import {
   VisualizerPreset,
   WindowStateInfo,
   YtMusicConnectionStatus,
-} from '@/types/sonora';
+} from '@/types/cleflyric';
 import { applyPaletteCssVars, extractPaletteFromArtwork, PRESET_PALETTES } from '@/utils/artworkPalette';
 import { getLiveProgressMs } from '@/utils/playbackClock';
 import { deriveSongVibe, SongVibeProfile } from '@/utils/songVibe';
@@ -29,11 +29,26 @@ function detectInitialPlatform(): 'darwin' | 'win32' | 'linux' {
   return 'win32';
 }
 
-const STORAGE_LIKES_KEY = 'sonora_liked_tracks_v1';
-const STORAGE_PLAYLISTS_KEY = 'sonora_custom_playlists_v1';
-const STORAGE_PRESETS_KEY = 'sonora_visualizer_presets_v1';
-const STORAGE_TOP_BAR_THEMES_KEY = 'sonora_top_bar_themes_v1';
-const STORAGE_LYRIC_OFFSET_KEY = 'sonora_lyric_offset_ms_v1';
+const STORAGE_LIKES_KEY = 'cleflyric_liked_tracks_v1';
+const STORAGE_PLAYLISTS_KEY = 'cleflyric_custom_playlists_v1';
+const STORAGE_PRESETS_KEY = 'cleflyric_visualizer_presets_v1';
+const STORAGE_TOP_BAR_THEMES_KEY = 'cleflyric_top_bar_themes_v1';
+const STORAGE_LYRIC_OFFSET_KEY = 'cleflyric_lyric_offset_ms_v1';
+
+const LEGACY_STORAGE_KEYS: Record<string, string> = {
+  [STORAGE_LIKES_KEY]: 'sonora_liked_tracks_v1',
+  [STORAGE_PLAYLISTS_KEY]: 'sonora_custom_playlists_v1',
+  [STORAGE_PRESETS_KEY]: 'sonora_visualizer_presets_v1',
+  [STORAGE_TOP_BAR_THEMES_KEY]: 'sonora_top_bar_themes_v1',
+  [STORAGE_LYRIC_OFFSET_KEY]: 'sonora_lyric_offset_ms_v1',
+};
+
+function readStorageWithLegacyFallback(key: string): string | null {
+  const current = localStorage.getItem(key);
+  if (current !== null) return current;
+  const legacyKey = LEGACY_STORAGE_KEYS[key];
+  return legacyKey ? localStorage.getItem(legacyKey) : null;
+}
 let paletteRequestToken = 0;
 
 function normalizeLyricOffsetMs(value: number): number {
@@ -42,7 +57,7 @@ function normalizeLyricOffsetMs(value: number): number {
 
 function loadStoredLyricOffsetMs(): number {
   try {
-    const stored = localStorage.getItem(STORAGE_LYRIC_OFFSET_KEY);
+    const stored = readStorageWithLegacyFallback(STORAGE_LYRIC_OFFSET_KEY);
     return stored === null ? 0 : normalizeLyricOffsetMs(Number(stored) || 0);
   } catch {
     return 0;
@@ -84,7 +99,7 @@ const ALL_VALID_THEMES = new Set<VisualizerMode>([
 
 function loadStoredTopBarThemes(): VisualizerMode[] {
   try {
-    const raw = localStorage.getItem(STORAGE_TOP_BAR_THEMES_KEY);
+    const raw = readStorageWithLegacyFallback(STORAGE_TOP_BAR_THEMES_KEY);
     if (!raw) return DEFAULT_TOP_BAR_THEMES;
     const parsed = JSON.parse(raw);
     if (!Array.isArray(parsed)) return DEFAULT_TOP_BAR_THEMES;
@@ -105,7 +120,7 @@ function saveStoredTopBarThemes(themes: VisualizerMode[]): void {
 
 function loadStoredPresets(): VisualizerPreset[] {
   try {
-    const raw = localStorage.getItem(STORAGE_PRESETS_KEY);
+    const raw = readStorageWithLegacyFallback(STORAGE_PRESETS_KEY);
     if (!raw) return [];
     const parsed = JSON.parse(raw);
     return Array.isArray(parsed) ? (parsed as VisualizerPreset[]) : [];
@@ -124,7 +139,7 @@ function saveStoredPresets(presets: VisualizerPreset[]): void {
 
 function loadStoredLikes(): Record<string, boolean> {
   try {
-    const raw = localStorage.getItem(STORAGE_LIKES_KEY);
+    const raw = readStorageWithLegacyFallback(STORAGE_LIKES_KEY);
     if (!raw) return {};
     const parsed = JSON.parse(raw);
     return parsed && typeof parsed === 'object' ? (parsed as Record<string, boolean>) : {};
@@ -141,18 +156,18 @@ function saveStoredLikes(likes: Record<string, boolean>): void {
   }
 }
 
-function loadStoredCustomPlaylists(): SonoraPlaylist[] {
+function loadStoredCustomPlaylists(): CleflyricPlaylist[] {
   try {
-    const raw = localStorage.getItem(STORAGE_PLAYLISTS_KEY);
+    const raw = readStorageWithLegacyFallback(STORAGE_PLAYLISTS_KEY);
     if (!raw) return [];
     const parsed = JSON.parse(raw);
-    return Array.isArray(parsed) ? (parsed as SonoraPlaylist[]) : [];
+    return Array.isArray(parsed) ? (parsed as CleflyricPlaylist[]) : [];
   } catch {
     return [];
   }
 }
 
-function saveStoredCustomPlaylists(playlists: SonoraPlaylist[]): void {
+function saveStoredCustomPlaylists(playlists: CleflyricPlaylist[]): void {
   try {
     const custom = playlists.filter((p) => p.isCustom);
     localStorage.setItem(STORAGE_PLAYLISTS_KEY, JSON.stringify(custom));
@@ -163,7 +178,7 @@ function saveStoredCustomPlaylists(playlists: SonoraPlaylist[]): void {
 
 export type RepeatMode = 'off' | 'context' | 'track';
 
-interface SonoraStoreState {
+interface CleflyricStoreState {
   route: ScreenRoute;
   lastNonSettingsRoute: ScreenRoute;
   visualizer: VisualizerMode;
@@ -171,7 +186,7 @@ interface SonoraStoreState {
   repeatState: RepeatMode;
   activeQueueTrackIds: string[] | null;
   knownTracks: Record<string, TrackMetadata>;
-  playlists: SonoraPlaylist[];
+  playlists: CleflyricPlaylist[];
   selectedPlaylistId: string;
   openCreatePlaylist: boolean;
   sidebarCollapsed: boolean;
@@ -193,7 +208,7 @@ interface SonoraStoreState {
   palette: ArtworkPalette;
   vibe: SongVibeProfile;
   autoMatchVisualizer: boolean;
-  settings: SonoraSettings;
+  settings: CleflyricSettings;
   activeProvider: MusicProvider;
   connectionStatus: SpotifyConnectionStatus;
   ytMusicStatus: YtMusicConnectionStatus;
@@ -229,7 +244,7 @@ interface SonoraStoreState {
   setOpenCreatePlaylist: (open: boolean) => void;
   setSidebarCollapsed: (collapsed: boolean) => void;
   toggleSidebarCollapsed: () => void;
-  createPlaylist: (name: string, description: string, trackIds: string[]) => SonoraPlaylist;
+  createPlaylist: (name: string, description: string, trackIds: string[]) => CleflyricPlaylist;
   deletePlaylist: (id: string) => void;
   toggleTrackInPlaylist: (playlistId: string, trackId: string) => void;
   setAutoMatchVisualizer: (enabled: boolean) => void;
@@ -242,14 +257,14 @@ interface SonoraStoreState {
   setYtMusicStatus: (status: YtMusicConnectionStatus) => void;
   setWindowState: (state: WindowStateInfo) => void;
   loadSettings: () => Promise<void>;
-  updateSettings: (partial: Partial<SonoraSettings>, options?: { persist?: boolean }) => Promise<void>;
+  updateSettings: (partial: Partial<CleflyricSettings>, options?: { persist?: boolean }) => Promise<void>;
   refreshPaletteForArtwork: (artUrl: string) => Promise<void>;
 }
 
 const INITIAL_PALETTE = PRESET_PALETTES['crimson-noir'];
 const INITIAL_VIBE = deriveSongVibe(null, INITIAL_PALETTE);
 
-export const useSonoraStore = create<SonoraStoreState>((set, get) => ({
+export const useCleflyricStore = create<CleflyricStoreState>((set, get) => ({
   route: 'welcome',
   lastNonSettingsRoute: 'now-playing',
   visualizer: 'universe',
@@ -490,10 +505,10 @@ export const useSonoraStore = create<SonoraStoreState>((set, get) => ({
   toggleSidebarCollapsed: () => set((s) => ({ sidebarCollapsed: !s.sidebarCollapsed })),
 
   createPlaylist: (name, description, trackIds) => {
-    const created: SonoraPlaylist = {
+    const created: CleflyricPlaylist = {
       id: `pl-custom-${Date.now()}`,
       name: name.trim() || 'Untitled Mix',
-      description: description.trim() || 'Custom AUREON mix',
+      description: description.trim() || 'Custom CLEFLYRIC mix',
       trackIds,
       isCustom: true,
     };
@@ -554,7 +569,7 @@ export const useSonoraStore = create<SonoraStoreState>((set, get) => ({
   setSpotifyPlaylists: (items) => {
     const existingById = new Map(get().playlists.map((p) => [p.id, p]));
     const custom = get().playlists.filter((p) => p.isCustom);
-    const mapped: SonoraPlaylist[] = items.map((sp) => ({
+    const mapped: CleflyricPlaylist[] = items.map((sp) => ({
       id: sp.id,
       name: sp.name,
       description: sp.description || `By ${sp.ownerName}`,
@@ -673,7 +688,7 @@ export const useSonoraStore = create<SonoraStoreState>((set, get) => ({
   },
 }));
 
-export function selectShouldHideFullscreenHud(s: SonoraStoreState): boolean {
+export function selectShouldHideFullscreenHud(s: CleflyricStoreState): boolean {
   if (!s.windowState.isFullScreen) return false;
   if (s.searchOpen || s.queueOpen) return false;
   if (s.settings.autoHideHudInFullscreen) {

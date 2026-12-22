@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useRef } from 'react';
 import { useFrame, useThree } from '@react-three/fiber';
 import * as THREE from 'three';
-import { ArtworkPalette } from '@/types/sonora';
+import { ArtworkPalette } from '@/types/cleflyric';
 import { audioEngine } from '@/utils/audioAnalyser';
 
 interface SceneProps {

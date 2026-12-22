@@ -4,7 +4,7 @@ import type {
   AmbientLineStyle,
   PerformanceMode,
   ThemePreset,
-} from '@/types/sonora';
+} from '@/types/cleflyric';
 import { PRESET_PALETTES } from '@/utils/artworkPalette';
 import { hexToRgb } from '@/utils/starBeat';
 

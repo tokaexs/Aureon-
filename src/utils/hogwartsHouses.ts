@@ -1,4 +1,4 @@
-import type { HogwartsHouseId, HogwartsHouseOverride, TrackMetadata } from '@/types/sonora';
+import type { HogwartsHouseId, HogwartsHouseOverride, TrackMetadata } from '@/types/cleflyric';
 
 export type HogwartsHouseThemeStyle =
   | 'great-hall-flame'

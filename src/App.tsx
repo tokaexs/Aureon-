@@ -17,8 +17,8 @@ import { NowPlayingPage } from '@/pages/NowPlayingPage';
 import { PlaylistsPage } from '@/pages/PlaylistsPage';
 import { WelcomePage } from '@/pages/WelcomePage';
 import { getElectronAPI } from '@/services/electronBridge';
-import { selectShouldHideFullscreenHud, useSonoraStore } from '@/store/useSonoraStore';
-import { RecentlyPlayedItem } from '@/types/sonora';
+import { selectShouldHideFullscreenHud, useCleflyricStore } from '@/store/useCleflyricStore';
+import { RecentlyPlayedItem } from '@/types/cleflyric';
 import { getLiveProgressMs, syncPlaybackClock } from '@/utils/playbackClock';
 import { pageTransition, pageVariants } from '@/utils/motion';
 
@@ -54,28 +54,28 @@ export type PlaybackAction =
   | 'shuffle'
   | 'repeat';
 
-function SonoraShell() {
+function CleflyricShell() {
   const api = getElectronAPI();
-  const route = useSonoraStore((s) => s.route);
-  const setRoute = useSonoraStore((s) => s.setRoute);
-  const visualizer = useSonoraStore((s) => s.visualizer);
-  const activeProvider = useSonoraStore((s) => s.activeProvider);
-  const setShuffleOn = useSonoraStore((s) => s.setShuffleOn);
-  const setRepeatState = useSonoraStore((s) => s.setRepeatState);
-  const loadSettings = useSonoraStore((s) => s.loadSettings);
-  const autoHideHudInFullscreen = useSonoraStore((s) => s.settings.autoHideHudInFullscreen);
-  const reducedMotion = useSonoraStore((s) => s.settings.reducedMotion);
-  const performanceMode = useSonoraStore((s) => s.settings.performanceMode);
-  const isFullScreen = useSonoraStore((s) => s.windowState.isFullScreen);
-  const windowState = useSonoraStore((s) => s.windowState);
-  const miniPlayer = useSonoraStore((s) => s.miniPlayer);
-  const searchOpen = useSonoraStore((s) => s.searchOpen);
-  const queueOpen = useSonoraStore((s) => s.queueOpen);
-  const shouldHideHud = useSonoraStore(selectShouldHideFullscreenHud);
-  const connected = useSonoraStore(
+  const route = useCleflyricStore((s) => s.route);
+  const setRoute = useCleflyricStore((s) => s.setRoute);
+  const visualizer = useCleflyricStore((s) => s.visualizer);
+  const activeProvider = useCleflyricStore((s) => s.activeProvider);
+  const setShuffleOn = useCleflyricStore((s) => s.setShuffleOn);
+  const setRepeatState = useCleflyricStore((s) => s.setRepeatState);
+  const loadSettings = useCleflyricStore((s) => s.loadSettings);
+  const autoHideHudInFullscreen = useCleflyricStore((s) => s.settings.autoHideHudInFullscreen);
+  const reducedMotion = useCleflyricStore((s) => s.settings.reducedMotion);
+  const performanceMode = useCleflyricStore((s) => s.settings.performanceMode);
+  const isFullScreen = useCleflyricStore((s) => s.windowState.isFullScreen);
+  const windowState = useCleflyricStore((s) => s.windowState);
+  const miniPlayer = useCleflyricStore((s) => s.miniPlayer);
+  const searchOpen = useCleflyricStore((s) => s.searchOpen);
+  const queueOpen = useCleflyricStore((s) => s.queueOpen);
+  const shouldHideHud = useCleflyricStore(selectShouldHideFullscreenHud);
+  const connected = useCleflyricStore(
     (s) => s.connectionStatus.connected || s.ytMusicStatus.connected
   );
-  const setHudVisible = useSonoraStore((s) => s.setHudVisible);
+  const setHudVisible = useCleflyricStore((s) => s.setHudVisible);
 
   const idleTimerRef = useRef<number | null>(null);
   const lastPointerRef = useRef<{ x: number; y: number } | null>(null);
@@ -111,14 +111,14 @@ function SonoraShell() {
       const detail = (e as CustomEvent<{ delayMs?: number }>).detail;
       scheduleRefresh(detail?.delayMs ?? 350);
     };
-    window.addEventListener('sonora:refresh-playback', onRefreshPlayback);
-    return () => window.removeEventListener('sonora:refresh-playback', onRefreshPlayback);
+    window.addEventListener('cleflyric:refresh-playback', onRefreshPlayback);
+    return () => window.removeEventListener('cleflyric:refresh-playback', onRefreshPlayback);
   }, [scheduleRefresh]);
 
   const handlePlaybackControl = useCallback(
     async (action: PlaybackAction, value?: number) => {
       if (action === 'shuffle') {
-        const nextShuffle = typeof value === 'number' ? value > 0 : !useSonoraStore.getState().shuffleOn;
+        const nextShuffle = typeof value === 'number' ? value > 0 : !useCleflyricStore.getState().shuffleOn;
         setShuffleOn(nextShuffle);
         if (!api) return;
         const providerApi = activeProvider === 'ytmusic' ? api.ytmusic : api.spotify;
@@ -133,7 +133,7 @@ function SonoraShell() {
       }
 
       if (action === 'repeat') {
-        const current = useSonoraStore.getState().repeatState;
+        const current = useCleflyricStore.getState().repeatState;
         const nextMode =
           value === 2
             ? 'track'
@@ -176,7 +176,7 @@ function SonoraShell() {
         return;
       }
 
-      const current = useSonoraStore.getState().playback;
+      const current = useCleflyricStore.getState().playback;
       if (action === 'play' || action === 'pause') {
         const nextPlaying = action === 'play';
         const liveMs = getLiveProgressMs();
@@ -187,7 +187,7 @@ function SonoraShell() {
           trackId: current.track?.id ?? null,
           forceSnap: true,
         });
-        useSonoraStore.setState({
+        useCleflyricStore.setState({
           playback: { ...current, isPlaying: nextPlaying, progressMs: liveMs, timestamp: Date.now() },
         });
       } else if (action === 'seek' && typeof value === 'number') {
@@ -455,7 +455,7 @@ function SonoraShell() {
           />
         )}
 
-        <GlassToaster side="bottom" align="end" gather={false} title="Aureon" />
+        <GlassToaster side="bottom" align="end" gather={false} title="Cleflyric" />
       </main>
     </MotionConfig>
   );
@@ -464,7 +464,7 @@ function SonoraShell() {
 export default function App() {
   return (
     <QueryClientProvider client={queryClient}>
-      <SonoraShell />
+      <CleflyricShell />
     </QueryClientProvider>
   );
 }

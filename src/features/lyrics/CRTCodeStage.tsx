@@ -1,7 +1,7 @@
 import { memo, useEffect, useMemo, useRef } from 'react';
 import { AnimatePresence, motion } from 'framer-motion';
 import { LyricMotifArt } from '@/features/lyrics/LyricMotifArt';
-import { selectShouldHideFullscreenHud, useSonoraStore } from '@/store/useSonoraStore';
+import { selectShouldHideFullscreenHud, useCleflyricStore } from '@/store/useCleflyricStore';
 import {
   buildCodeFileHeader,
   CodeToken,
@@ -83,10 +83,10 @@ export const CRTCodeStage = memo(function CRTCodeStage() {
     seekToLine,
   } = useSyncedLyricProgress();
 
-  const palette = useSonoraStore((s) => s.palette);
-  const vibe = useSonoraStore((s) => s.vibe);
-  const reducedMotion = useSonoraStore((s) => s.settings.reducedMotion);
-  const hideHud = useSonoraStore(selectShouldHideFullscreenHud);
+  const palette = useCleflyricStore((s) => s.palette);
+  const vibe = useCleflyricStore((s) => s.vibe);
+  const reducedMotion = useCleflyricStore((s) => s.settings.reducedMotion);
+  const hideHud = useCleflyricStore(selectShouldHideFullscreenHud);
 
   const stageRef = useRef<HTMLDivElement | null>(null);
   const targetCamRef = useRef({ rz: 0, ry: -2, ty: 0 });

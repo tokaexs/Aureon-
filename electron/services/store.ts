@@ -95,7 +95,7 @@ let ensuredDataDir: string | null = null;
 
 function getDataDir(): string {
   if (ensuredDataDir) return ensuredDataDir;
-  const dir = path.join(app.getPath('userData'), 'sonora-data');
+  const dir = path.join(app.getPath('userData'), 'cleflyric-data');
   if (!fs.existsSync(dir)) {
     fs.mkdirSync(dir, { recursive: true });
   }

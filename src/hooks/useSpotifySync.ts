@@ -1,22 +1,22 @@
 import { useCallback, useEffect, useRef } from 'react';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { getElectronAPI } from '@/services/electronBridge';
-import { useSonoraStore } from '@/store/useSonoraStore';
+import { useCleflyricStore } from '@/store/useCleflyricStore';
 import { syncPlaybackClock } from '@/utils/playbackClock';
 
 export function useSpotifySync() {
   const api = getElectronAPI();
   const queryClient = useQueryClient();
-  const activeProvider = useSonoraStore((s) => s.activeProvider);
-  const setActiveProvider = useSonoraStore((s) => s.setActiveProvider);
-  const connectionStatus = useSonoraStore((s) => s.connectionStatus);
-  const setConnectionStatus = useSonoraStore((s) => s.setConnectionStatus);
-  const ytMusicStatus = useSonoraStore((s) => s.ytMusicStatus);
-  const setYtMusicStatus = useSonoraStore((s) => s.setYtMusicStatus);
-  const setPlayback = useSonoraStore((s) => s.setPlayback);
-  const registerTracks = useSonoraStore((s) => s.registerTracks);
-  const setSpotifyPlaylists = useSonoraStore((s) => s.setSpotifyPlaylists);
-  const setRoute = useSonoraStore((s) => s.setRoute);
+  const activeProvider = useCleflyricStore((s) => s.activeProvider);
+  const setActiveProvider = useCleflyricStore((s) => s.setActiveProvider);
+  const connectionStatus = useCleflyricStore((s) => s.connectionStatus);
+  const setConnectionStatus = useCleflyricStore((s) => s.setConnectionStatus);
+  const ytMusicStatus = useCleflyricStore((s) => s.ytMusicStatus);
+  const setYtMusicStatus = useCleflyricStore((s) => s.setYtMusicStatus);
+  const setPlayback = useCleflyricStore((s) => s.setPlayback);
+  const registerTracks = useCleflyricStore((s) => s.registerTracks);
+  const setSpotifyPlaylists = useCleflyricStore((s) => s.setSpotifyPlaylists);
+  const setRoute = useCleflyricStore((s) => s.setRoute);
   const hasAutoRedirectedRef = useRef(false);
   const playbackRttMsRef = useRef(0);
   const playbackRequestStartedAtRef = useRef(0);
@@ -24,7 +24,7 @@ export function useSpotifySync() {
   const statusQuery = useQuery({
     queryKey: ['spotify-status'],
     queryFn: async () => {
-      if (!api) return useSonoraStore.getState().connectionStatus;
+      if (!api) return useCleflyricStore.getState().connectionStatus;
       return api.spotify.getStatus();
     },
     refetchOnWindowFocus: true,
@@ -37,7 +37,7 @@ export function useSpotifySync() {
       if (
         statusQuery.data.connected &&
         !hasAutoRedirectedRef.current &&
-        useSonoraStore.getState().route === 'welcome'
+        useCleflyricStore.getState().route === 'welcome'
       ) {
         hasAutoRedirectedRef.current = true;
         setRoute('now-playing');
@@ -48,7 +48,7 @@ export function useSpotifySync() {
   const ytStatusQuery = useQuery({
     queryKey: ['ytmusic-status'],
     queryFn: async () => {
-      if (!api) return useSonoraStore.getState().ytMusicStatus;
+      if (!api) return useCleflyricStore.getState().ytMusicStatus;
       return api.ytmusic.getStatus();
     },
     refetchOnWindowFocus: true,
@@ -61,7 +61,7 @@ export function useSpotifySync() {
       setYtMusicStatus(ytStatusQuery.data);
       if (
         ytStatusQuery.data.connected &&
-        !useSonoraStore.getState().connectionStatus.connected
+        !useCleflyricStore.getState().connectionStatus.connected
       ) {
         setActiveProvider('ytmusic');
       }

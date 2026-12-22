@@ -19,7 +19,7 @@ export interface AudioFrame {
   bpm: number;
 }
 
-class SonoraAudioEngine {
+class CleflyricAudioEngine {
   private ctx: AudioContext | null = null;
   private analyser: AnalyserNode | null = null;
   private stream: MediaStream | null = null;
@@ -263,4 +263,4 @@ class SonoraAudioEngine {
   }
 }
 
-export const audioEngine = new SonoraAudioEngine();
+export const audioEngine = new CleflyricAudioEngine();

@@ -46,7 +46,7 @@ export interface SpotifyPlaylistSummary {
   ownerName: string;
 }
 
-export interface SonoraPlaylist {
+export interface CleflyricPlaylist {
   id: string;
   name: string;
   description: string;
@@ -183,7 +183,7 @@ export interface LyricsResult {
   notice?: string;
 }
 
-export interface SonoraSettings {
+export interface CleflyricSettings {
   themePreset: ThemePreset;
   defaultVisualizer: VisualizerMode;
   animationIntensity: number; // 0.25 to 1.5
@@ -234,7 +234,7 @@ export interface DjTrackCandidate {
   source: 'itunes' | 'deezer';
 }
 
-export interface SonoraElectronAPI {
+export interface CleflyricElectronAPI {
   window: {
     minimize: () => Promise<void>;
     maximizeToggle: () => Promise<void>;
@@ -285,8 +285,8 @@ export interface SonoraElectronAPI {
     }) => Promise<LyricsResult>;
   };
   settings: {
-    get: () => Promise<SonoraSettings>;
-    update: (partial: Partial<SonoraSettings>) => Promise<SonoraSettings>;
+    get: () => Promise<CleflyricSettings>;
+    update: (partial: Partial<CleflyricSettings>) => Promise<CleflyricSettings>;
   };
   dj: {
     searchTracks: (query: string) => Promise<DjTrackCandidate[]>;

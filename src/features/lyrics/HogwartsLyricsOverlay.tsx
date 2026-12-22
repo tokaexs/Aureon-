@@ -1,6 +1,6 @@
 import { memo, useMemo } from 'react';
 import { AnimatePresence, motion } from 'framer-motion';
-import { useSonoraStore } from '@/store/useSonoraStore';
+import { useCleflyricStore } from '@/store/useCleflyricStore';
 import { resolveHogwartsHouse } from '@/utils/hogwartsHouses';
 import { useSyncedLyricProgress } from '@/utils/lyricTimeline';
 
@@ -13,9 +13,9 @@ export const HogwartsLyricsOverlay = memo(function HogwartsLyricsOverlay() {
     seekToLine,
   } = useSyncedLyricProgress({ trackLineProgress: false });
 
-  const houseOverride = useSonoraStore((s) => s.hogwartsHouseOverride);
-  const sortNonce = useSonoraStore((s) => s.hogwartsSortNonce);
-  const reducedMotion = useSonoraStore((s) => s.settings.reducedMotion);
+  const houseOverride = useCleflyricStore((s) => s.hogwartsHouseOverride);
+  const sortNonce = useCleflyricStore((s) => s.hogwartsSortNonce);
+  const reducedMotion = useCleflyricStore((s) => s.settings.reducedMotion);
 
   const house = useMemo(
     () => resolveHogwartsHouse(track, houseOverride, sortNonce),

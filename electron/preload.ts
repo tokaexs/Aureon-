@@ -14,8 +14,8 @@ const api = {
     },
     onShortcutAction: (callback: (action: string) => void) => {
       const listener = (_event: IpcRendererEvent, action: string) => callback(action);
-      ipcRenderer.on('sonora:shortcut-action', listener);
-      return () => ipcRenderer.removeListener('sonora:shortcut-action', listener);
+      ipcRenderer.on('cleflyric:shortcut-action', listener);
+      return () => ipcRenderer.removeListener('cleflyric:shortcut-action', listener);
     },
   },
   spotify: {
@@ -74,4 +74,4 @@ const api = {
   },
 };
 
-contextBridge.exposeInMainWorld('sonora', api);
+contextBridge.exposeInMainWorld('cleflyric', api);

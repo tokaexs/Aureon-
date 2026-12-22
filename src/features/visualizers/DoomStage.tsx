@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { AnimatePresence, motion } from 'framer-motion';
 import { useSyncedLyricIndex } from '@/hooks/useSyncedLyricIndex';
-import { useSonoraStore } from '@/store/useSonoraStore';
+import { useCleflyricStore } from '@/store/useCleflyricStore';
 import { audioEngine } from '@/utils/audioAnalyser';
 
 const VERT_SRC = `
@@ -338,12 +338,12 @@ export function DoomStage() {
   const apparitionWrapRef = useRef<HTMLDivElement | null>(null);
   const flashRef = useRef(0);
 
-  const track = useSonoraStore((s) => s.playback.track);
-  const isPlaying = useSonoraStore((s) => s.playback.isPlaying);
-  const palette = useSonoraStore((s) => s.palette);
-  const animationIntensity = useSonoraStore((s) => s.settings.animationIntensity);
-  const reducedMotion = useSonoraStore((s) => s.settings.reducedMotion);
-  const performanceMode = useSonoraStore((s) => s.settings.performanceMode);
+  const track = useCleflyricStore((s) => s.playback.track);
+  const isPlaying = useCleflyricStore((s) => s.playback.isPlaying);
+  const palette = useCleflyricStore((s) => s.palette);
+  const animationIntensity = useCleflyricStore((s) => s.settings.animationIntensity);
+  const reducedMotion = useCleflyricStore((s) => s.settings.reducedMotion);
+  const performanceMode = useCleflyricStore((s) => s.settings.performanceMode);
 
   const [apparitionIdx, setApparitionIdx] = useState(() => persistedApparitionIdx);
   const { lyrics, activeIndex, seekToLine } = useSyncedLyricIndex();
@@ -965,7 +965,7 @@ export function DoomStage() {
         </svg>
       </div>
 
-      {/* Soft cinematic edge vignette matching AUREON's visual stages */}
+      {/* Soft cinematic edge vignette matching CLEFLYRIC's visual stages */}
       <div className="pointer-events-none absolute inset-0 cinematic-vignette opacity-75" />
 
       {/* Deep contrast scrim behind the active lyric */}
@@ -978,7 +978,7 @@ export function DoomStage() {
         }}
       />
 
-      {/* Centered current-lyric stage (track info & progress handled by AUREON's bottom dock) */}
+      {/* Centered current-lyric stage (track info & progress handled by CLEFLYRIC's bottom dock) */}
       <div className="pointer-events-none relative z-10 flex h-full w-full flex-col items-center justify-center px-6 sm:px-14 pb-[14vh] text-center">
         {!track ? null : currentLine ? (
           <AnimatePresence mode="wait">

@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useRef } from 'react'
 import { useFrame, useThree } from '@react-three/fiber'
 import * as THREE from 'three'
-import type { ArtworkPalette, StarFormationOverride } from '@/types/sonora'
+import type { ArtworkPalette, StarFormationOverride } from '@/types/cleflyric'
 import { audioEngine } from '@/utils/audioAnalyser'
 import { getStarEnvironment } from '@/utils/starBeat'
 
@@ -485,8 +485,8 @@ export default function StarScene({
     const onBurst = () => {
       manualBurstRef.current = Math.min(4, manualBurstRef.current + 1)
     }
-    window.addEventListener('sonora:star-burst', onBurst)
-    return () => window.removeEventListener('sonora:star-burst', onBurst)
+    window.addEventListener('cleflyric:star-burst', onBurst)
+    return () => window.removeEventListener('cleflyric:star-burst', onBurst)
   }, [])
 
   useFrame((state, delta) => {

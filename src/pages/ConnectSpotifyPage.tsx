@@ -5,7 +5,7 @@ import { GlassActionButton } from '@/components/liquid-glass/glass-action-button
 import { GlassButton } from '@/components/liquid-glass/glass-button';
 import { toast } from '@/components/liquid-glass/glass-toast';
 import { getElectronAPI } from '@/services/electronBridge';
-import { useSonoraStore } from '@/store/useSonoraStore';
+import { useCleflyricStore } from '@/store/useCleflyricStore';
 
 interface ConnectSpotifyPageProps {
   onConnected: () => void;
@@ -13,14 +13,14 @@ interface ConnectSpotifyPageProps {
 
 export function ConnectSpotifyPage({ onConnected }: ConnectSpotifyPageProps) {
   const api = getElectronAPI();
-  const activeProvider = useSonoraStore((s) => s.activeProvider);
-  const setActiveProvider = useSonoraStore((s) => s.setActiveProvider);
-  const connectionStatus = useSonoraStore((s) => s.connectionStatus);
-  const setConnectionStatus = useSonoraStore((s) => s.setConnectionStatus);
-  const ytMusicStatus = useSonoraStore((s) => s.ytMusicStatus);
-  const setYtMusicStatus = useSonoraStore((s) => s.setYtMusicStatus);
-  const settings = useSonoraStore((s) => s.settings);
-  const setRoute = useSonoraStore((s) => s.setRoute);
+  const activeProvider = useCleflyricStore((s) => s.activeProvider);
+  const setActiveProvider = useCleflyricStore((s) => s.setActiveProvider);
+  const connectionStatus = useCleflyricStore((s) => s.connectionStatus);
+  const setConnectionStatus = useCleflyricStore((s) => s.setConnectionStatus);
+  const ytMusicStatus = useCleflyricStore((s) => s.ytMusicStatus);
+  const setYtMusicStatus = useCleflyricStore((s) => s.setYtMusicStatus);
+  const settings = useCleflyricStore((s) => s.settings);
+  const setRoute = useCleflyricStore((s) => s.setRoute);
 
   const [selectedTab, setSelectedTab] = useState<'spotify' | 'ytmusic'>(activeProvider);
   const [clientIdInput, setClientIdInput] = useState(settings.spotifyClientId || '');
@@ -77,7 +77,7 @@ export function ConnectSpotifyPage({ onConnected }: ConnectSpotifyPageProps) {
       setActiveProvider('ytmusic');
       onConnected();
       toast.success('YouTube & YouTube Music sync enabled', {
-        description: 'Play any video on YouTube or YouTube Music in Chrome, Edge, Brave, Arc, or Safari and AUREON will sync automatically.',
+        description: 'Play any video on YouTube or YouTube Music in Chrome, Edge, Brave, Arc, or Safari and CLEFLYRIC will sync automatically.',
       });
       setRoute('now-playing');
     } else {
@@ -198,7 +198,7 @@ export function ConnectSpotifyPage({ onConnected }: ConnectSpotifyPageProps) {
                       <CheckCircle2 className="h-4 w-4 text-emerald-400 shrink-0" />
                     </div>
                     <p className="text-xs text-white/55">
-                      Play YouTube Music in Chrome, Edge, Brave, or the YT Music PWA — AUREON syncs
+                      Play YouTube Music in Chrome, Edge, Brave, or the YT Music PWA — CLEFLYRIC syncs
                       artwork, progress, and media controls automatically.
                     </p>
                   </div>
@@ -241,7 +241,7 @@ export function ConnectSpotifyPage({ onConnected }: ConnectSpotifyPageProps) {
               <div className="space-y-5">
                 <p className="text-sm text-white/70 leading-relaxed">
                   Stay signed in to YouTube Music in your regular browser (Chrome, Edge, Brave,
-                  Arc, Safari, or the YT Music PWA). AUREON syncs directly with Windows System Media
+                  Arc, Safari, or the YT Music PWA). CLEFLYRIC syncs directly with Windows System Media
                   Controls and macOS browser media sessions so you get live artwork, lyrics, and 3D
                   visualizers without re-logging in.
                 </p>
@@ -256,7 +256,7 @@ export function ConnectSpotifyPage({ onConnected }: ConnectSpotifyPageProps) {
                 <div className="flex items-center gap-2 rounded-2xl border border-white/8 bg-white/[0.03] p-3.5 text-xs text-white/60">
                   <ShieldCheck className="h-4 w-4 text-rose-300 shrink-0" />
                   <span>
-                    Zero Google credentials or cookies are stored by AUREON — only local Windows /
+                    Zero Google credentials or cookies are stored by CLEFLYRIC — only local Windows /
                     macOS Now Playing metadata is read.
                   </span>
                 </div>
@@ -353,7 +353,7 @@ export function ConnectSpotifyPage({ onConnected }: ConnectSpotifyPageProps) {
         ) : (
           <div className="space-y-5">
             <p className="text-sm text-white/70 leading-relaxed">
-              AUREON connects directly to your Spotify account using OAuth 2.0 PKCE. Tokens are
+              CLEFLYRIC connects directly to your Spotify account using OAuth 2.0 PKCE. Tokens are
               encrypted locally via your operating system keychain and never leave your device.
             </p>
 
@@ -396,7 +396,7 @@ export function ConnectSpotifyPage({ onConnected }: ConnectSpotifyPageProps) {
             <div className="flex items-center gap-2 rounded-2xl border border-white/8 bg-white/[0.03] p-3.5 text-xs text-white/60">
               <ShieldCheck className="h-4 w-4 text-violet-glow shrink-0" />
               <span>
-                AUREON only reads playback metadata, artwork, and history. It never captures or
+                CLEFLYRIC only reads playback metadata, artwork, and history. It never captures or
                 records audio streams.
               </span>
             </div>

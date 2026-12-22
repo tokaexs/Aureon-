@@ -1,5 +1,5 @@
 import { getElectronAPI } from '@/services/electronBridge';
-import { ArtworkPalette, ThemePreset } from '@/types/sonora';
+import { ArtworkPalette, ThemePreset } from '@/types/cleflyric';
 import { SongVibeProfile } from '@/utils/songVibe';
 
 export const PRESET_PALETTES: Record<Exclude<ThemePreset, 'dynamic' | 'auto'>, ArtworkPalette> = {
@@ -261,13 +261,13 @@ export function applyPaletteCssVars(
 ): void {
   const root = document.documentElement;
   const safePalette = ensureReadablePalette(palette);
-  root.style.setProperty('--sonora-primary', safePalette.primary);
-  root.style.setProperty('--sonora-secondary', safePalette.secondary);
-  root.style.setProperty('--sonora-accent', safePalette.accent);
-  root.style.setProperty('--sonora-background', safePalette.background);
-  root.style.setProperty('--sonora-glow', safePalette.glow);
+  root.style.setProperty('--cleflyric-primary', safePalette.primary);
+  root.style.setProperty('--cleflyric-secondary', safePalette.secondary);
+  root.style.setProperty('--cleflyric-accent', safePalette.accent);
+  root.style.setProperty('--cleflyric-background', safePalette.background);
+  root.style.setProperty('--cleflyric-glow', safePalette.glow);
   if (vibe) {
-    root.style.setProperty('--sonora-glass-tint', vibe.glassTintRgba);
-    root.style.setProperty('--sonora-glass-border', vibe.glassBorderRgba);
+    root.style.setProperty('--cleflyric-glass-tint', vibe.glassTintRgba);
+    root.style.setProperty('--cleflyric-glass-border', vibe.glassBorderRgba);
   }
 }

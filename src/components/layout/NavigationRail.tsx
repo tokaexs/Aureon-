@@ -1,7 +1,7 @@
 import { motion } from 'framer-motion';
 import { Disc3, History, MicVocal, Settings, Sparkles, Wifi } from 'lucide-react';
-import { useSonoraStore } from '@/store/useSonoraStore';
-import { ScreenRoute } from '@/types/sonora';
+import { useCleflyricStore } from '@/store/useCleflyricStore';
+import { ScreenRoute } from '@/types/cleflyric';
 import { controlSpring, pageTransition } from '@/utils/motion';
 
 const NAV_ITEMS: Array<{ id: ScreenRoute; label: string; icon: typeof Disc3 }> = [
@@ -14,11 +14,11 @@ const NAV_ITEMS: Array<{ id: ScreenRoute; label: string; icon: typeof Disc3 }> =
 ];
 
 export function NavigationRail() {
-  const route = useSonoraStore((s) => s.route);
-  const setRoute = useSonoraStore((s) => s.setRoute);
-  const windowState = useSonoraStore((s) => s.windowState);
-  const hudVisible = useSonoraStore((s) => s.hudVisible);
-  const settings = useSonoraStore((s) => s.settings);
+  const route = useCleflyricStore((s) => s.route);
+  const setRoute = useCleflyricStore((s) => s.setRoute);
+  const windowState = useCleflyricStore((s) => s.windowState);
+  const hudVisible = useCleflyricStore((s) => s.hudVisible);
+  const settings = useCleflyricStore((s) => s.settings);
 
   const hidden =
     route === 'welcome' ||
@@ -50,7 +50,7 @@ export function NavigationRail() {
               <motion.span
                 layoutId="nav-active-pill"
                 transition={controlSpring}
-                className="absolute inset-0 rounded-xl bg-white/14 border border-white/15 shadow-[0_0_24px_var(--sonora-glow)]"
+                className="absolute inset-0 rounded-xl bg-white/14 border border-white/15 shadow-[0_0_24px_var(--cleflyric-glow)]"
               />
             )}
             <Icon className="relative z-10 h-[18px] w-[18px]" />

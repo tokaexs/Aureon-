@@ -7,7 +7,7 @@ import { GlassTabs } from '@/components/liquid-glass/glass-tabs';
 import { toast } from '@/components/liquid-glass/glass-toast';
 import { GlassSlider, GlassSwitch } from '@/components/ui/GlassControls';
 import { getElectronAPI } from '@/services/electronBridge';
-import { useSonoraStore } from '@/store/useSonoraStore';
+import { useCleflyricStore } from '@/store/useCleflyricStore';
 import {
   AmbientLineColorMode,
   AmbientLineStyle,
@@ -15,7 +15,7 @@ import {
   PerformanceMode,
   ThemePreset,
   VisualizerMode,
-} from '@/types/sonora';
+} from '@/types/cleflyric';
 import {
   EDGE_BEAM_GRADIENT,
   HOLLOW_RING_MASK,
@@ -72,15 +72,15 @@ const AMBIENT_COLOR_MODE_OPTIONS: Array<{ value: AmbientLineColorMode; label: st
 
 export function SettingsPage() {
   const api = getElectronAPI();
-  const settings = useSonoraStore((s) => s.settings);
-  const updateSettings = useSonoraStore((s) => s.updateSettings);
-  const connectionStatus = useSonoraStore((s) => s.connectionStatus);
-  const setConnectionStatus = useSonoraStore((s) => s.setConnectionStatus);
-  const windowState = useSonoraStore((s) => s.windowState);
-  const palette = useSonoraStore((s) => s.palette);
-  const lyricOffsetMs = useSonoraStore((s) => s.lyricOffsetMs);
-  const setLyricOffsetMs = useSonoraStore((s) => s.setLyricOffsetMs);
-  const setRoute = useSonoraStore((s) => s.setRoute);
+  const settings = useCleflyricStore((s) => s.settings);
+  const updateSettings = useCleflyricStore((s) => s.updateSettings);
+  const connectionStatus = useCleflyricStore((s) => s.connectionStatus);
+  const setConnectionStatus = useCleflyricStore((s) => s.setConnectionStatus);
+  const windowState = useCleflyricStore((s) => s.windowState);
+  const palette = useCleflyricStore((s) => s.palette);
+  const lyricOffsetMs = useCleflyricStore((s) => s.lyricOffsetMs);
+  const setLyricOffsetMs = useCleflyricStore((s) => s.setLyricOffsetMs);
+  const setRoute = useCleflyricStore((s) => s.setRoute);
 
   const [updateMsg, setUpdateMsg] = useState<string | null>(null);
   const [clientIdDraft, setClientIdDraft] = useState(settings.spotifyClientId);
@@ -166,7 +166,7 @@ export function SettingsPage() {
 
   const handleCheckUpdates = async () => {
     if (!api) {
-      const msg = `AUREON v${windowState.appVersion} is up to date.`;
+      const msg = `CLEFLYRIC v${windowState.appVersion} is up to date.`;
       setUpdateMsg(msg);
       toast.success('Up to date', { description: msg });
       return;
@@ -226,7 +226,7 @@ export function SettingsPage() {
                 Auto-launch &amp; Close Spotify
               </div>
               <div className="text-xs text-white/45">
-                Opens Spotify in the background with AUREON and closes Spotify when AUREON exits
+                Opens Spotify in the background with CLEFLYRIC and closes Spotify when CLEFLYRIC exits
               </div>
             </div>
             <GlassSwitch
@@ -735,7 +735,7 @@ export function SettingsPage() {
             <h3 className="font-display text-lg font-semibold">Licensed Lyrics Integration</h3>
           </div>
           <p className="text-xs text-white/55 leading-relaxed">
-            AUREON never scrapes unauthorized lyrics. Enable a properly licensed lyrics API
+            CLEFLYRIC never scrapes unauthorized lyrics. Enable a properly licensed lyrics API
             endpoint below for live Spotify and YouTube Music tracks.
           </p>
 
@@ -782,7 +782,7 @@ export function SettingsPage() {
             <Shield className="h-5 w-5 text-violet-glow shrink-0" />
             <div>
               <div className="text-sm font-semibold text-white">
-                AUREON Desktop v{windowState.appVersion}
+                CLEFLYRIC Desktop v{windowState.appVersion}
               </div>
               <div className="text-xs text-white/50">
                 Platform: {windowState.platform} &bull; Context Isolation Enabled

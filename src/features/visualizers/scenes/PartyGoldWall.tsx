@@ -1,8 +1,8 @@
 import { useEffect, useLayoutEffect, useMemo, useRef } from 'react';
 import { useFrame, useThree } from '@react-three/fiber';
 import * as THREE from 'three';
-import { useSonoraStore } from '@/store/useSonoraStore';
-import { ArtworkPalette } from '@/types/sonora';
+import { useCleflyricStore } from '@/store/useCleflyricStore';
+import { ArtworkPalette } from '@/types/cleflyric';
 import { audioEngine } from '@/utils/audioAnalyser';
 import { getSongThemeProfile } from '@/utils/songThemeProfile';
 
@@ -204,9 +204,9 @@ export function PartyGoldWall({
   const beatAge = useRef(1);
   const flickerRef = useRef(0);
 
-  const themePreset = useSonoraStore((s) => s.settings.themePreset);
-  const mood = useSonoraStore((s) => s.vibe.mood);
-  const vibeEnergy = useSonoraStore((s) => s.vibe.energy);
+  const themePreset = useCleflyricStore((s) => s.settings.themePreset);
+  const mood = useCleflyricStore((s) => s.vibe.mood);
+  const vibeEnergy = useCleflyricStore((s) => s.vibe.energy);
   const profile = useMemo(() => getSongThemeProfile(trackId, vibeEnergy), [trackId, vibeEnergy]);
 
   const [targetA, targetB, targetCore] = useMemo<[THREE.Color, THREE.Color, THREE.Color]>(() => {

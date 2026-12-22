@@ -2,8 +2,8 @@ import { useEffect, useLayoutEffect, useMemo, useRef } from 'react';
 import { useFrame, useThree } from '@react-three/fiber';
 import { Bloom, EffectComposer, Vignette } from '@react-three/postprocessing';
 import * as THREE from 'three';
-import { useSonoraStore } from '@/store/useSonoraStore';
-import { ArtworkPalette } from '@/types/sonora';
+import { useCleflyricStore } from '@/store/useCleflyricStore';
+import { ArtworkPalette } from '@/types/cleflyric';
 import { audioEngine } from '@/utils/audioAnalyser';
 import { getSongThemeProfile } from '@/utils/songThemeProfile';
 import { createTunnel, TunnelThemeColors } from './tunnel';
@@ -12,7 +12,7 @@ import { createJourney } from './journey';
 import { PartyStageRig } from './PartyStageRig';
 import { PartyGoldWall } from './PartyGoldWall';
 
-/** AUREON · Party mode: flight through a theme-reactive neon mirror corridor. */
+/** CLEFLYRIC · Party mode: flight through a theme-reactive neon mirror corridor. */
 interface SceneProps {
   palette: ArtworkPalette;
   intensity: number;
@@ -139,11 +139,11 @@ export default function PartyScene({
   reducedMotion,
   lowPerformance,
 }: SceneProps) {
-  const themePreset = useSonoraStore((s) => s.settings.themePreset);
-  const mood = useSonoraStore((s) => s.vibe.mood);
-  const vibeEnergy = useSonoraStore((s) => s.vibe.energy);
-  const trackId = useSonoraStore((s) => s.playback.track?.id);
-  const partyStageMode = useSonoraStore((s) => s.partyStageMode);
+  const themePreset = useCleflyricStore((s) => s.settings.themePreset);
+  const mood = useCleflyricStore((s) => s.vibe.mood);
+  const vibeEnergy = useCleflyricStore((s) => s.vibe.energy);
+  const trackId = useCleflyricStore((s) => s.playback.track?.id);
+  const partyStageMode = useCleflyricStore((s) => s.partyStageMode);
 
   const profile = useMemo(() => getSongThemeProfile(trackId, vibeEnergy), [trackId, vibeEnergy]);
 

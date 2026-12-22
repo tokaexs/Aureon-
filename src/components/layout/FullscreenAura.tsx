@@ -1,5 +1,5 @@
 import { type CSSProperties, useEffect, useMemo, useRef, useState } from 'react';
-import { useSonoraStore } from '@/store/useSonoraStore';
+import { useCleflyricStore } from '@/store/useCleflyricStore';
 import { audioEngine } from '@/utils/audioAnalyser';
 import {
   EDGE_BEAM_GRADIENT,
@@ -19,35 +19,35 @@ import { getBeatState, getSongBpm, getTapBeatOverride } from '@/utils/starBeat';
  * Now Playing / Lyrics routes so there is never a double border.
  */
 export function FullscreenAura() {
-  const route = useSonoraStore((s) => s.route);
-  const isFullScreen = useSonoraStore((s) => s.windowState.isFullScreen);
-  const isMaximized = useSonoraStore((s) => s.windowState.isMaximized);
-  const visualizer = useSonoraStore((s) => s.visualizer);
-  const palette = useSonoraStore((s) => s.palette);
-  const isPlaying = useSonoraStore((s) => s.playback.isPlaying);
-  const track = useSonoraStore((s) => s.playback.track);
+  const route = useCleflyricStore((s) => s.route);
+  const isFullScreen = useCleflyricStore((s) => s.windowState.isFullScreen);
+  const isMaximized = useCleflyricStore((s) => s.windowState.isMaximized);
+  const visualizer = useCleflyricStore((s) => s.visualizer);
+  const palette = useCleflyricStore((s) => s.palette);
+  const isPlaying = useCleflyricStore((s) => s.playback.isPlaying);
+  const track = useCleflyricStore((s) => s.playback.track);
   const trackId = track?.id;
-  const hogwartsHouseOverride = useSonoraStore((s) => s.hogwartsHouseOverride);
-  const hogwartsSortNonce = useSonoraStore((s) => s.hogwartsSortNonce);
-  const vibeEnergy = useSonoraStore((s) => s.vibe.energy);
-  const beatSync = useSonoraStore((s) => s.beatSync);
-  const reducedMotion = useSonoraStore((s) => s.settings.reducedMotion);
-  const performanceMode = useSonoraStore((s) => s.settings.performanceMode);
-  const themePreset = useSonoraStore((s) => s.settings.themePreset);
+  const hogwartsHouseOverride = useCleflyricStore((s) => s.hogwartsHouseOverride);
+  const hogwartsSortNonce = useCleflyricStore((s) => s.hogwartsSortNonce);
+  const vibeEnergy = useCleflyricStore((s) => s.vibe.energy);
+  const beatSync = useCleflyricStore((s) => s.beatSync);
+  const reducedMotion = useCleflyricStore((s) => s.settings.reducedMotion);
+  const performanceMode = useCleflyricStore((s) => s.settings.performanceMode);
+  const themePreset = useCleflyricStore((s) => s.settings.themePreset);
 
   const [documentVisible, setDocumentVisible] = useState(
     () => typeof document === 'undefined' || document.visibilityState !== 'hidden'
   );
 
-  const visibility = useSonoraStore((s) => s.settings.ambientLineVisibility ?? 'fullscreen');
-  const style = useSonoraStore((s) => s.settings.ambientLineStyle ?? 'hybrid');
-  const thickness = useSonoraStore((s) => s.settings.ambientLineThickness ?? 3);
-  const intensity = useSonoraStore((s) => s.settings.ambientLineIntensity ?? 1.0);
-  const glow = useSonoraStore((s) => s.settings.ambientLineGlow ?? 0.8);
-  const flow = useSonoraStore((s) => s.settings.ambientLineFlow ?? true);
-  const colorMode = useSonoraStore((s) => s.settings.ambientLineColorMode ?? 'song');
-  const flowSpeed = useSonoraStore((s) => s.settings.ambientLineFlowSpeed ?? 1.0);
-  const ambientBeatSync = useSonoraStore((s) => s.settings.ambientLineBeatSync ?? true);
+  const visibility = useCleflyricStore((s) => s.settings.ambientLineVisibility ?? 'fullscreen');
+  const style = useCleflyricStore((s) => s.settings.ambientLineStyle ?? 'hybrid');
+  const thickness = useCleflyricStore((s) => s.settings.ambientLineThickness ?? 3);
+  const intensity = useCleflyricStore((s) => s.settings.ambientLineIntensity ?? 1.0);
+  const glow = useCleflyricStore((s) => s.settings.ambientLineGlow ?? 0.8);
+  const flow = useCleflyricStore((s) => s.settings.ambientLineFlow ?? true);
+  const colorMode = useCleflyricStore((s) => s.settings.ambientLineColorMode ?? 'song');
+  const flowSpeed = useCleflyricStore((s) => s.settings.ambientLineFlowSpeed ?? 1.0);
+  const ambientBeatSync = useCleflyricStore((s) => s.settings.ambientLineBeatSync ?? true);
 
   const auraPalette = useMemo(() => {
     if (visualizer === 'hogwarts') {

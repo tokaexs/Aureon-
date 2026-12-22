@@ -22,8 +22,8 @@ import {
 } from 'lucide-react';
 import { toast } from '@/components/liquid-glass/glass-toast';
 import { getElectronAPI } from '@/services/electronBridge';
-import { useSonoraStore } from '@/store/useSonoraStore';
-import { DjTrackCandidate, TrackMetadata } from '@/types/sonora';
+import { useCleflyricStore } from '@/store/useCleflyricStore';
+import { DjTrackCandidate, TrackMetadata } from '@/types/cleflyric';
 import { audioEngine } from '@/utils/audioAnalyser';
 import { DeckId, DeckSnapshot, djAudioEngine } from '@/utils/djAudioEngine';
 import { formatDuration } from '@/utils/format';
@@ -113,13 +113,13 @@ interface LocalSessionFile {
 }
 
 export function DJModeStage() {
-  const track = useSonoraStore((s) => s.playback.track);
-  const isPlaying = useSonoraStore((s) => s.playback.isPlaying);
-  const volumePercent = useSonoraStore((s) => s.playback.device?.volumePercent ?? 80);
-  const knownTracks = useSonoraStore((s) => s.knownTracks);
-  const activeProvider = useSonoraStore((s) => s.activeProvider);
-  const palette = useSonoraStore((s) => s.palette);
-  const vibe = useSonoraStore((s) => s.vibe);
+  const track = useCleflyricStore((s) => s.playback.track);
+  const isPlaying = useCleflyricStore((s) => s.playback.isPlaying);
+  const volumePercent = useCleflyricStore((s) => s.playback.device?.volumePercent ?? 80);
+  const knownTracks = useCleflyricStore((s) => s.knownTracks);
+  const activeProvider = useCleflyricStore((s) => s.activeProvider);
+  const palette = useCleflyricStore((s) => s.palette);
+  const vibe = useCleflyricStore((s) => s.vibe);
   const api = getElectronAPI();
 
   const accent = palette.primary || '#8b5cf6';
@@ -179,7 +179,7 @@ export function DJModeStage() {
   // Capture initial live Spotify/YTMusic volume to restore on unmount if crossfader changed it
   useEffect(() => {
     if (initialLiveVolRef.current === null) {
-      initialLiveVolRef.current = useSonoraStore.getState().playback.device?.volumePercent ?? 80;
+      initialLiveVolRef.current = useCleflyricStore.getState().playback.device?.volumePercent ?? 80;
     }
     return () => {
       if (liveVolTimerRef.current) {
@@ -188,7 +188,7 @@ export function DJModeStage() {
       }
       djAudioEngine.stopAll();
       if (liveVolModifiedRef.current && initialLiveVolRef.current !== null && api) {
-        const prov = useSonoraStore.getState().activeProvider;
+        const prov = useCleflyricStore.getState().activeProvider;
         const pApi = prov === 'ytmusic' ? api.ytmusic : api.spotify;
         void pApi.controlPlayback('volume', initialLiveVolRef.current);
       }
@@ -357,9 +357,9 @@ export function DJModeStage() {
       return;
     }
     if (!providerApi) return;
-    const current = useSonoraStore.getState().playback;
+    const current = useCleflyricStore.getState().playback;
     const nextPlay = !current.isPlaying;
-    useSonoraStore.getState().setPlayback({ ...current, isPlaying: nextPlay });
+    useCleflyricStore.getState().setPlayback({ ...current, isPlaying: nextPlay });
     syncPlaybackClock({
       progressMs: getLiveProgressMs(),
       durationMs: current.track?.durationMs ?? 1,

@@ -2,7 +2,7 @@ import { memo, useEffect, useMemo, useRef } from 'react';
 import { AnimatePresence, motion } from 'framer-motion';
 import { Sparkles, Star } from 'lucide-react';
 import { useSyncedLyricIndex } from '@/hooks/useSyncedLyricIndex';
-import { useSonoraStore } from '@/store/useSonoraStore';
+import { useCleflyricStore } from '@/store/useCleflyricStore';
 import { getPlaybackClockSnapshot } from '@/utils/playbackClock';
 import { audioEngine } from '@/utils/audioAnalyser';
 import { getStarEnvironment, hexToRgb, type StarFormation } from '@/utils/starBeat';
@@ -90,13 +90,13 @@ interface Props {
 
 export const StarLyricsStage = memo(function StarLyricsStage({ withBackdrop = false }: Props) {
   const { lyrics, isLoading, activeIndex, lineProgressRef, seekToLine } = useSyncedLyricIndex();
-  const track = useSonoraStore((s) => s.playback.track);
-  const palette = useSonoraStore((s) => s.palette);
-  const vibeEnergy = useSonoraStore((s) => s.vibe.energy);
-  const starFormationOverride = useSonoraStore((s) => s.starFormationOverride);
-  const isSpanningMonitors = useSonoraStore((s) => Boolean(s.windowState.isSpanningMonitors));
-  const displayCount = useSonoraStore((s) => s.windowState.displayCount ?? 1);
-  const reducedMotion = useSonoraStore((s) => s.settings.reducedMotion);
+  const track = useCleflyricStore((s) => s.playback.track);
+  const palette = useCleflyricStore((s) => s.palette);
+  const vibeEnergy = useCleflyricStore((s) => s.vibe.energy);
+  const starFormationOverride = useCleflyricStore((s) => s.starFormationOverride);
+  const isSpanningMonitors = useCleflyricStore((s) => Boolean(s.windowState.isSpanningMonitors));
+  const displayCount = useCleflyricStore((s) => s.windowState.displayCount ?? 1);
+  const reducedMotion = useCleflyricStore((s) => s.settings.reducedMotion);
 
   const starEnv = useMemo(
     () => getStarEnvironment(track?.id, vibeEnergy, starFormationOverride),
@@ -134,7 +134,7 @@ export const StarLyricsStage = memo(function StarLyricsStage({ withBackdrop = fa
     if (activeIndex < prevActiveRef.current - 2) posMapRef.current.clear();
     if (!reducedMotion) {
       lineTransitionBoostRef.current = 1;
-      window.dispatchEvent(new CustomEvent('sonora:star-burst'));
+      window.dispatchEvent(new CustomEvent('cleflyric:star-burst'));
     }
     prevActiveRef.current = activeIndex;
   }, [activeIndex, reducedMotion]);
@@ -584,7 +584,7 @@ export const StarLyricsStage = memo(function StarLyricsStage({ withBackdrop = fa
     if ((e.target as HTMLElement).closest('button')) return;
     const rect = stageRef.current.getBoundingClientRect();
     clickBurstsRef.current.push({ x: e.clientX - rect.left, y: e.clientY - rect.top });
-    window.dispatchEvent(new CustomEvent('sonora:star-burst'));
+    window.dispatchEvent(new CustomEvent('cleflyric:star-burst'));
   };
 
   return (

@@ -1,7 +1,7 @@
 import { AnimatePresence, motion } from 'framer-motion';
 import { Maximize2, Pause, Play, SkipBack, SkipForward } from 'lucide-react';
 import { GlassCard } from '@/components/liquid-glass/glass-card';
-import { useSonoraStore } from '@/store/useSonoraStore';
+import { useCleflyricStore } from '@/store/useCleflyricStore';
 import type { PlaybackAction } from '@/App';
 import { modalVariants, pageTransition } from '@/utils/motion';
 
@@ -10,11 +10,11 @@ interface MiniPlayerOverlayProps {
 }
 
 export function MiniPlayerOverlay({ onControl }: MiniPlayerOverlayProps) {
-  const miniPlayer = useSonoraStore((s) => s.miniPlayer);
-  const setMiniPlayer = useSonoraStore((s) => s.setMiniPlayer);
-  const track = useSonoraStore((s) => s.playback.track);
-  const isPlaying = useSonoraStore((s) => s.playback.isPlaying);
-  const vibe = useSonoraStore((s) => s.vibe);
+  const miniPlayer = useCleflyricStore((s) => s.miniPlayer);
+  const setMiniPlayer = useCleflyricStore((s) => s.setMiniPlayer);
+  const track = useCleflyricStore((s) => s.playback.track);
+  const isPlaying = useCleflyricStore((s) => s.playback.isPlaying);
+  const vibe = useCleflyricStore((s) => s.vibe);
 
   return (
     <AnimatePresence>

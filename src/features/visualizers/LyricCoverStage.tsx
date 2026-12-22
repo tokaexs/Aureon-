@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { useSyncedLyricIndex } from '@/hooks/useSyncedLyricIndex';
 import { getElectronAPI } from '@/services/electronBridge';
-import { selectShouldHideFullscreenHud, useSonoraStore } from '@/store/useSonoraStore';
+import { selectShouldHideFullscreenHud, useCleflyricStore } from '@/store/useCleflyricStore';
 import { audioEngine } from '@/utils/audioAnalyser';
 import { formatDuration } from '@/utils/format';
 import { getLiveProgressMs, subscribePlaybackClock } from '@/utils/playbackClock';
@@ -177,7 +177,7 @@ function buildCharStream(
     .map((s) => (s || '').trim())
     .filter(Boolean)
     .join(' • ');
-  return fb.length > 0 ? fb : 'AUREON • YOUR MUSIC • YOUR VISUAL UNIVERSE • ';
+  return fb.length > 0 ? fb : 'CLEFLYRIC • YOUR MUSIC • YOUR VISUAL UNIVERSE • ';
 }
 
 function getOffscreenOrigin(dirIdx: number, w: number, h: number, seed: number): { x: number; y: number } {
@@ -253,12 +253,12 @@ export function LyricCoverStage() {
   const canvasRef = useRef<HTMLCanvasElement | null>(null);
   const elapsedRef = useRef<HTMLSpanElement | null>(null);
   const progressFillRef = useRef<HTMLSpanElement | null>(null);
-  const track = useSonoraStore((s) => s.playback.track);
-  const isPlaying = useSonoraStore((s) => s.playback.isPlaying);
-  const palette = useSonoraStore((s) => s.palette);
-  const performanceMode = useSonoraStore((s) => s.settings.performanceMode);
-  const reducedMotion = useSonoraStore((s) => s.settings.reducedMotion);
-  const hideHud = useSonoraStore(selectShouldHideFullscreenHud);
+  const track = useCleflyricStore((s) => s.playback.track);
+  const isPlaying = useCleflyricStore((s) => s.playback.isPlaying);
+  const palette = useCleflyricStore((s) => s.palette);
+  const performanceMode = useCleflyricStore((s) => s.settings.performanceMode);
+  const reducedMotion = useCleflyricStore((s) => s.settings.reducedMotion);
+  const hideHud = useCleflyricStore(selectShouldHideFullscreenHud);
   const api = getElectronAPI();
 
   const { lyrics, activeIndex } = useSyncedLyricIndex();
@@ -442,7 +442,7 @@ export function LyricCoverStage() {
       }
 
       // Assign lyric glyphs
-      const stream = charStream.length > 0 ? charStream : 'AUREON ';
+      const stream = charStream.length > 0 ? charStream : 'CLEFLYRIC ';
       const sLen = stream.length;
       for (let rank = 0; rank < total; rank++) {
         const ch = stream[rank % sLen];

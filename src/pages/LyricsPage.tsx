@@ -8,8 +8,8 @@ import { toast } from '@/components/liquid-glass/glass-toast';
 import { LyricsStage } from '@/features/lyrics/LyricsStage';
 import { StarLyricsStage } from '@/features/lyrics/StarLyricsStage';
 import { useLyricsQuery } from '@/hooks/useLyricsQuery';
-import { selectShouldHideFullscreenHud, useSonoraStore } from '@/store/useSonoraStore';
-import { StarFormationOverride } from '@/types/sonora';
+import { selectShouldHideFullscreenHud, useCleflyricStore } from '@/store/useCleflyricStore';
+import { StarFormationOverride } from '@/types/cleflyric';
 
 const LYRICS_STYLE_OPTIONS = [
   { value: 'editorial', label: 'Editorial', icon: <MicVocal /> },
@@ -17,15 +17,15 @@ const LYRICS_STYLE_OPTIONS = [
 ] as const;
 
 export function LyricsPage() {
-  const track = useSonoraStore((s) => s.playback.track);
-  const visualizer = useSonoraStore((s) => s.visualizer);
-  const setVisualizer = useSonoraStore((s) => s.setVisualizer);
-  const setRoute = useSonoraStore((s) => s.setRoute);
-  const lyricOffsetMs = useSonoraStore((s) => s.lyricOffsetMs);
-  const setLyricOffsetMs = useSonoraStore((s) => s.setLyricOffsetMs);
-  const starFormationOverride = useSonoraStore((s) => s.starFormationOverride);
-  const setStarFormationOverride = useSonoraStore((s) => s.setStarFormationOverride);
-  const hideHud = useSonoraStore(selectShouldHideFullscreenHud);
+  const track = useCleflyricStore((s) => s.playback.track);
+  const visualizer = useCleflyricStore((s) => s.visualizer);
+  const setVisualizer = useCleflyricStore((s) => s.setVisualizer);
+  const setRoute = useCleflyricStore((s) => s.setRoute);
+  const lyricOffsetMs = useCleflyricStore((s) => s.lyricOffsetMs);
+  const setLyricOffsetMs = useCleflyricStore((s) => s.setLyricOffsetMs);
+  const starFormationOverride = useCleflyricStore((s) => s.starFormationOverride);
+  const setStarFormationOverride = useCleflyricStore((s) => s.setStarFormationOverride);
+  const hideHud = useCleflyricStore(selectShouldHideFullscreenHud);
   const { data: lyrics } = useLyricsQuery();
 
   const handleCopyLyrics = async () => {
@@ -198,7 +198,7 @@ export function LyricsPage() {
             <StarLyricsStage withBackdrop={false} />
           </div>
         ) : (
-          <div className="flex flex-1 min-h-0 w-full flex-col rounded-[24px] sonora-glass-panel p-6 sm:p-8">
+          <div className="flex flex-1 min-h-0 w-full flex-col rounded-[24px] cleflyric-glass-panel p-6 sm:p-8">
             <div className="mb-3 flex items-center justify-between gap-2 border-b border-white/[0.08] pb-3">
               <span className="inline-flex items-center gap-1.5 rounded-full border border-white/10 bg-white/[0.05] px-3 py-1 text-[11px] font-medium text-white/80">
                 <Sparkles className="h-3 w-3 text-violet-glow" />

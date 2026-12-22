@@ -1,17 +1,17 @@
 import { useEffect, useRef } from 'react';
 import { getElectronAPI } from '@/services/electronBridge';
-import { useSonoraStore } from '@/store/useSonoraStore';
+import { useCleflyricStore } from '@/store/useCleflyricStore';
 
 export async function toggleAppFullscreen(): Promise<void> {
   const api = getElectronAPI();
   if (api) {
-    const isFullScreen = useSonoraStore.getState().windowState.isFullScreen;
+    const isFullScreen = useCleflyricStore.getState().windowState.isFullScreen;
     await api.window.setFullScreen(!isFullScreen);
     return;
   }
 
   if (typeof document !== 'undefined') {
-    const store = useSonoraStore.getState();
+    const store = useCleflyricStore.getState();
     const currentlyFullScreen = Boolean(document.fullscreenElement) || store.windowState.isFullScreen;
     const nextFullScreen = !currentlyFullScreen;
 
@@ -33,9 +33,9 @@ export async function toggleAppFullscreen(): Promise<void> {
 export function useKeyboardShortcuts(
   onPlaybackAction: (action: 'play' | 'pause' | 'next' | 'previous') => void
 ) {
-  const setVisualizer = useSonoraStore((s) => s.setVisualizer);
-  const setRoute = useSonoraStore((s) => s.setRoute);
-  const setWindowState = useSonoraStore((s) => s.setWindowState);
+  const setVisualizer = useCleflyricStore((s) => s.setVisualizer);
+  const setRoute = useCleflyricStore((s) => s.setRoute);
+  const setWindowState = useCleflyricStore((s) => s.setWindowState);
 
   const onPlaybackActionRef = useRef(onPlaybackAction);
   onPlaybackActionRef.current = onPlaybackAction;
@@ -48,11 +48,11 @@ export function useKeyboardShortcuts(
         const isDomFs = Boolean(document.fullscreenElement);
         if (isDomFs) {
           hadDomFullscreen = true;
-          const current = useSonoraStore.getState().windowState;
+          const current = useCleflyricStore.getState().windowState;
           setWindowState({ ...current, isFullScreen: true });
         } else if (hadDomFullscreen) {
           hadDomFullscreen = false;
-          const current = useSonoraStore.getState().windowState;
+          const current = useCleflyricStore.getState().windowState;
           setWindowState({ ...current, isFullScreen: false });
         }
       };
@@ -88,7 +88,7 @@ export function useKeyboardShortcuts(
           setRoute('settings');
           break;
         case 'toggle-play': {
-          const isPlaying = useSonoraStore.getState().playback.isPlaying;
+          const isPlaying = useCleflyricStore.getState().playback.isPlaying;
           onPlaybackActionRef.current(isPlaying ? 'pause' : 'play');
           break;
         }
@@ -119,37 +119,37 @@ export function useKeyboardShortcuts(
 
       if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === 'k') {
         e.preventDefault();
-        useSonoraStore.getState().setSearchOpen(true);
+        useCleflyricStore.getState().setSearchOpen(true);
         return;
       }
 
       if (e.metaKey || e.ctrlKey || e.altKey || inInput) return;
 
-      if (e.key === 'Escape' && useSonoraStore.getState().windowState.isFullScreen) {
+      if (e.key === 'Escape' && useCleflyricStore.getState().windowState.isFullScreen) {
         void toggleAppFullscreen();
       } else if (e.key === '/') {
         e.preventDefault();
-        useSonoraStore.getState().setSearchOpen(true);
+        useCleflyricStore.getState().setSearchOpen(true);
       } else if (e.key === 'q' || e.key === 'Q') {
-        const s = useSonoraStore.getState();
+        const s = useCleflyricStore.getState();
         s.setQueueOpen(!s.queueOpen);
       } else if (e.key === 'f' || e.key === 'F') {
         void toggleAppFullscreen();
       } else if (e.key === '1') {
         setVisualizer('ambient');
-        if (useSonoraStore.getState().route === 'lyrics') setRoute('now-playing');
+        if (useCleflyricStore.getState().route === 'lyrics') setRoute('now-playing');
       } else if (e.key === '2') {
         setVisualizer('party');
-        if (useSonoraStore.getState().route === 'lyrics') setRoute('now-playing');
+        if (useCleflyricStore.getState().route === 'lyrics') setRoute('now-playing');
       } else if (e.key === '3') {
         setVisualizer('lyrics');
         setRoute('lyrics');
       } else if (e.key === '4') {
         setVisualizer('universe');
-        if (useSonoraStore.getState().route === 'lyrics') setRoute('now-playing');
+        if (useCleflyricStore.getState().route === 'lyrics') setRoute('now-playing');
       } else if (e.key === '5') {
         setVisualizer('star');
-        if (useSonoraStore.getState().route === 'lyrics') setRoute('now-playing');
+        if (useCleflyricStore.getState().route === 'lyrics') setRoute('now-playing');
       } else if (e.key === ' ') {
         if (
           target &&
@@ -160,7 +160,7 @@ export function useKeyboardShortcuts(
           return;
         }
         e.preventDefault();
-        const isPlaying = useSonoraStore.getState().playback.isPlaying;
+        const isPlaying = useCleflyricStore.getState().playback.isPlaying;
         onPlaybackActionRef.current(isPlaying ? 'pause' : 'play');
       }
     };

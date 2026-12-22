@@ -3,7 +3,7 @@ import { AnimatePresence, motion } from 'framer-motion';
 import { Navigation, Pause, Play, Sparkles } from 'lucide-react';
 import { LyricMotifArt } from '@/features/lyrics/LyricMotifArt';
 import { MapTopologySvg } from '@/features/lyrics/MapTopologySvg';
-import { selectShouldHideFullscreenHud, useSonoraStore } from '@/store/useSonoraStore';
+import { selectShouldHideFullscreenHud, useCleflyricStore } from '@/store/useCleflyricStore';
 import { audioEngine } from '@/utils/audioAnalyser';
 import { formatDuration } from '@/utils/format';
 import {
@@ -114,12 +114,12 @@ export const NeonCardsStage = memo(function NeonCardsStage() {
     seekToLine,
   } = useSyncedLyricProgress({ trackLineProgress: false });
 
-  const isPlaying = useSonoraStore((s) => s.playback.isPlaying);
-  const palette = useSonoraStore((s) => s.palette);
-  const vibe = useSonoraStore((s) => s.vibe);
-  const beatSync = useSonoraStore((s) => s.beatSync);
-  const reducedMotion = useSonoraStore((s) => s.settings.reducedMotion);
-  const hideHud = useSonoraStore(selectShouldHideFullscreenHud);
+  const isPlaying = useCleflyricStore((s) => s.playback.isPlaying);
+  const palette = useCleflyricStore((s) => s.palette);
+  const vibe = useCleflyricStore((s) => s.vibe);
+  const beatSync = useCleflyricStore((s) => s.beatSync);
+  const reducedMotion = useCleflyricStore((s) => s.settings.reducedMotion);
+  const hideHud = useCleflyricStore(selectShouldHideFullscreenHud);
 
   const canvasRef = useRef<HTMLCanvasElement | null>(null);
 

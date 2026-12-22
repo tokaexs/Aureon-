@@ -1,5 +1,5 @@
 import { memo, useCallback, useEffect, useRef, useState } from 'react';
-import { useSonoraStore } from '@/store/useSonoraStore';
+import { useCleflyricStore } from '@/store/useCleflyricStore';
 import { getLiveProgressMs } from '@/utils/playbackClock';
 
 export function extractYouTubeVideoId(url?: string, artUrl?: string): string | null {
@@ -30,7 +30,7 @@ export const YouTubeVideoBackdrop = memo(function YouTubeVideoBackdrop({
   appearance = 'kinetic',
   onReadyChange,
 }: YouTubeVideoBackdropProps) {
-  const performanceMode = useSonoraStore((s) => s.settings.performanceMode);
+  const performanceMode = useCleflyricStore((s) => s.settings.performanceMode);
   const iframeRef = useRef<HTMLIFrameElement | null>(null);
   const iframeTimeRef = useRef<number>(0);
   const lastSeekAtRef = useRef<number>(0);

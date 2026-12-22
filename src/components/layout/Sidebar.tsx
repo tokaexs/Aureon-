@@ -12,10 +12,10 @@ import {
   Settings,
 } from 'lucide-react';
 import { GlassButton } from '@/components/liquid-glass/glass-button';
-import { AureonLogo } from '@/components/ui/AureonLogo';
+import { CleflyricLogo } from '@/components/ui/CleflyricLogo';
 import { getElectronAPI } from '@/services/electronBridge';
-import { selectShouldHideFullscreenHud, useSonoraStore } from '@/store/useSonoraStore';
-import { ScreenRoute } from '@/types/sonora';
+import { selectShouldHideFullscreenHud, useCleflyricStore } from '@/store/useCleflyricStore';
+import { ScreenRoute } from '@/types/cleflyric';
 import { controlSpring, drawerTransition } from '@/utils/motion';
 
 const PRIMARY_NAV: Array<{
@@ -31,21 +31,21 @@ const PRIMARY_NAV: Array<{
 ];
 
 export function Sidebar() {
-  const route = useSonoraStore((s) => s.route);
-  const lastNonSettingsRoute = useSonoraStore((s) => s.lastNonSettingsRoute);
-  const setRoute = useSonoraStore((s) => s.setRoute);
-  const playlists = useSonoraStore((s) => s.playlists);
-  const knownTracks = useSonoraStore((s) => s.knownTracks);
-  const selectedPlaylistId = useSonoraStore((s) => s.selectedPlaylistId);
-  const setSelectedPlaylistId = useSonoraStore((s) => s.setSelectedPlaylistId);
-  const setOpenCreatePlaylist = useSonoraStore((s) => s.setOpenCreatePlaylist);
-  const activeProvider = useSonoraStore((s) => s.activeProvider);
-  const connectionStatus = useSonoraStore((s) => s.connectionStatus);
-  const ytMusicStatus = useSonoraStore((s) => s.ytMusicStatus);
-  const windowState = useSonoraStore((s) => s.windowState);
-  const sidebarCollapsed = useSonoraStore((s) => s.sidebarCollapsed);
-  const toggleSidebarCollapsed = useSonoraStore((s) => s.toggleSidebarCollapsed);
-  const shouldHideFullscreenHud = useSonoraStore(selectShouldHideFullscreenHud);
+  const route = useCleflyricStore((s) => s.route);
+  const lastNonSettingsRoute = useCleflyricStore((s) => s.lastNonSettingsRoute);
+  const setRoute = useCleflyricStore((s) => s.setRoute);
+  const playlists = useCleflyricStore((s) => s.playlists);
+  const knownTracks = useCleflyricStore((s) => s.knownTracks);
+  const selectedPlaylistId = useCleflyricStore((s) => s.selectedPlaylistId);
+  const setSelectedPlaylistId = useCleflyricStore((s) => s.setSelectedPlaylistId);
+  const setOpenCreatePlaylist = useCleflyricStore((s) => s.setOpenCreatePlaylist);
+  const activeProvider = useCleflyricStore((s) => s.activeProvider);
+  const connectionStatus = useCleflyricStore((s) => s.connectionStatus);
+  const ytMusicStatus = useCleflyricStore((s) => s.ytMusicStatus);
+  const windowState = useCleflyricStore((s) => s.windowState);
+  const sidebarCollapsed = useCleflyricStore((s) => s.sidebarCollapsed);
+  const toggleSidebarCollapsed = useCleflyricStore((s) => s.toggleSidebarCollapsed);
+  const shouldHideFullscreenHud = useCleflyricStore(selectShouldHideFullscreenHud);
 
   const connected = connectionStatus.connected || ytMusicStatus.connected;
   const hidden =
@@ -73,12 +73,12 @@ export function Sidebar() {
           animate={{ opacity: 1, x: 0 }}
           exit={{ opacity: 0, x: -24 }}
           transition={drawerTransition}
-          className={`relative flex h-full shrink-0 flex-col justify-between rounded-[24px] sonora-glass-panel py-4 overflow-hidden will-change-[transform,opacity] ${
+          className={`relative flex h-full shrink-0 flex-col justify-between rounded-[24px] cleflyric-glass-panel py-4 overflow-hidden will-change-[transform,opacity] ${
             sidebarCollapsed ? 'w-[72px] px-2.5' : 'w-[200px] xl:w-[228px] px-3.5 xl:px-4'
           }`}
         >
           <div className="flex flex-col min-h-0 overflow-y-auto no-scrollbar">
-            {/* Traffic light spacer + Centered SONORA Wave Logo + Collapse Toggle */}
+            {/* Traffic light spacer + Centered CLEFLYRIC Wave Logo + Collapse Toggle */}
             <div
               className={`app-drag-region px-1 pb-4 ${
                 isMac && !windowState.isFullScreen ? 'pt-7' : 'pt-1'
@@ -86,10 +86,10 @@ export function Sidebar() {
             >
               <div className={`flex items-center ${sidebarCollapsed ? 'flex-col gap-2' : 'justify-between gap-2'}`}>
                 <div className="flex items-center gap-2 min-w-0">
-                  <AureonLogo className="h-6 w-6 shrink-0" />
+                  <CleflyricLogo className="h-6 w-6 shrink-0" />
                   {!sidebarCollapsed && (
                     <span className="font-display text-sm font-bold tracking-[0.2em] text-white">
-                      AUREON
+                      CLEFLYRIC
                     </span>
                   )}
                 </div>

@@ -1,7 +1,7 @@
 import { memo, useMemo } from 'react';
 import { AnimatePresence, motion } from 'framer-motion';
 import { useSyncedLyricIndex } from '@/hooks/useSyncedLyricIndex';
-import { useSonoraStore } from '@/store/useSonoraStore';
+import { useCleflyricStore } from '@/store/useCleflyricStore';
 import { getSongThemeProfile, type ScrapbookVariant } from '@/utils/songThemeProfile';
 
 interface ScrapbookPalette {
@@ -339,8 +339,8 @@ function LetterCutoutWords({
 
 export const ScrapbookStage = memo(function ScrapbookStage() {
   const { lyrics, isLoading, track, activeIndex, seekToLine } = useSyncedLyricIndex();
-  const vibeEnergy = useSonoraStore((s) => s.vibe.energy);
-  const reducedMotion = useSonoraStore((s) => s.settings.reducedMotion);
+  const vibeEnergy = useCleflyricStore((s) => s.vibe.energy);
+  const reducedMotion = useCleflyricStore((s) => s.settings.reducedMotion);
 
   const profile = useMemo(
     () => getSongThemeProfile(track?.id, vibeEnergy),

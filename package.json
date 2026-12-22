@@ -1,8 +1,8 @@
 {
-  "name": "aureon",
+  "name": "cleflyric",
   "version": "1.0.0",
-  "description": "AUREON — Your Music. Your Visual Universe. An immersive desktop music visualization experience for macOS and Windows.",
-  "author": "AUREON Studio",
+  "description": "Cleflyric — Your Music. Your Visual Universe. An immersive desktop music visualization experience for macOS and Windows.",
+  "author": "Cleflyric Studio",
   "license": "MIT",
   "main": "dist-electron/main.js",
   "scripts": {
