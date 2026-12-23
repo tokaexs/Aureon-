@@ -767,7 +767,7 @@ export function DoomStage() {
               exit={reducedMotion ? { opacity: 0 } : { opacity: 0, x: -16, scale: 1.07 }}
               transition={{ duration: reducedMotion ? 0.5 : 2.6, ease: [0.22, 1, 0.36, 1] }}
               className="absolute -left-[4vw] bottom-0 h-[86vh] max-h-[820px] w-auto select-none will-change-transform"
-              style={{
+              style={{ 
                 mixBlendMode: 'lighten',
                 filter: 'contrast(1.12) saturate(1.08)',
                 WebkitMaskImage:
