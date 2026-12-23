@@ -253,6 +253,70 @@
   animation: cleflyricArtFloat 5.5s ease-in-out infinite;
 }
 
+@property --cleflyric-splash-angle {
+  syntax: '<angle>';
+  initial-value: 0deg;
+  inherits: false;
+}
+
+@keyframes cleflyricSplashShimmer {
+  0% {
+    background-position: 180% 50%;
+  }
+  100% {
+    background-position: -80% 50%;
+  }
+}
+
+@keyframes cleflyricEdgeSweep {
+  0% {
+    --cleflyric-splash-angle: -40deg;
+  }
+  100% {
+    --cleflyric-splash-angle: 320deg;
+  }
+}
+
+.cleflyric-splash-wordmark {
+  background-image: linear-gradient(
+    108deg,
+    rgba(255, 255, 255, 0.94) 0%,
+    rgba(241, 245, 249, 0.92) 34%,
+    #22d3ee 46%,
+    #a78bfa 52%,
+    #ec4899 58%,
+    #ffffff 66%,
+    rgba(241, 245, 249, 0.92) 76%,
+    rgba(255, 255, 255, 0.94) 100%
+  );
+  background-size: 280% 100%;
+  background-position: 185% 50%;
+  -webkit-background-clip: text;
+  background-clip: text;
+  color: transparent;
+  animation: cleflyricSplashShimmer 0.95s cubic-bezier(0.22, 1, 0.36, 1) 0.85s 1 forwards;
+}
+
+.cleflyric-splash-edge-ring {
+  padding: 2px;
+  background: conic-gradient(
+    from var(--cleflyric-splash-angle) at 50% 50%,
+    transparent 0deg,
+    transparent 112deg,
+    rgba(34, 211, 238, 0.78) 154deg,
+    rgba(255, 255, 255, 0.9) 180deg,
+    rgba(139, 92, 246, 0.82) 206deg,
+    rgba(236, 72, 153, 0.62) 232deg,
+    transparent 262deg,
+    transparent 360deg
+  );
+  -webkit-mask: linear-gradient(#000 0 0) content-box, linear-gradient(#000 0 0);
+  -webkit-mask-composite: xor;
+  mask: linear-gradient(#000 0 0) content-box, linear-gradient(#000 0 0);
+  mask-composite: exclude;
+  animation: cleflyricEdgeSweep 1.05s cubic-bezier(0.35, 0, 0.25, 1) 0.72s 1 both;
+}
+
 /* Subtle custom scrollbar */
 ::-webkit-scrollbar {
   width: 5px;

@@ -1,171 +1,34 @@
 import { memo, useEffect, useMemo, useRef } from 'react';
 import { AnimatePresence, motion } from 'framer-motion';
+import { Atom, Share2 } from 'lucide-react';
 import { useSyncedLyricIndex } from '@/hooks/useSyncedLyricIndex';
-import { useCleflyricStore } from '@/store/useCleflyricStore';
+import { selectShouldHideFullscreenHud, useCleflyricStore } from '@/store/useCleflyricStore';
+import type { ElementsSubMode } from '@/types/cleflyric';
 import { audioEngine } from '@/utils/audioAnalyser';
-import { hexToRgb } from '@/utils/starBeat';
+import { ensureVibrantRgb, type Rgb } from '@/utils/edgeLight';
+import {
+  type ChemicalElement,
+  ELEMENTS,
+  fuseWordWithElements,
+  getCategoryGlowRgb,
+  getCategoryLabel,
+  hashString,
+  type WordSegment,
+} from '@/utils/periodicElements';
+import { getLiveProgressMs } from '@/utils/playbackClock';
+import { getBeatState, getSongBpm, getTapBeatOverride, hexToRgb } from '@/utils/starBeat';
 
-interface ChemicalElement {
-  number: number;
-  symbol: string;
-  name: string;
-  mass: string;
-  col: number; // 0..17
-  row: number; // 0..6 main, 7.38 lanthanoids, 8.38 actinoids
-}
-
-const RAW_ELEMENTS =
-  'H Hydrogen 1.008|He Helium 4.003|Li Lithium 6.94|Be Beryllium 9.012|B Boron 10.81|C Carbon 12.011|N Nitrogen 14.007|O Oxygen 15.999|F Fluorine 18.998|Ne Neon 20.180|Na Sodium 22.990|Mg Magnesium 24.305|Al Aluminium 26.982|Si Silicon 28.085|P Phosphorus 30.974|S Sulfur 32.06|Cl Chlorine 35.45|Ar Argon 39.948|K Potassium 39.098|Ca Calcium 40.078|Sc Scandium 44.956|Ti Titanium 47.867|V Vanadium 50.942|Cr Chromium 51.996|Mn Manganese 54.938|Fe Iron 55.845|Co Cobalt 58.933|Ni Nickel 58.693|Cu Copper 63.546|Zn Zinc 65.38|Ga Gallium 69.723|Ge Germanium 72.630|As Arsenic 74.922|Se Selenium 78.971|Br Bromine 79.904|Kr Krypton 83.798|Rb Rubidium 85.468|Sr Strontium 87.62|Y Yttrium 88.906|Zr Zirconium 91.224|Nb Niobium 92.906|Mo Molybdenum 95.95|Tc Technetium 98|Ru Ruthenium 101.07|Rh Rhodium 102.91|Pd Palladium 106.42|Ag Silver 107.87|Cd Cadmium 112.41|In Indium 114.82|Sn Tin 118.71|Sb Antimony 121.76|Te Tellurium 127.60|I Iodine 126.90|Xe Xenon 131.29|Cs Caesium 132.91|Ba Barium 137.33|La Lanthanum 138.91|Ce Cerium 140.12|Pr Praseodymium 140.91|Nd Neodymium 144.24|Pm Promethium 145|Sm Samarium 150.36|Eu Europium 151.96|Gd Gadolinium 157.25|Tb Terbium 158.93|Dy Dysprosium 162.50|Ho Holmium 164.93|Er Erbium 167.26|Tm Thulium 168.93|Yb Ytterbium 173.05|Lu Lutetium 174.97|Hf Hafnium 178.49|Ta Tantalum 180.95|W Tungsten 183.84|Re Rhenium 186.21|Os Osmium 190.23|Ir Iridium 192.22|Pt Platinum 195.08|Au Gold 196.97|Hg Mercury 200.59|Tl Thallium 204.38|Pb Lead 207.2|Bi Bismuth 208.98|Po Polonium 209|At Astatine 210|Rn Radon 222|Fr Francium 223|Ra Radium 226|Ac Actinium 227|Th Thorium 232.04|Pa Protactinium 231.04|U Uranium 238.03|Np Neptunium 237|Pu Plutonium 244|Am Americium 243|Cm Curium 247|Bk Berkelium 247|Cf Californium 251|Es Einsteinium 252|Fm Fermium 257|Md Mendelevium 258|No Nobelium 259|Lr Lawrencium 266|Rf Rutherfordium 267|Db Dubnium 268|Sg Seaborgium 269|Bh Bohrium 270|Hs Hassium 277|Mt Meitnerium 278|Ds Darmstadtium 281|Rg Roentgenium 282|Cn Copernicium 285|Nh Nihonium 286|Fl Flerovium 289|Mc Moscovium 290|Lv Livermorium 293|Ts Tennessine 294|Og Oganesson 294';
-
-const PERIODS: string[][] = [
-  ['H', '', '', '', '', '', '', '', '', '', '', '', '', '', '', '', '', 'He'],
-  ['Li', 'Be', '', '', '', '', '', '', '', '', '', '', 'B', 'C', 'N', 'O', 'F', 'Ne'],
-  ['Na', 'Mg', '', '', '', '', '', '', '', '', '', '', 'Al', 'Si', 'P', 'S', 'Cl', 'Ar'],
-  ['K', 'Ca', 'Sc', 'Ti', 'V', 'Cr', 'Mn', 'Fe', 'Co', 'Ni', 'Cu', 'Zn', 'Ga', 'Ge', 'As', 'Se', 'Br', 'Kr'],
-  ['Rb', 'Sr', 'Y', 'Zr', 'Nb', 'Mo', 'Tc', 'Ru', 'Rh', 'Pd', 'Ag', 'Cd', 'In', 'Sn', 'Sb', 'Te', 'I', 'Xe'],
-  ['Cs', 'Ba', '', 'Hf', 'Ta', 'W', 'Re', 'Os', 'Ir', 'Pt', 'Au', 'Hg', 'Tl', 'Pb', 'Bi', 'Po', 'At', 'Rn'],
-  ['Fr', 'Ra', '', 'Rf', 'Db', 'Sg', 'Bh', 'Hs', 'Mt', 'Ds', 'Rg', 'Cn', 'Nh', 'Fl', 'Mc', 'Lv', 'Ts', 'Og'],
-];
-
-const LANTHANOIDS = ['La', 'Ce', 'Pr', 'Nd', 'Pm', 'Sm', 'Eu', 'Gd', 'Tb', 'Dy', 'Ho', 'Er', 'Tm', 'Yb', 'Lu'];
-const ACTINOIDS = ['Ac', 'Th', 'Pa', 'U', 'Np', 'Pu', 'Am', 'Cm', 'Bk', 'Cf', 'Es', 'Fm', 'Md', 'No', 'Lr'];
-
-const COORDS_BY_SYMBOL = new Map<string, { col: number; row: number }>();
-PERIODS.forEach((period, row) => {
-  period.forEach((sym, col) => {
-    if (sym) COORDS_BY_SYMBOL.set(sym, { col, row });
-  });
-});
-LANTHANOIDS.forEach((sym, i) => COORDS_BY_SYMBOL.set(sym, { col: 2 + i, row: 7.4 }));
-ACTINOIDS.forEach((sym, i) => COORDS_BY_SYMBOL.set(sym, { col: 2 + i, row: 8.4 }));
-
-const ELEMENTS: ChemicalElement[] = RAW_ELEMENTS.split('|').map((entry, idx) => {
-  const [symbol, name, mass] = entry.split(' ');
-  const coord = COORDS_BY_SYMBOL.get(symbol) ?? { col: idx % 18, row: Math.floor(idx / 18) };
-  return { number: idx + 1, symbol, name, mass, col: coord.col, row: coord.row };
-});
-
-const ELEMENT_BY_LOWER = new Map<string, ChemicalElement>();
-ELEMENTS.forEach((el) => ELEMENT_BY_LOWER.set(el.symbol.toLowerCase(), el));
-
-function getElectronShells(atomicNumber: number): number[] {
-  const capacities = [2, 8, 18, 32, 32, 18, 8];
-  const shells: number[] = [];
-  let rem = Math.max(1, atomicNumber);
-  for (let i = 0; i < capacities.length && rem > 0; i++) {
-    const take = Math.min(rem, capacities[i]);
-    shells.push(take);
-    rem -= take;
-  }
-  return shells;
-}
-
-function hashString(input: string): number {
-  let h = 2166136261;
-  for (let i = 0; i < input.length; i++) {
-    h = Math.imul(h ^ input.charCodeAt(i), 16777619);
-  }
-  return h >>> 0;
-}
-
-type WordSegment =
-  | { type: 'text'; text: string }
-  | { type: 'element'; text: string; element: ChemicalElement };
-
-function fuseWordWithElements(word: string, maxTiles: number): {
-  segments: WordSegment[];
-  matched: ChemicalElement[];
-} {
-  // Only attempt inline symbol matching on ASCII Latin letters
-  const letterRanges: Array<{ start: number; end: number; lower: string; raw: string }> = [];
-  let idx = 0;
-  while (idx < word.length) {
-    if (/[A-Za-z]/.test(word[idx])) {
-      const start = idx;
-      while (idx < word.length && /[A-Za-z]/.test(word[idx])) idx++;
-      letterRanges.push({
-        start,
-        end: idx,
-        lower: word.slice(start, idx).toLowerCase(),
-        raw: word.slice(start, idx),
-      });
-    } else {
-      idx++;
-    }
-  }
-
-  if (letterRanges.length === 0) {
-    return { segments: [{ type: 'text', text: word }], matched: [] };
-  }
-
-  const hits: Array<{ start: number; end: number; element: ChemicalElement }> = [];
-  const used = (s: number, e: number) => hits.some((h) => s < h.end && e > h.start);
-
-  // Pass 1: Prefer crisp 2-letter IUPAC symbols
-  for (const range of letterRanges) {
-    for (let i = 0; i + 2 <= range.lower.length && hits.length < maxTiles; i++) {
-      const sub = range.lower.slice(i, i + 2);
-      const el = ELEMENT_BY_LOWER.get(sub);
-      const absS = range.start + i;
-      const absE = absS + 2;
-      if (el && !used(absS, absE)) {
-        hits.push({ start: absS, end: absE, element: el });
-        break; // At most 1 from this pass per word chunk
-      }
-    }
-  }
-
-  // Pass 2: If no 2-letter hit and word length >= 2, fall back to a 1-letter symbol
-  if (hits.length === 0) {
-    for (const range of letterRanges) {
-      if (range.lower.length < 2) continue;
-      for (let i = 0; i < range.lower.length; i++) {
-        const el = ELEMENT_BY_LOWER.get(range.lower[i]);
-        const absS = range.start + i;
-        if (el) {
-          hits.push({ start: absS, end: absS + 1, element: el });
-          break;
-        }
-      }
-      if (hits.length > 0) break;
-    }
-  }
-
-  if (hits.length === 0) {
-    return { segments: [{ type: 'text', text: word }], matched: [] };
-  }
-
-  hits.sort((a, b) => a.start - b.start);
-  const segments: WordSegment[] = [];
-  let cursor = 0;
-  for (const h of hits) {
-    if (h.start > cursor) {
-      segments.push({ type: 'text', text: word.slice(cursor, h.start) });
-    }
-    segments.push({
-      type: 'element',
-      text: word.slice(h.start, h.end),
-      element: h.element,
-    });
-    cursor = h.end;
-  }
-  if (cursor < word.length) {
-    segments.push({ type: 'text', text: word.slice(cursor) });
-  }
-
-  return { segments, matched: hits.map((h) => h.element) };
-}
-
-interface QuantumShockwave {
-  r: number;
-  maxR: number;
+interface TileShockwave {
+  col: number;
+  row: number;
+  rCells: number;
+  maxCells: number;
   speed: number;
   alpha: number;
-  lineW: number;
-  colorSlot: 0 | 1 | 2;
+  color: Rgb;
 }
 
-interface AtomicSpark {
+interface DustParticle {
   x: number;
   y: number;
   vx: number;
@@ -173,19 +36,31 @@ interface AtomicSpark {
   life: number;
   maxLife: number;
   size: number;
-  colorSlot: 0 | 1 | 2;
+  color: Rgb;
 }
 
-interface MicroAtom {
-  x: number;
-  y: number;
-  vy: number;
-  drift: number;
+interface StarNode {
+  el: ChemicalElement;
+  baseTheta: number;
+  basePhi: number;
+  radiusFrac: number;
   size: number;
-  alpha: number;
   phase: number;
-  colorSlot: 0 | 1 | 2;
 }
+
+interface ConstellationTarget {
+  el: ChemicalElement;
+  tx: number; // normalized offset around center (-1..1)
+  ty: number;
+  tz: number;
+  isHero: boolean;
+}
+
+const STANDOFF_SAMPLES = [
+  'Oh Neon sparks in Carbon skies',
+  'Gold fire rises with Oxygen light',
+  'Silver waves drift in Argon night',
+];
 
 function drawRoundedRect(
   ctx: CanvasRenderingContext2D,
@@ -209,21 +84,117 @@ function drawRoundedRect(
   ctx.closePath();
 }
 
+function project3D(
+  x: number,
+  y: number,
+  z: number,
+  cx: number,
+  cy: number,
+  rotX: number,
+  rotY: number,
+  perspective = 1200
+): { sx: number; sy: number; scale: number; pz: number } {
+  const cosY = Math.cos(rotY);
+  const sinY = Math.sin(rotY);
+  const x1 = x * cosY + z * sinY;
+  const z1 = -x * sinY + z * cosY;
+
+  const cosX = Math.cos(rotX);
+  const sinX = Math.sin(rotX);
+  const y2 = y * cosX - z1 * sinX;
+  const z2 = y * sinX + z1 * cosX;
+
+  const denom = Math.max(220, perspective - z2);
+  const scale = perspective / denom;
+  return { sx: cx + x1 * scale, sy: cy + y2 * scale, scale, pz: z2 };
+}
+
+function evalQuadBezier(
+  x0: number,
+  y0: number,
+  mx: number,
+  my: number,
+  x1: number,
+  y1: number,
+  t: number
+): { x: number; y: number } {
+  const inv = 1 - t;
+  return {
+    x: inv * inv * x0 + 2 * inv * t * mx + t * t * x1,
+    y: inv * inv * y0 + 2 * inv * t * my + t * t * y1,
+  };
+}
+
+function rgbStr([r, g, b]: Rgb, a: number): string {
+  return `rgba(${Math.round(r)}, ${Math.round(g)}, ${Math.round(b)}, ${Math.min(1, Math.max(0, a)).toFixed(3)})`;
+}
+
+function buildConstellationTargets(
+  ignited: ChemicalElement[],
+  seed: number
+): ConstellationTarget[] {
+  const nodes: Array<{ el: ChemicalElement; isHero: boolean }> = ignited.map((el) => ({
+    el,
+    isHero: true,
+  }));
+
+  // Pad single-element lines gracefully to a 3-node harmonic molecule
+  const needed = Math.max(0, 3 - nodes.length);
+  for (let i = 0; i < needed; i++) {
+    const companion = ELEMENTS[(seed + i * 19 + 7) % ELEMENTS.length];
+    if (!nodes.some((n) => n.el.number === companion.number)) {
+      nodes.push({ el: companion, isHero: false });
+    }
+  }
+
+  const count = Math.min(7, nodes.length);
+  const out: ConstellationTarget[] = [];
+  for (let i = 0; i < count; i++) {
+    const angle = (i / count) * Math.PI * 2 + (seed % 7) * 0.45 - Math.PI * 0.5;
+    const rx = 0.3 + (i % 2) * 0.08;
+    const ry = 0.25 + ((i + 1) % 2) * 0.07;
+    const tz = Math.sin(angle * 2 + seed) * 140;
+    out.push({
+      el: nodes[i].el,
+      tx: Math.cos(angle) * rx,
+      ty: Math.sin(angle) * ry,
+      tz,
+      isHero: nodes[i].isHero,
+    });
+  }
+  return out;
+}
+
 export const PeriodicTableStage = memo(function PeriodicTableStage() {
-  const { lyrics, activeIndex, track } = useSyncedLyricIndex();
+  const { lyrics, activeIndex, track, seekToLine } = useSyncedLyricIndex();
   const palette = useCleflyricStore((s) => s.palette);
   const vibeEnergy = useCleflyricStore((s) => s.vibe.energy);
   const beatSync = useCleflyricStore((s) => s.beatSync);
   const reducedMotion = useCleflyricStore((s) => s.settings.reducedMotion);
   const performanceMode = useCleflyricStore((s) => s.settings.performanceMode);
   const isPlaying = useCleflyricStore((s) => s.playback.isPlaying);
+  const hideHud = useCleflyricStore(selectShouldHideFullscreenHud);
+  const subMode = useCleflyricStore((s) => s.elementsSubMode);
+  const setSubMode = useCleflyricStore((s) => s.setElementsSubMode);
 
-  // ONLY the currently playing lyric
+  const hasLyrics = Boolean(lyrics && lyrics.lines.length > 0);
+  const effectiveIdx = hasLyrics ? activeIndex : 0;
+
   const activeText = useMemo(() => {
     const line = lyrics?.lines[activeIndex]?.text?.trim();
     if (line) return line;
-    return track?.title?.trim() || '';
+    if (track?.title?.trim()) return track.title.trim();
+    return STANDOFF_SAMPLES[0];
   }, [lyrics, activeIndex, track?.title]);
+
+  const prevLineObj = hasLyrics && activeIndex > 0 ? lyrics!.lines[activeIndex - 1] : null;
+  const nextLineObj =
+    hasLyrics && lyrics && activeIndex + 1 < lyrics.lines.length
+      ? lyrics.lines[activeIndex + 1]
+      : null;
+
+  const prevText = prevLineObj?.text?.trim() || (!track ? 'Hydrogen • Helium • Lithium' : '');
+  const nextText = nextLineObj?.text?.trim() || (!track ? STANDOFF_SAMPLES[1] : '');
 
   const fused = useMemo(() => {
     const tokens = activeText.split(/(\s+)/);
@@ -248,10 +219,9 @@ export const PeriodicTableStage = memo(function PeriodicTableStage() {
       }
     });
 
-    // If no Latin symbol matches (e.g. Punjabi/Hindi/Korean/instrumental), choose a deterministic Reaction Element
     const fallbackElement =
       ignited.length === 0
-        ? ELEMENTS[hashString(`${track?.id ?? 'cleflyric'}-${activeIndex}`) % ELEMENTS.length]
+        ? ELEMENTS[hashString(`${track?.id ?? 'cleflyric'}-${effectiveIdx}`) % ELEMENTS.length]
         : null;
 
     if (fallbackElement) {
@@ -259,42 +229,68 @@ export const PeriodicTableStage = memo(function PeriodicTableStage() {
     }
 
     return { wordSegments, ignited, fallbackElement };
-  }, [activeText, track?.id, activeIndex]);
+  }, [activeText, track?.id, effectiveIdx]);
+
+  const primaryElement = fused.ignited[0] ?? ELEMENTS[7]; // Oxygen default
+
+  const primaryRgbTarget = useMemo<Rgb>(
+    () => ensureVibrantRgb(hexToRgb(palette.primary, [139, 92, 246])),
+    [palette.primary]
+  );
+  const accentRgbTarget = useMemo<Rgb>(
+    () => ensureVibrantRgb(hexToRgb(palette.accent, [56, 189, 248])),
+    [palette.accent]
+  );
+  const secondaryRgbTarget = useMemo<Rgb>(
+    () => ensureVibrantRgb(hexToRgb(palette.secondary, [236, 72, 153])),
+    [palette.secondary]
+  );
 
   const canvasRef = useRef<HTMLCanvasElement | null>(null);
-  const ignitedSetRef = useRef<Set<number>>(new Set());
-  const ignitedListRef = useRef<ChemicalElement[]>([]);
-  const transitionPulseRef = useRef(false);
-  const primaryElementRef = useRef<ChemicalElement>(ELEMENTS[9]); // Ne default
+  const ignitedListRef = useRef<ChemicalElement[]>(fused.ignited);
+  const ignitedSetRef = useRef<Set<number>>(new Set(fused.ignited.map((e) => e.number)));
+  const primaryElementRef = useRef<ChemicalElement>(primaryElement);
+  const wordPulseRef = useRef(0);
+  const transitionTriggerRef = useRef(false);
+  const prevConstellationRef = useRef<ConstellationTarget[]>([]);
+  const constellationTargetsRef = useRef<ConstellationTarget[]>(
+    buildConstellationTargets(fused.ignited, hashString(`${track?.id ?? 'idle'}-${effectiveIdx}`))
+  );
 
   useEffect(() => {
+    prevConstellationRef.current = constellationTargetsRef.current;
     ignitedListRef.current = fused.ignited;
     ignitedSetRef.current = new Set(fused.ignited.map((e) => e.number));
-    if (fused.ignited.length > 0) {
-      primaryElementRef.current = fused.ignited[0];
-    }
-    transitionPulseRef.current = true;
-  }, [fused]);
+    primaryElementRef.current = primaryElement;
+    constellationTargetsRef.current = buildConstellationTargets(
+      fused.ignited,
+      hashString(`${track?.id ?? 'idle'}-${effectiveIdx}`)
+    );
+    wordPulseRef.current = 1.0;
+    transitionTriggerRef.current = true;
+  }, [fused, primaryElement, track?.id, effectiveIdx]);
 
   const liveRef = useRef({
-    primary: palette.primary || '#8b5cf6',
-    secondary: palette.secondary || '#06b6d4',
-    accent: palette.accent || '#fb7185',
+    primaryRgb: primaryRgbTarget,
+    accentRgb: accentRgbTarget,
+    secondaryRgb: secondaryRgbTarget,
     vibeEnergy,
     beatSync,
     reducedMotion,
     isPlaying,
     trackId: track?.id,
+    subMode,
   });
   liveRef.current = {
-    primary: palette.primary || '#8b5cf6',
-    secondary: palette.secondary || '#06b6d4',
-    accent: palette.accent || '#fb7185',
+    primaryRgb: primaryRgbTarget,
+    accentRgb: accentRgbTarget,
+    secondaryRgb: secondaryRgbTarget,
     vibeEnergy,
     beatSync,
     reducedMotion,
     isPlaying,
     trackId: track?.id,
+    subMode,
   };
 
   useEffect(() => {
@@ -319,426 +315,839 @@ export const PeriodicTableStage = memo(function PeriodicTableStage() {
     const ro = new ResizeObserver(resize);
     ro.observe(canvas);
 
-    // Smooth tile ignition levels (0..1)
+    // Build deterministic 3D cosmic star-field positions for all 118 elements
+    const starNodes: StarNode[] = ELEMENTS.map((el, i) => {
+      const goldenAngle = i * 2.399963229728653;
+      const phi = Math.acos(1 - (2 * (i + 0.5)) / ELEMENTS.length);
+      return {
+        el,
+        baseTheta: goldenAngle,
+        basePhi: phi,
+        radiusFrac: 0.38 + ((i * 37) % 100) / 280,
+        size: 1.4 + (i % 4) * 0.45,
+        phase: (i * 0.73) % (Math.PI * 2),
+      };
+    });
+
     const ignitionLevels = new Float32Array(ELEMENTS.length);
     const colLevels = new Float32Array(18);
-    const shockwaves: QuantumShockwave[] = [];
-    const sparks: AtomicSpark[] = [];
-    const microAtoms: MicroAtom[] = Array.from(
-      { length: performanceMode === 'low' ? 20 : performanceMode === 'balanced' ? 36 : 52 },
-      (_, i) => ({
-      x: Math.random(),
-      y: Math.random(),
-      vy: 0.01 + Math.random() * 0.025,
-      drift: Math.random() * Math.PI * 2,
-      size: 1.0 + Math.random() * 2.2,
-      alpha: 0.16 + Math.random() * 0.44,
-      phase: Math.random() * Math.PI * 2,
-      colorSlot: (i % 3) as 0 | 1 | 2,
-    }));
+    const tileWaveLift = new Float32Array(ELEMENTS.length);
+    const shockwaves: TileShockwave[] = [];
+    const dust: DustParticle[] = [];
+
+    // Smoothly interpolated constellation node coordinates
+    const nodePos = new Map<number, { x: number; y: number; z: number; alpha: number }>();
+
+    const curPrimary: Rgb = [...liveRef.current.primaryRgb];
+    const curAccent: Rgb = [...liveRef.current.accentRgb];
+    const curSecondary: Rgb = [...liveRef.current.secondaryRgb];
 
     let rafId = 0;
     let lastNow = performance.now();
     let t = 0;
-    let lastBeatAt = 0;
+    let modeMix = liveRef.current.subMode === 'constellation-bond' ? 1 : 0;
+    let orbitAngle = 0;
+    let bondProgress = 1;
+    let lastBeatIdx = -999;
+    let hidden = typeof document !== 'undefined' && document.visibilityState === 'hidden';
+
+    const spawnShockwaveFromElement = (el: ChemicalElement, color: Rgb, strong: boolean) => {
+      if (liveRef.current.reducedMotion || performanceMode === 'low') return;
+      if (shockwaves.length >= 6) shockwaves.shift();
+      shockwaves.push({
+        col: el.col,
+        row: el.row,
+        rCells: 0.4,
+        maxCells: strong ? 15 : 10,
+        speed: strong ? 11.5 : 8.5,
+        alpha: strong ? 0.65 : 0.42,
+        color,
+      });
+    };
+
+    const dissolveOldConstellation = (oldNodes: ConstellationTarget[], color: Rgb) => {
+      if (liveRef.current.reducedMotion || performanceMode === 'low') return;
+      const cx = w * 0.5;
+      const cy = h * 0.47;
+      for (const n of oldNodes) {
+        const px = cx + n.tx * w;
+        const py = cy + n.ty * h;
+        const count = performanceMode === 'balanced' ? 4 : 7;
+        for (let i = 0; i < count && dust.length < 140; i++) {
+          const ang = Math.random() * Math.PI * 2;
+          const spd = 28 + Math.random() * 95;
+          dust.push({
+            x: px,
+            y: py,
+            vx: Math.cos(ang) * spd,
+            vy: Math.sin(ang) * spd,
+            life: 0,
+            maxLife: 0.9 + Math.random() * 0.85,
+            size: 1.5 + Math.random() * 2.2,
+            color,
+          });
+        }
+      }
+    };
 
     const frame = (now: number) => {
-      const dt = Math.min(0.05, (now - lastNow) / 1000);
+      rafId = 0;
+      if (hidden) return;
+      const dt = Math.min(0.05, Math.max(0.001, (now - lastNow) / 1000));
       lastNow = now;
+
       const {
-        primary,
-        secondary,
-        accent,
+        primaryRgb: tgtP,
+        accentRgb: tgtA,
+        secondaryRgb: tgtS,
         vibeEnergy: energy,
         beatSync: syncOn,
         reducedMotion: rm,
         isPlaying: playing,
         trackId,
+        subMode: activeSubMode,
       } = liveRef.current;
 
-      const pRgb = hexToRgb(primary, [139, 92, 246]);
-      const sRgb = hexToRgb(secondary, [6, 182, 212]);
-      const aRgb = hexToRgb(accent, [251, 113, 133]);
-      const cols: Array<[number, number, number]> = [pRgb, aRgb, sRgb];
+      // Smooth ~600ms color lerp on track change
+      const cLerp = 1 - Math.exp(-dt * 5.0);
+      curPrimary[0] += (tgtP[0] - curPrimary[0]) * cLerp;
+      curPrimary[1] += (tgtP[1] - curPrimary[1]) * cLerp;
+      curPrimary[2] += (tgtP[2] - curPrimary[2]) * cLerp;
+      curAccent[0] += (tgtA[0] - curAccent[0]) * cLerp;
+      curAccent[1] += (tgtA[1] - curAccent[1]) * cLerp;
+      curAccent[2] += (tgtA[2] - curAccent[2]) * cLerp;
+      curSecondary[0] += (tgtS[0] - curSecondary[0]) * cLerp;
+      curSecondary[1] += (tgtS[1] - curSecondary[1]) * cLerp;
+      curSecondary[2] += (tgtS[2] - curSecondary[2]) * cLerp;
 
+      // Smooth sub-mode crossfade
+      const targetMix = activeSubMode === 'constellation-bond' ? 1 : 0;
+      modeMix += (targetMix - modeMix) * (1 - Math.exp(-dt * (rm ? 12 : 4.5)));
+      const reactorAlpha = Math.max(0, 1 - modeMix);
+      const constellationAlpha = Math.max(0, modeMix);
+
+      // Audio & monotonic beat clock
       const sample = syncOn ? audioEngine.sample(dt, energy, trackId, playing) : null;
-      const bp = playing && !rm && sample ? sample.beatPulse * 0.7 + sample.bass * 0.3 : 0;
-      const midE = playing && !rm && sample ? sample.mid : 0;
-      const highE = playing && !rm && sample ? sample.high : 0;
-      t += dt * (rm ? 0.18 : 1 + bp * 0.55);
+      const tapOverride = syncOn ? getTapBeatOverride(trackId) : null;
+      const bpm = tapOverride?.bpm ?? getSongBpm(energy, trackId);
+      const starBeat = syncOn
+        ? getBeatState(getLiveProgressMs(), bpm, playing, tapOverride?.phaseAnchorMs ?? 0)
+        : null;
+
+      const bass = sample ? sample.bass : 0;
+      const midE = sample ? sample.mid : 0;
+      const highE = sample ? sample.high : 0;
+      const bp =
+        playing && !rm && syncOn
+          ? Math.min(
+              1,
+              Math.max(
+                sample ? sample.beatPulse * 0.72 + sample.bass * 0.28 : 0,
+                starBeat ? starBeat.beatPulse * (starBeat.isBarDownbeat ? 1.0 : 0.82) : 0
+              )
+            )
+          : 0;
+
+      wordPulseRef.current = Math.max(0, wordPulseRef.current * Math.exp(-dt * 4.2));
+      if (wordPulseRef.current < 0.01) wordPulseRef.current = 0;
+
+      t += dt * (rm ? 0.16 : 1 + bp * 0.45);
+      orbitAngle += dt * (rm ? 0.03 : playing ? 0.16 + bp * 0.24 + bass * 0.12 : 0.07);
+      bondProgress = Math.min(1, bondProgress + dt * (rm ? 4 : 1.45));
 
       const cx = w * 0.5;
-      const cy = h * 0.46;
+      const cy = h * 0.47;
 
-      // Update 18-column spectrum levels
-      const bands = sample?.bands;
-      for (let c = 0; c < 18; c++) {
-        let target = 0.08;
-        if (playing && bands && bands.length > 0) {
-          const idx = Math.min(bands.length - 1, Math.floor((c / 18) * bands.length * 0.85));
-          target = Math.max(0.08, Math.min(1, (bands[idx] ?? 0) / 255));
-        } else if (playing) {
-          target = 0.25 + 0.3 * Math.abs(Math.sin(t * 2 + c * 0.45));
+      // Trigger shockwaves & constellation dissolve on lyric change
+      if (transitionTriggerRef.current) {
+        transitionTriggerRef.current = false;
+        bondProgress = 0.08;
+        const primary = primaryElementRef.current;
+        const catCol = getCategoryGlowRgb(primary.category, curPrimary, curAccent);
+        for (const el of ignitedListRef.current.slice(0, 2)) {
+          spawnShockwaveFromElement(el, getCategoryGlowRgb(el.category, curPrimary, curAccent), true);
         }
-        const rate = target > colLevels[c] ? 16 : 5.5;
-        colLevels[c] += (target - colLevels[c]) * Math.min(1, dt * rate);
+        dissolveOldConstellation(prevConstellationRef.current, catCol);
+      } else if (
+        !rm &&
+        playing &&
+        starBeat &&
+        starBeat.beatIndex !== lastBeatIdx &&
+        starBeat.isBarDownbeat
+      ) {
+        lastBeatIdx = starBeat.beatIndex;
+        if (reactorAlpha > 0.25) {
+          const el = primaryElementRef.current;
+          spawnShockwaveFromElement(el, getCategoryGlowRgb(el.category, curPrimary, curAccent), false);
+        }
       }
 
-      // Smoothly ramp tile ignition levels for active lyric elements
+      // Smoothly ramp tile ignition & spectrum levels
       const ignitedSet = ignitedSetRef.current;
       for (let i = 0; i < ELEMENTS.length; i++) {
         const el = ELEMENTS[i];
         const target = ignitedSet.has(el.number) ? 1 : 0;
         ignitionLevels[i] += (target - ignitionLevels[i]) * Math.min(1, dt * (target ? 10 : 4.2));
+        tileWaveLift[i] *= Math.exp(-dt * 6.0);
       }
 
-      // Trigger quantum shockwaves & spark bursts on lyric transitions and strong beats
-      const emitBurst = (big: boolean) => {
-        if (rm) return;
-        if (shockwaves.length < 10) {
-          shockwaves.push({
-            r: big ? 36 : 24,
-            maxR: Math.max(w, h) * (big ? 0.56 : 0.38),
-            speed: big ? 460 : 340,
-            alpha: big ? 0.5 : 0.32,
-            lineW: big ? 2.6 : 1.6,
-            colorSlot: (big ? 1 : 0),
-          });
+      const bands = sample?.bands;
+      for (let c = 0; c < 18; c++) {
+        let target = 0.07;
+        if (playing && bands && bands.length > 0) {
+          const idx = Math.min(bands.length - 1, Math.floor((c / 18) * bands.length * 0.85));
+          target = Math.max(0.07, Math.min(1, (bands[idx] ?? 0) / 255));
+        } else if (playing) {
+          target = 0.22 + 0.28 * Math.abs(Math.sin(t * 2 + c * 0.42));
         }
-        const count = big ? 26 : 14;
-        for (let i = 0; i < count && sparks.length < 140; i++) {
-          const ang = Math.random() * Math.PI * 2;
-          const spd = (90 + Math.random() * 240) * (big ? 1.15 : 0.85);
-          sparks.push({
-            x: cx,
-            y: cy,
-            vx: Math.cos(ang) * spd,
-            vy: Math.sin(ang) * spd,
-            life: 0,
-            maxLife: 0.4 + Math.random() * 0.48,
-            size: 1.4 + Math.random() * 2.0,
-            colorSlot: (i % 3) as 0 | 1 | 2,
-          });
-        }
-      };
-
-      if (transitionPulseRef.current) {
-        transitionPulseRef.current = false;
-        emitBurst(true);
-      } else if (!rm && playing && (sample?.beatHit || bp > 0.72) && now - lastBeatAt > 360) {
-        lastBeatAt = now;
-        emitBurst(Boolean(sample?.isBarDownbeat));
+        colLevels[c] += (target - colLevels[c]) * Math.min(1, dt * (target > colLevels[c] ? 16 : 5.5));
       }
 
-      // ============== DRAW FRAME ==============
-      ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
-      ctx.clearRect(0, 0, w, h);
-
-      // Layer 1: Deep obsidian void + dynamic palette radial aura blooms
-      ctx.fillStyle = '#04040a';
-      ctx.fillRect(0, 0, w, h);
-
-      const bgA = ctx.createRadialGradient(w * 0.2, h * 0.22, 0, w * 0.2, h * 0.22, Math.max(w, h) * 0.55);
-      bgA.addColorStop(0, `rgba(${pRgb[0]},${pRgb[1]},${pRgb[2]},${(0.18 + bp * 0.08).toFixed(3)})`);
-      bgA.addColorStop(1, 'rgba(4,4,10,0)');
-      ctx.fillStyle = bgA;
-      ctx.fillRect(0, 0, w, h);
-
-      const bgB = ctx.createRadialGradient(w * 0.82, h * 0.74, 0, w * 0.82, h * 0.74, Math.max(w, h) * 0.52);
-      bgB.addColorStop(0, `rgba(${aRgb[0]},${aRgb[1]},${aRgb[2]},${(0.16 + midE * 0.08).toFixed(3)})`);
-      bgB.addColorStop(1, 'rgba(4,4,10,0)');
-      ctx.fillStyle = bgB;
-      ctx.fillRect(0, 0, w, h);
-
-      // Layer 2: Living 118-Element Audio Spectrum Matrix
-      const safeLeft = Math.max(36, w * 0.055);
-      const safeRight = Math.max(36, w * 0.055);
-      const safeTop = 84;
-      const safeBottom = 172;
-      const availW = Math.max(200, w - safeLeft - safeRight);
-      const availH = Math.max(160, h - safeTop - safeBottom);
-      const gap = Math.max(3, Math.min(7, availW * 0.0045));
-      const cellW = Math.min((availW - gap * 17) / 18, (availH - gap * 8.4) / 9.4 * 0.94);
-      const cellH = cellW * 1.02;
-      const gridTotalW = cellW * 18 + gap * 17;
-      const gridTotalH = cellH * 9.4 + gap * 8.4;
-      const originX = (w - gridTotalW) * 0.5;
-      const originY = safeTop + (availH - gridTotalH) * 0.5;
-
-      const ignitedPositions: Array<{ x: number; y: number; level: number; el: ChemicalElement }> = [];
-
-      for (let i = 0; i < ELEMENTS.length; i++) {
-        const el = ELEMENTS[i];
-        const ig = ignitionLevels[i];
-        const tx = originX + el.col * (cellW + gap);
-        const ty = originY + el.row * (cellH + gap);
-        const tileCx = tx + cellW * 0.5;
-        const tileCy = ty + cellH * 0.5;
-
-        // Spectrum equalizer bar illumination rising from bottom of table
-        const colLvl = colLevels[Math.min(17, el.col)];
-        const rowFromBottom = Math.max(0, 7 - Math.min(7, el.row)) / 7;
-        const eqLit = Math.max(0, Math.min(1, (colLvl - rowFromBottom * 0.65) * 2.2));
-        const baseColor = el.col < 6 ? pRgb : el.col < 12 ? sRgb : aRgb;
-
-        const scale = 1 + ig * (0.14 + bp * 0.14);
-        const dw = cellW * scale;
-        const dh = cellH * scale;
-        const dx = tileCx - dw * 0.5;
-        const dy = tileCy - dh * 0.5;
-
-        if (ig > 0.05) {
-          ignitedPositions.push({ x: tileCx, y: tileCy, level: ig, el });
+      // Advance tile-origin shockwaves & apply piano-key lift to neighboring tiles
+      for (let si = shockwaves.length - 1; si >= 0; si--) {
+        const sw = shockwaves[si];
+        sw.rCells += sw.speed * dt;
+        const frac = sw.rCells / sw.maxCells;
+        if (frac >= 1) {
+          shockwaves.splice(si, 1);
+          continue;
         }
-
-        const fillAlpha = 0.04 + eqLit * 0.14 + ig * 0.36;
-        const strokeAlpha = 0.12 + eqLit * 0.34 + ig * 0.65;
-
-        ctx.save();
-        if (ig > 0.15) {
-          ctx.shadowColor = `rgba(${aRgb[0]},${aRgb[1]},${aRgb[2]},${(ig * 0.85).toFixed(3)})`;
-          ctx.shadowBlur = 14 + ig * 16 + bp * 10;
-        }
-        drawRoundedRect(ctx, dx, dy, dw, dh, Math.max(4, dw * 0.14));
-        ctx.fillStyle = `rgba(${ig > 0.2 ? aRgb[0] : baseColor[0]},${ig > 0.2 ? aRgb[1] : baseColor[1]},${ig > 0.2 ? aRgb[2] : baseColor[2]},${fillAlpha.toFixed(3)})`;
-        ctx.fill();
-        ctx.lineWidth = ig > 0.2 ? 1.5 : 1;
-        ctx.strokeStyle = ig > 0.2
-          ? `rgba(255,255,255,${Math.min(0.92, strokeAlpha).toFixed(3)})`
-          : `rgba(${baseColor[0]},${baseColor[1]},${baseColor[2]},${strokeAlpha.toFixed(3)})`;
-        ctx.stroke();
-        ctx.restore();
-
-        // Tile symbol + atomic number
-        if (cellW >= 22) {
-          const textAlpha = 0.16 + eqLit * 0.26 + ig * 0.65;
-          ctx.textAlign = 'center';
-          ctx.textBaseline = 'middle';
-          ctx.fillStyle = ig > 0.35
-            ? `rgba(255,255,255,${Math.min(1, textAlpha).toFixed(3)})`
-            : `rgba(${Math.min(255, baseColor[0] + 90)},${Math.min(255, baseColor[1] + 90)},${Math.min(255, baseColor[2] + 90)},${textAlpha.toFixed(3)})`;
-          ctx.font = `700 ${Math.max(8, Math.round(dw * 0.36))}px "Syne", "Plus Jakarta Sans", sans-serif`;
-          ctx.fillText(el.symbol, tileCx, tileCy + dh * 0.04);
-
-          if (cellW >= 34) {
-            ctx.font = `500 ${Math.max(6, Math.round(dw * 0.17))}px "JetBrains Mono", monospace`;
-            ctx.textAlign = 'left';
-            ctx.fillStyle = `rgba(255,255,255,${(0.14 + ig * 0.55).toFixed(3)})`;
-            ctx.fillText(String(el.number), dx + dw * 0.12, dy + dh * 0.2);
+        const waveEnv = (1 - frac) * sw.alpha;
+        for (let i = 0; i < ELEMENTS.length; i++) {
+          const el = ELEMENTS[i];
+          const dist = Math.hypot(el.col - sw.col, el.row - sw.row);
+          const diff = Math.abs(dist - sw.rCells);
+          if (diff < 1.15) {
+            const k = (1 - diff / 1.15) * waveEnv;
+            if (k > tileWaveLift[i]) tileWaveLift[i] = k;
           }
         }
       }
 
-      // Layer 2.5: Curved Quantum Energy Arcs from Ignited Tiles to Center Atomic Core
-      ctx.globalCompositeOperation = 'lighter';
-      for (const ip of ignitedPositions) {
-        const arcGrad = ctx.createLinearGradient(ip.x, ip.y, cx, cy);
-        arcGrad.addColorStop(0, `rgba(${aRgb[0]},${aRgb[1]},${aRgb[2]},${(ip.level * 0.72).toFixed(3)})`);
-        arcGrad.addColorStop(0.5, `rgba(${pRgb[0]},${pRgb[1]},${pRgb[2]},${(ip.level * 0.42).toFixed(3)})`);
-        arcGrad.addColorStop(1, 'rgba(255,255,255,0)');
+      // ============== CLEAR & DEEP QUANTUM BACKGROUND ==============
+      ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+      ctx.fillStyle = '#030309';
+      ctx.fillRect(0, 0, w, h);
 
-        const mx = (ip.x + cx) * 0.5 + (ip.y - cy) * 0.18;
-        const my = (ip.y + cy) * 0.5 - (ip.x - cx) * 0.18;
+      const bgA = ctx.createRadialGradient(w * 0.22, h * 0.22, 0, w * 0.22, h * 0.22, Math.max(w, h) * 0.56);
+      bgA.addColorStop(0, rgbStr(curPrimary, 0.2 + bp * 0.08));
+      bgA.addColorStop(1, 'rgba(3,3,9,0)');
+      ctx.fillStyle = bgA;
+      ctx.fillRect(0, 0, w, h);
 
-        ctx.strokeStyle = arcGrad;
-        ctx.lineWidth = 1.4 + ip.level * 1.4 + bp * 0.8;
-        ctx.beginPath();
-        ctx.moveTo(ip.x, ip.y);
-        ctx.quadraticCurveTo(mx, my, cx, cy);
-        ctx.stroke();
-      }
+      const bgB = ctx.createRadialGradient(w * 0.8, h * 0.78, 0, w * 0.8, h * 0.78, Math.max(w, h) * 0.54);
+      bgB.addColorStop(0, rgbStr(curAccent, 0.16 + midE * 0.08));
+      bgB.addColorStop(1, 'rgba(3,3,9,0)');
+      ctx.fillStyle = bgB;
+      ctx.fillRect(0, 0, w, h);
 
-      // Layer 3: 3D-Projected Bohr Atomic Orbitals centered behind the active lyric
-      const activeEl = primaryElementRef.current;
-      const shells = getElectronShells(activeEl.number);
-      const visibleShells = Math.min(4, Math.max(3, shells.length));
-      const baseOrbitR = Math.min(w, h) * (0.21 + bp * 0.032);
-
-      for (let s = 0; s < visibleShells; s++) {
-        const rx = baseOrbitR * (0.72 + s * 0.27);
-        const ry = rx * (0.34 + (s % 2) * 0.1);
-        const tilt = (s / visibleShells) * Math.PI + t * (0.14 + (s % 2 === 0 ? 0.07 : -0.06));
-        const col = cols[s % cols.length];
-
+      // ============== SUB-MODE 1: QUANTUM REACTOR ==============
+      if (reactorAlpha > 0.01) {
         ctx.save();
-        ctx.translate(cx, cy);
-        ctx.rotate(tilt);
+        ctx.globalAlpha = reactorAlpha;
 
-        ctx.strokeStyle = `rgba(${col[0]},${col[1]},${col[2]},${(0.2 + bp * 0.22 + highE * 0.12).toFixed(3)})`;
-        ctx.lineWidth = 1.2 + bp * 0.6;
-        ctx.beginPath();
-        ctx.ellipse(0, 0, rx, ry, 0, 0, Math.PI * 2);
-        ctx.stroke();
+        // Safe zone keeping ALL 7 main rows + Lanthanides + Actinides cleanly above PlaybackDock
+        const safeX = Math.max(32, w * 0.055);
+        const safeTop = 114;
+        const safeBottom = 184;
+        const availW = Math.max(220, w - safeX * 2);
+        const availH = Math.max(160, h - safeTop - safeBottom);
+        const gap = Math.max(3, Math.min(7, availW * 0.0045));
+        const cellW = Math.min((availW - gap * 17) / 18, ((availH - gap * 8.5) / 9.5) * 0.94);
+        const cellH = cellW * 0.96;
+        const gridW = cellW * 18 + gap * 17;
+        const gridH = cellH * 9.48 + gap * 8.48;
+        const gridOriginX = -gridW * 0.5;
+        const gridOriginY = -gridH * 0.5;
+        const gridCenterY = safeTop + availH * 0.5;
 
-        // Zipping electrons with comet tails
-        const eCount = Math.min(4, Math.max(1, Math.ceil((shells[s] ?? 2) / 3)));
-        const speed = (0.75 + (visibleShells - s) * 0.35) * (s % 2 === 0 ? 1 : -1) * (1 + bp * 0.45);
-        for (let e = 0; e < eCount; e++) {
-          const theta = t * speed + (e / eCount) * Math.PI * 2 + s * 1.1;
-          const ex = Math.cos(theta) * rx;
-          const ey = Math.sin(theta) * ry;
-          const prevTheta = theta - 0.38 * Math.sign(speed);
-          const px = Math.cos(prevTheta) * rx;
-          const py = Math.sin(prevTheta) * ry;
+        const flat3D = rm || performanceMode === 'low';
+        const rotX = flat3D ? 0 : 0.1 + Math.sin(t * 0.42) * 0.035 + bp * 0.025;
+        const rotY = flat3D ? 0 : Math.cos(t * 0.34) * 0.05;
 
-          const tail = ctx.createLinearGradient(px, py, ex, ey);
-          tail.addColorStop(0, `rgba(${col[0]},${col[1]},${col[2]},0)`);
-          tail.addColorStop(1, `rgba(255,255,255,${(0.75 + bp * 0.25).toFixed(3)})`);
-          ctx.strokeStyle = tail;
-          ctx.lineWidth = 2.0;
+        const projectedIgnited: Array<{ x: number; y: number; level: number; el: ChemicalElement; col: Rgb }> = [];
+
+        // Project & sort tiles lightly by depth (ignited lifted tiles drawn last on top)
+        const normalTiles: number[] = [];
+        const liftedTiles: number[] = [];
+        for (let i = 0; i < ELEMENTS.length; i++) {
+          if (ignitionLevels[i] > 0.08) liftedTiles.push(i);
+          else normalTiles.push(i);
+        }
+
+        const renderTile = (i: number) => {
+          const el = ELEMENTS[i];
+          const ig = ignitionLevels[i];
+          const wave = tileWaveLift[i];
+          const catCol = getCategoryGlowRgb(el.category, curPrimary, curAccent);
+          const colLvl = colLevels[Math.min(17, el.col)];
+          const rowFromBottom = Math.max(0, 7 - Math.min(7, el.row)) / 7;
+          const eqLit = Math.max(0, Math.min(1, (colLvl - rowFromBottom * 0.65) * 2.2));
+
+          const lx = gridOriginX + el.col * (cellW + gap) + cellW * 0.5;
+          const ly = gridOriginY + el.row * (cellH + gap) + cellH * 0.5;
+          const lz = flat3D ? 0 : ig * (68 + bp * 26) + wave * 34;
+
+          const p = project3D(lx, ly, lz, cx, gridCenterY, rotX, rotY, 1200);
+          const tw = cellW * p.scale * (1 + ig * 0.14 + wave * 0.06);
+          const th = cellH * p.scale * (1 + ig * 0.14 + wave * 0.06);
+          const dx = p.sx - tw * 0.5;
+          const dy = p.sy - th * 0.5;
+
+          if (ig > 0.06) {
+            projectedIgnited.push({ x: p.sx, y: p.sy, level: ig, el, col: catCol });
+          }
+
+          const fillA = 0.032 + eqLit * 0.11 + wave * 0.24 + ig * 0.4;
+          const strokeA = 0.12 + eqLit * 0.26 + wave * 0.55 + ig * 0.72;
+
+          ctx.save();
+          if (ig > 0.15 && performanceMode !== 'low') {
+            ctx.shadowColor = rgbStr(catCol, ig * 0.9);
+            ctx.shadowBlur = 16 + ig * 18 + bp * 12;
+          } else if (wave > 0.2 && performanceMode === 'high') {
+            ctx.shadowColor = rgbStr(catCol, wave * 0.65);
+            ctx.shadowBlur = 10;
+          }
+
+          drawRoundedRect(ctx, dx, dy, tw, th, Math.max(3, tw * 0.14));
+          ctx.fillStyle = rgbStr(catCol, fillA);
+          ctx.fill();
+          ctx.lineWidth = ig > 0.2 ? 1.55 : wave > 0.2 ? 1.15 : 0.75;
+          ctx.strokeStyle =
+            ig > 0.25 ? rgbStr([255, 255, 255], Math.min(0.95, strokeA)) : rgbStr(catCol, strokeA);
+          ctx.stroke();
+          ctx.restore();
+
+          if (tw >= 20) {
+            ctx.textAlign = 'center';
+            ctx.textBaseline = 'middle';
+            const symA = 0.22 + eqLit * 0.22 + wave * 0.45 + ig * 0.75;
+            ctx.fillStyle =
+              ig > 0.3 ? rgbStr([255, 255, 255], Math.min(1, symA)) : rgbStr(catCol, Math.min(0.9, symA + 0.15));
+            ctx.font = `700 ${Math.max(8, Math.round(tw * 0.38))}px "Plus Jakarta Sans", system-ui, sans-serif`;
+            ctx.fillText(el.symbol, p.sx, p.sy + th * 0.04);
+
+            if (tw >= 32) {
+              ctx.textAlign = 'left';
+              ctx.font = `500 ${Math.max(6, Math.round(tw * 0.17))}px "JetBrains Mono", monospace`;
+              ctx.fillStyle = `rgba(255,255,255,${(0.18 + wave * 0.35 + ig * 0.6).toFixed(3)})`;
+              ctx.fillText(String(el.number), dx + tw * 0.11, dy + th * 0.2);
+            }
+          }
+        };
+
+        for (const i of normalTiles) renderTile(i);
+        for (const i of liftedTiles) renderTile(i);
+
+        // Soft radial depth vignette focusing the eye straight onto the center reactor
+        const vignette = ctx.createRadialGradient(cx, cy, Math.min(w, h) * 0.1, cx, cy, Math.max(w, h) * 0.64);
+        vignette.addColorStop(0, 'rgba(3,3,9,0.52)');
+        vignette.addColorStop(0.55, 'rgba(3,3,9,0.18)');
+        vignette.addColorStop(1, 'rgba(3,3,9,0.68)');
+        ctx.fillStyle = vignette;
+        ctx.fillRect(0, 0, w, h);
+
+        // Luminous curved photon plasma streams + traveling sparks + covalent links
+        ctx.save();
+        ctx.globalCompositeOperation = 'screen';
+
+        for (let idx = 0; idx < projectedIgnited.length; idx++) {
+          const ip = projectedIgnited[idx];
+          const mx = (ip.x + cx) * 0.5 + (ip.y - cy) * 0.18;
+          const my = (ip.y + cy) * 0.5 - (ip.x - cx) * 0.18;
+
+          const outerGrad = ctx.createLinearGradient(ip.x, ip.y, cx, cy);
+          outerGrad.addColorStop(0, rgbStr(ip.col, ip.level * 0.62));
+          outerGrad.addColorStop(0.55, rgbStr(curPrimary, ip.level * 0.38));
+          outerGrad.addColorStop(1, 'rgba(255,255,255,0)');
+
+          // Outer bloom stream
+          ctx.strokeStyle = outerGrad;
+          ctx.lineWidth = 4.5 + ip.level * 3 + bp * 2;
           ctx.beginPath();
-          ctx.moveTo(px, py);
-          ctx.lineTo(ex, ey);
+          ctx.moveTo(ip.x, ip.y);
+          ctx.quadraticCurveTo(mx, my, cx, cy);
           ctx.stroke();
 
-          ctx.fillStyle = '#ffffff';
-          ctx.shadowColor = `rgba(${col[0]},${col[1]},${col[2]},0.95)`;
-          ctx.shadowBlur = 12;
+          // Crisp inner core stream
+          ctx.strokeStyle = rgbStr([255, 255, 255], ip.level * 0.55);
+          ctx.lineWidth = 1.2 + ip.level * 0.6;
           ctx.beginPath();
-          ctx.arc(ex, ey, 2.8 + bp * 1.4, 0, Math.PI * 2);
+          ctx.moveTo(ip.x, ip.y);
+          ctx.quadraticCurveTo(mx, my, cx, cy);
+          ctx.stroke();
+
+          // 2 traveling glowing photon sparks along the plasma arc
+          if (!rm && performanceMode !== 'low') {
+            for (let k = 0; k < 2; k++) {
+              const sFrac = (t * (0.95 + bp * 0.4) + k * 0.5 + idx * 0.23) % 1;
+              const sp = evalQuadBezier(ip.x, ip.y, mx, my, cx, cy, sFrac);
+              ctx.fillStyle = '#ffffff';
+              ctx.shadowColor = rgbStr(ip.col, 0.95);
+              ctx.shadowBlur = 12;
+              ctx.beginPath();
+              ctx.arc(sp.x, sp.y, 2.4 + bp * 1.4, 0, Math.PI * 2);
+              ctx.fill();
+              ctx.shadowBlur = 0;
+            }
+          }
+        }
+
+        // Covalent energy beams between 2+ matched elements
+        if (projectedIgnited.length >= 2) {
+          for (let i = 0; i < projectedIgnited.length - 1; i++) {
+            const a = projectedIgnited[i];
+            const b = projectedIgnited[i + 1];
+            const bondGrad = ctx.createLinearGradient(a.x, a.y, b.x, b.y);
+            bondGrad.addColorStop(0, rgbStr(a.col, 0.58 * a.level));
+            bondGrad.addColorStop(0.5, rgbStr([255, 255, 255], 0.52));
+            bondGrad.addColorStop(1, rgbStr(b.col, 0.58 * b.level));
+            ctx.strokeStyle = bondGrad;
+            ctx.lineWidth = 1.3 + bp * 0.9;
+            ctx.beginPath();
+            ctx.moveTo(a.x, a.y);
+            ctx.lineTo(b.x, b.y);
+            ctx.stroke();
+          }
+        }
+
+        // Real-shell 3D-tilted Bohr atomic orbitals around center lyric
+        const activeEl = primaryElementRef.current;
+        const activeCol = getCategoryGlowRgb(activeEl.category, curPrimary, curAccent);
+        const shells = activeEl.shells;
+        const visibleShells = Math.min(4, Math.max(2, shells.length));
+        const baseOrbitR = Math.min(w, h) * (0.2 + bp * 0.03);
+        const shellColors: Rgb[] = [activeCol, curPrimary, curAccent, curSecondary];
+
+        for (let s = 0; s < visibleShells; s++) {
+          const rx = baseOrbitR * (0.72 + s * 0.25);
+          const ry = rx * (0.34 + (s % 2) * 0.09);
+          const tilt = (s / visibleShells) * Math.PI + (rm ? 0 : t * (0.14 + (s % 2 === 0 ? 0.08 : -0.07)));
+          const scol = shellColors[s % shellColors.length];
+
+          ctx.save();
+          ctx.translate(cx, cy);
+          ctx.rotate(tilt);
+
+          ctx.strokeStyle = rgbStr(scol, 0.24 + bp * 0.24 + highE * 0.12);
+          ctx.lineWidth = 1.2 + bp * 0.5;
+          ctx.beginPath();
+          ctx.ellipse(0, 0, rx, ry, 0, 0, Math.PI * 2);
+          ctx.stroke();
+
+          if (!rm) {
+            const eCount = Math.min(5, Math.max(1, Math.ceil((shells[s] ?? 2) / 3)));
+            const speed =
+              (0.75 + (visibleShells - s) * 0.34) * (s % 2 === 0 ? 1 : -1) * (1 + bp * 0.48);
+            for (let e = 0; e < eCount; e++) {
+              const theta = t * speed + (e / eCount) * Math.PI * 2 + s * 1.1;
+              const ex = Math.cos(theta) * rx;
+              const ey = Math.sin(theta) * ry;
+              const prevTheta = theta - 0.36 * Math.sign(speed);
+              const px = Math.cos(prevTheta) * rx;
+              const py = Math.sin(prevTheta) * ry;
+
+              const tail = ctx.createLinearGradient(px, py, ex, ey);
+              tail.addColorStop(0, rgbStr(scol, 0));
+              tail.addColorStop(1, 'rgba(255,255,255,0.85)');
+              ctx.strokeStyle = tail;
+              ctx.lineWidth = 2;
+              ctx.beginPath();
+              ctx.moveTo(px, py);
+              ctx.lineTo(ex, ey);
+              ctx.stroke();
+
+              ctx.fillStyle = '#ffffff';
+              ctx.shadowColor = rgbStr(scol, 0.95);
+              ctx.shadowBlur = performanceMode === 'low' ? 0 : 12;
+              ctx.beginPath();
+              ctx.arc(ex, ey, 2.7 + bp * 1.5, 0, Math.PI * 2);
+              ctx.fill();
+              ctx.shadowBlur = 0;
+            }
+          }
+
+          ctx.restore();
+        }
+
+        ctx.restore();
+        ctx.restore();
+      }
+
+      // ============== SUB-MODE 2: CONSTELLATION BOND ==============
+      if (constellationAlpha > 0.01) {
+        ctx.save();
+        ctx.globalAlpha = constellationAlpha;
+
+        const fieldR = Math.min(w, h);
+        const camRotX = rm ? 0 : 0.14 + Math.sin(t * 0.28) * 0.08;
+        const camRotY = rm ? 0 : orbitAngle;
+
+        // Deep 3D floating element star-field
+        ctx.textAlign = 'center';
+        ctx.textBaseline = 'middle';
+        for (const sn of starNodes) {
+          const r = fieldR * sn.radiusFrac;
+          const x = r * Math.sin(sn.basePhi) * Math.cos(sn.baseTheta);
+          const y = r * Math.cos(sn.basePhi) * 0.72;
+          const z = r * Math.sin(sn.basePhi) * Math.sin(sn.baseTheta);
+          const p = project3D(x, y, z, cx, cy, camRotX, camRotY, 1050);
+          const depthA = Math.min(1, Math.max(0.08, (p.scale - 0.55) * 1.1));
+          const twinkle = 0.6 + 0.4 * Math.sin(t * 2.1 + sn.phase);
+          const catCol = getCategoryGlowRgb(sn.el.category, curPrimary, curAccent);
+          const a = depthA * twinkle * (0.34 + highE * 0.24);
+
+          ctx.fillStyle = rgbStr(catCol, a);
+          ctx.beginPath();
+          ctx.arc(p.sx, p.sy, sn.size * p.scale, 0, Math.PI * 2);
           ctx.fill();
-          ctx.shadowBlur = 0;
+
+          if (p.scale > 0.92 && performanceMode !== 'low') {
+            ctx.font = `600 ${Math.round(9 * p.scale)}px "Plus Jakarta Sans", system-ui, sans-serif`;
+            ctx.fillStyle = rgbStr(catCol, a * 0.8);
+            ctx.fillText(sn.el.symbol, p.sx, p.sy - 10 * p.scale);
+          }
+        }
+
+        // Smoothly interpolate active molecular constellation nodes into geometric harmony
+        const targets = constellationTargetsRef.current;
+        const projectedNodes: Array<{
+          x: number;
+          y: number;
+          z: number;
+          el: ChemicalElement;
+          col: Rgb;
+          isHero: boolean;
+        }> = [];
+
+        for (const tgt of targets) {
+          let cur = nodePos.get(tgt.el.number);
+          if (!cur) {
+            cur = {
+              x: (Math.random() - 0.5) * 0.85,
+              y: (Math.random() - 0.5) * 0.75,
+              z: -240,
+              alpha: 0,
+            };
+            nodePos.set(tgt.el.number, cur);
+          }
+          const k = 1 - Math.exp(-dt * (rm ? 12 : 4.2));
+          cur.x += (tgt.tx - cur.x) * k;
+          cur.y += (tgt.ty - cur.y) * k;
+          cur.z += (tgt.tz - cur.z) * k;
+          cur.alpha += (1 - cur.alpha) * k;
+
+          const p = project3D(
+            cur.x * w * 0.82,
+            cur.y * h * 0.82,
+            cur.z,
+            cx,
+            cy,
+            camRotX * 0.35,
+            camRotY * 0.3,
+            1150
+          );
+          projectedNodes.push({
+            x: p.sx,
+            y: p.sy,
+            z: p.pz,
+            el: tgt.el,
+            col: getCategoryGlowRgb(tgt.el.category, curPrimary, curAccent),
+            isHero: tgt.isHero,
+          });
+        }
+
+        // Glowing covalent bond lasers (single/double crisp beams + traveling energy pulses)
+        ctx.save();
+        ctx.globalCompositeOperation = 'screen';
+        for (let i = 0; i < projectedNodes.length; i++) {
+          const a = projectedNodes[i];
+          const b = projectedNodes[(i + 1) % projectedNodes.length];
+          const segStart = i / Math.max(1, projectedNodes.length);
+          const segAlpha = Math.max(0, Math.min(1, (bondProgress - segStart * 0.65) * 2.4));
+          if (segAlpha <= 0.02) continue;
+
+          const bx = a.x + (b.x - a.x) * segAlpha;
+          const by = a.y + (b.y - a.y) * segAlpha;
+          const isDouble = (i + a.el.number) % 3 === 0;
+
+          const bondGrad = ctx.createLinearGradient(a.x, a.y, b.x, b.y);
+          bondGrad.addColorStop(0, rgbStr(a.col, 0.85 * segAlpha));
+          bondGrad.addColorStop(0.5, rgbStr([255, 255, 255], 0.72 * segAlpha));
+          bondGrad.addColorStop(1, rgbStr(b.col, 0.85 * segAlpha));
+
+          const drawLine = (ox: number, oy: number) => {
+            ctx.strokeStyle = bondGrad;
+            ctx.lineWidth = (isDouble ? 1.5 : 2.2) + bp * 1.4;
+            ctx.shadowColor = rgbStr(a.col, 0.9);
+            ctx.shadowBlur = performanceMode === 'low' ? 0 : 12 + bp * 10;
+            ctx.beginPath();
+            ctx.moveTo(a.x + ox, a.y + oy);
+            ctx.lineTo(bx + ox, by + oy);
+            ctx.stroke();
+            ctx.shadowBlur = 0;
+          };
+
+          if (isDouble) {
+            const dx = b.x - a.x;
+            const dy = b.y - a.y;
+            const len = Math.max(1, Math.hypot(dx, dy));
+            const nx = (-dy / len) * 4.5;
+            const ny = (dx / len) * 4.5;
+            drawLine(nx, ny);
+            drawLine(-nx, -ny);
+          } else {
+            drawLine(0, 0);
+          }
+
+          // Traveling energy pulse along each bond
+          if (!rm && segAlpha > 0.8) {
+            const pf = (t * (0.75 + bp * 0.45) + i * 0.31) % 1;
+            const px = a.x + (b.x - a.x) * pf;
+            const py = a.y + (b.y - a.y) * pf;
+            ctx.fillStyle = '#ffffff';
+            ctx.beginPath();
+            ctx.arc(px, py, 2.8 + bp * 1.6, 0, Math.PI * 2);
+            ctx.fill();
+          }
+        }
+
+        // Cross-bond diagonals for richer molecular geometry
+        if (projectedNodes.length >= 4) {
+          const a = projectedNodes[0];
+          const c = projectedNodes[2];
+          ctx.strokeStyle = rgbStr(curAccent, 0.28 * bondProgress);
+          ctx.lineWidth = 1;
+          ctx.setLineDash([5, 7]);
+          ctx.beginPath();
+          ctx.moveTo(a.x, a.y);
+          ctx.lineTo(c.x, c.y);
+          ctx.stroke();
+          ctx.setLineDash([]);
+        }
+        ctx.restore();
+
+        // Draw molecular constellation element nodes + glowing atomic badges
+        for (const n of projectedNodes) {
+          const r = (n.isHero ? 26 : 18) + bp * 6 + wordPulseRef.current * 4;
+          const halo = ctx.createRadialGradient(n.x, n.y, 0, n.x, n.y, r * 2.2);
+          halo.addColorStop(0, rgbStr(n.col, (n.isHero ? 0.55 : 0.32) + bp * 0.25));
+          halo.addColorStop(1, 'rgba(0,0,0,0)');
+          ctx.fillStyle = halo;
+          ctx.fillRect(n.x - r * 2.2, n.y - r * 2.2, r * 4.4, r * 4.4);
+
+          ctx.fillStyle = 'rgba(6, 7, 16, 0.88)';
+          ctx.strokeStyle = n.isHero ? '#ffffff' : rgbStr(n.col, 0.85);
+          ctx.lineWidth = n.isHero ? 1.8 : 1.2;
+          ctx.beginPath();
+          ctx.arc(n.x, n.y, r * 0.72, 0, Math.PI * 2);
+          ctx.fill();
+          ctx.stroke();
+
+          ctx.textAlign = 'center';
+          ctx.textBaseline = 'middle';
+          ctx.fillStyle = '#ffffff';
+          ctx.font = `700 ${n.isHero ? 14 : 11}px "Plus Jakarta Sans", system-ui, sans-serif`;
+          ctx.fillText(n.el.symbol, n.x, n.y + 1);
+
+          ctx.fillStyle = rgbStr(n.col, 0.9);
+          ctx.font = '500 8px "JetBrains Mono", monospace';
+          ctx.fillText(String(n.el.number), n.x, n.y - r * 0.4);
+        }
+
+        // Dissolving stardust particles from previous constellation
+        for (let i = dust.length - 1; i >= 0; i--) {
+          const dp = dust[i];
+          dp.life += dt;
+          if (dp.life >= dp.maxLife) {
+            dust.splice(i, 1);
+            continue;
+          }
+          dp.x += dp.vx * dt;
+          dp.y += dp.vy * dt;
+          dp.vx *= Math.exp(-1.8 * dt);
+          dp.vy *= Math.exp(-1.8 * dt);
+          const f = 1 - dp.life / dp.maxLife;
+          ctx.fillStyle = rgbStr(dp.color, f * 0.72);
+          ctx.beginPath();
+          ctx.arc(dp.x, dp.y, dp.size * f, 0, Math.PI * 2);
+          ctx.fill();
         }
 
         ctx.restore();
       }
 
-      // Quantum Shockwave Rings
-      for (let i = shockwaves.length - 1; i >= 0; i--) {
-        const sw = shockwaves[i];
-        sw.r += sw.speed * dt;
-        const frac = sw.r / sw.maxR;
-        if (frac >= 1) {
-          shockwaves.splice(i, 1);
-          continue;
+      // ============== SHARED: BEAT-REACTIVE NUCLEUS HALO ==============
+      const activeCol = getCategoryGlowRgb(primaryElementRef.current.category, curPrimary, curAccent);
+      const haloBaseR = Math.min(w, h) * 0.145 + bp * 18 + wordPulseRef.current * 14;
+      ctx.save();
+      ctx.globalCompositeOperation = 'screen';
+      ctx.beginPath();
+      if (rm || performanceMode === 'low') {
+        ctx.arc(cx, cy, haloBaseR, 0, Math.PI * 2);
+      } else {
+        const pts = 72;
+        for (let i = 0; i <= pts; i++) {
+          const a = (i / pts) * Math.PI * 2;
+          const ripple =
+            Math.sin(a * 6 + t * 2.8) * (3 + bp * 8) +
+            Math.cos(a * 12 - t * 3.6) * (1.5 + midE * 6);
+          const rr = haloBaseR + ripple;
+          const hx = cx + Math.cos(a) * rr;
+          const hy = cy + Math.sin(a) * rr;
+          if (i === 0) ctx.moveTo(hx, hy);
+          else ctx.lineTo(hx, hy);
         }
-        const fade = (1 - frac) * (1 - frac);
-        const col = cols[sw.colorSlot];
-        ctx.strokeStyle = `rgba(${col[0]},${col[1]},${col[2]},${(sw.alpha * fade).toFixed(3)})`;
-        ctx.lineWidth = sw.lineW * (1 - frac * 0.5);
-        ctx.beginPath();
-        ctx.arc(cx, cy, sw.r, 0, Math.PI * 2);
-        ctx.stroke();
+        ctx.closePath();
       }
+      ctx.strokeStyle = rgbStr(activeCol, 0.28 + bp * 0.36 + wordPulseRef.current * 0.22);
+      ctx.lineWidth = 1.6 + bp * 1.4;
+      ctx.stroke();
+      ctx.restore();
 
-      // Radial Atomic Spark Bursts
-      for (let i = sparks.length - 1; i >= 0; i--) {
-        const sp = sparks[i];
-        sp.life += dt;
-        if (sp.life >= sp.maxLife) {
-          sparks.splice(i, 1);
-          continue;
-        }
-        const prevX = sp.x;
-        const prevY = sp.y;
-        sp.vx *= Math.exp(-3.0 * dt);
-        sp.vy *= Math.exp(-3.0 * dt);
-        sp.x += sp.vx * dt;
-        sp.y += sp.vy * dt;
-        const f = 1 - sp.life / sp.maxLife;
-        const col = cols[sp.colorSlot];
-        ctx.strokeStyle = `rgba(${col[0]},${col[1]},${col[2]},${(f * 0.85).toFixed(3)})`;
-        ctx.lineWidth = sp.size * f;
-        ctx.beginPath();
-        ctx.moveTo(prevX, prevY);
-        ctx.lineTo(sp.x, sp.y);
-        ctx.stroke();
-      }
-
-      // Layer 4: Subtle Floating Micro-Atoms
-      for (let i = 0; i < microAtoms.length; i++) {
-        const ma = microAtoms[i];
-        ma.y -= ma.vy * dt * (rm ? 0.12 : 1 + midE * 0.6);
-        if (ma.y < -0.02) {
-          ma.y = 1.02;
-          ma.x = Math.random();
-        }
-        const mx = ma.x * w + Math.sin(t * 1.1 + ma.drift) * 14;
-        const my = ma.y * h;
-        const tw = 0.55 + 0.45 * Math.sin(t * 2 + ma.phase);
-        const col = cols[ma.colorSlot];
-        ctx.fillStyle = `rgba(${col[0]},${col[1]},${col[2]},${(ma.alpha * tw * (0.7 + highE * 0.45)).toFixed(3)})`;
-        ctx.beginPath();
-        ctx.arc(mx, my, ma.size * (1 + bp * 0.25), 0, Math.PI * 2);
-        ctx.fill();
-      }
-
-      ctx.globalCompositeOperation = 'source-over';
       rafId = requestAnimationFrame(frame);
     };
 
-    rafId = requestAnimationFrame(frame);
+    const startLoop = () => {
+      if (!rafId && !hidden) {
+        lastNow = performance.now();
+        rafId = requestAnimationFrame(frame);
+      }
+    };
+    const onVisibility = () => {
+      hidden = document.visibilityState === 'hidden';
+      if (hidden && rafId) {
+        cancelAnimationFrame(rafId);
+        rafId = 0;
+      } else {
+        startLoop();
+      }
+    };
+    document.addEventListener('visibilitychange', onVisibility);
+    startLoop();
     return () => {
-      cancelAnimationFrame(rafId);
+      if (rafId) cancelAnimationFrame(rafId);
+      document.removeEventListener('visibilitychange', onVisibility);
       ro.disconnect();
     };
   }, [performanceMode]);
 
-  const primaryHex = palette.primary || '#8b5cf6';
-  const accentHex = palette.accent || '#fb7185';
+  const catRgb = useMemo(
+    () => getCategoryGlowRgb(primaryElement.category, primaryRgbTarget, accentRgbTarget),
+    [primaryElement.category, primaryRgbTarget, accentRgbTarget]
+  );
+  const catCss = `rgb(${catRgb[0]}, ${catRgb[1]}, ${catRgb[2]})`;
+  const primaryCss = `rgb(${primaryRgbTarget[0]}, ${primaryRgbTarget[1]}, ${primaryRgbTarget[2]})`;
+
+  const subModeOptions: Array<{ id: ElementsSubMode; label: string; icon: typeof Atom }> = [
+    { id: 'quantum-reactor', label: 'Quantum Reactor', icon: Atom },
+    { id: 'constellation-bond', label: 'Constellation Bond', icon: Share2 },
+  ];
 
   return (
-    <div className="relative h-full w-full overflow-hidden bg-[#04040a] select-none">
-      {/* Full-Viewport 60fps Live Audio-Reactive 118-Tile Matrix + 3D Bohr Orbitals */}
+    <div className="relative h-full w-full overflow-hidden bg-[#030309] select-none">
+      {/* Full-Viewport 60fps 3D Quantum Atomic & Molecular Constellation Canvas */}
       <canvas
         ref={canvasRef}
         aria-hidden="true"
         className="pointer-events-none absolute inset-0 block h-full w-full"
       />
 
-      {/* Focused Radial Contrast Scrim Behind Active Lyric */}
+      {/* Sleek Inline Sub-Mode Toggle Pill (below TopModeBar) */}
       <div
-        aria-hidden="true"
-        className="pointer-events-none absolute inset-0"
-        style={{
-          background:
-            'radial-gradient(ellipse 68% 36% at 50% 47%, rgba(4,4,10,0.74) 0%, rgba(4,4,10,0.34) 55%, transparent 100%)',
-        }}
-      />
+        className={`absolute top-[74px] left-1/2 z-30 -translate-x-1/2 transition-opacity duration-300 ${
+          hideHud ? 'pointer-events-none opacity-0' : 'pointer-events-auto opacity-100'
+        }`}
+      >
+        <div
+          role="tablist"
+          aria-label="Elements visualizer mode"
+          className="inline-flex items-center gap-1 rounded-full border border-white/14 bg-[#070812]/78 p-1 shadow-[0_10px_32px_rgba(0,0,0,0.55)] backdrop-blur-xl"
+        >
+          {subModeOptions.map(({ id, label, icon: Icon }) => {
+            const active = subMode === id;
+            return (
+              <button
+                key={id}
+                type="button"
+                role="tab"
+                aria-selected={active}
+                onClick={() => setSubMode(id)}
+                className={`inline-flex items-center gap-1.5 rounded-full px-3.5 py-1.5 text-[11px] font-semibold tracking-wide transition-all cursor-pointer ${
+                  active ? 'text-white shadow-sm' : 'text-white/55 hover:text-white/90'
+                }`}
+                style={
+                  active
+                    ? {
+                        background: `linear-gradient(135deg, ${catCss}66, ${primaryCss}55)`,
+                        boxShadow: `0 0 18px ${catCss}44, inset 0 1px 0 rgba(255,255,255,0.28)`,
+                      }
+                    : undefined
+                }
+              >
+                <Icon className="h-3.5 w-3.5" />
+                <span>{label}</span>
+              </button>
+            );
+          })}
+        </div>
+      </div>
 
-      {/* Foreground Stage: Currently Playing Lyric ONLY, Fused with Glowing Element Tiles */}
-      <div className="pointer-events-none relative z-10 flex h-full w-full flex-col items-center justify-center px-8 sm:px-16 pt-16 pb-36 text-center">
+      {/* Foreground Stage: Context Lines + Active Lyric (strict aspect-square badges) + Telemetry */}
+      <div className="pointer-events-none relative z-20 flex h-full w-full flex-col items-center justify-center px-6 sm:px-14 pt-20 pb-36 text-center">
         <AnimatePresence mode="wait">
           <motion.div
-            key={`${track?.id ?? 'none'}-${activeIndex}`}
-            initial={reducedMotion ? { opacity: 0 } : { opacity: 0, y: 12, scale: 0.96 }}
+            key={`${track?.id ?? 'standby'}-${effectiveIdx}`}
+            initial={reducedMotion ? { opacity: 0 } : { opacity: 0, y: 10, scale: 0.97 }}
             animate={{ opacity: 1, y: 0, scale: 1 }}
-            exit={reducedMotion ? { opacity: 0 } : { opacity: 0, y: -10, scale: 0.98 }}
+            exit={reducedMotion ? { opacity: 0 } : { opacity: 0, y: -8, scale: 0.98 }}
             transition={{ duration: 0.22, ease: [0.22, 1, 0.36, 1] }}
-            className="flex max-w-4xl flex-col items-center justify-center gap-4"
+            className="flex max-w-4xl flex-col items-center justify-center gap-3"
           >
-            {/* Hero Signature Element Tile for non-Latin / unmatched lyrics */}
+            {/* Subtle Previous Lyric Line */}
+            {prevText && (
+              <button
+                type="button"
+                onClick={() => prevLineObj && seekToLine(prevLineObj.timeMs)}
+                className={`pointer-events-auto max-w-2xl truncate text-sm sm:text-base font-medium text-white/26 transition-opacity hover:text-white/55 ${
+                  prevLineObj ? 'cursor-pointer' : 'pointer-events-none'
+                }`}
+              >
+                {prevText}
+              </button>
+            )}
+
+            {/* Hero Square Element Badge when lyric has no Latin symbol match */}
             {fused.fallbackElement && (
               <div
-                className="relative flex h-20 w-20 flex-col items-center justify-center rounded-2xl border backdrop-blur-md"
+                className="relative flex aspect-square h-20 w-20 shrink-0 flex-col items-center justify-center rounded-2xl border backdrop-blur-md"
                 style={{
-                  borderColor: `${accentHex}cc`,
-                  background: `linear-gradient(145deg, ${primaryHex}38, rgba(8,8,18,0.86))`,
-                  boxShadow: `0 0 28px ${primaryHex}55, inset 0 1px 0 rgba(255,255,255,0.28)`,
+                  borderColor: catCss,
+                  background: `linear-gradient(145deg, ${catCss}40, rgba(7,8,18,0.9))`,
+                  boxShadow: `0 0 28px ${catCss}55, inset 0 1px 0 rgba(255,255,255,0.28)`,
                 }}
               >
-                <span className="absolute top-1.5 left-2 font-mono text-[9px] font-medium text-white/65">
+                <span className="absolute top-1.5 left-2 font-mono text-[9px] font-semibold text-white/75 tabular-nums">
                   {fused.fallbackElement.number}
                 </span>
-                <span className="font-display text-3xl font-extrabold leading-none text-white">
+                <span className="font-sans text-3xl font-extrabold leading-none tracking-tight text-white">
                   {fused.fallbackElement.symbol}
                 </span>
-                <span className="mt-0.5 text-[8px] font-semibold tracking-wider text-white/70 uppercase truncate max-w-[68px]">
+                <span className="mt-1 max-w-[88%] truncate text-[8px] font-semibold uppercase tracking-wider text-white/75">
                   {fused.fallbackElement.name}
-                </span>
-                <span className="font-mono text-[7px] text-white/45">
-                  {fused.fallbackElement.mass}
                 </span>
               </div>
             )}
 
-            {/* Current Lyric Line with Inline Breaking-Bad Style Periodic Element Tiles */}
+            {/* Razor-Sharp Active Lyric Line with Undistorted aspect-square Element Badges */}
             {activeText && (
               <div
-                className="font-display text-3xl sm:text-5xl md:text-[3.15rem] font-bold leading-[1.32] tracking-tight text-white"
+                className="pointer-events-auto font-sans text-2xl sm:text-4xl md:text-[3rem] font-bold leading-[1.45] tracking-[-0.02em] text-white"
                 style={{
-                  textShadow: `0 2px 10px rgba(0,0,0,0.95), 0 0 24px ${primaryHex}66`,
+                  textShadow: `0 2px 12px rgba(0,0,0,0.95), 0 0 28px ${catCss}55`,
                 }}
+                onClick={() => hasLyrics && seekToLine(lyrics!.lines[activeIndex]?.timeMs ?? null)}
               >
                 {fused.wordSegments.map((word) => (
                   <span key={word.key} className="inline whitespace-pre-wrap">
@@ -747,24 +1156,35 @@ export const PeriodicTableStage = memo(function PeriodicTableStage() {
                         return <span key={si}>{seg.text}</span>;
                       }
                       const el = seg.element;
+                      const badgeRgb = getCategoryGlowRgb(
+                        el.category,
+                        primaryRgbTarget,
+                        accentRgbTarget
+                      );
+                      const badgeCss = `rgb(${badgeRgb[0]}, ${badgeRgb[1]}, ${badgeRgb[2]})`;
+                      const isOneChar = seg.text.length === 1;
                       return (
                         <span
                           key={si}
-                          className="relative inline-flex flex-col items-center justify-center align-middle mx-[0.07em] -translate-y-[0.05em] min-w-[1.22em] rounded-xl border px-[0.26em] py-[0.1em] backdrop-blur-md"
+                          className="relative mx-[0.09em] inline-flex aspect-square h-[1.46em] w-[1.46em] shrink-0 -translate-y-[0.06em] flex-col items-center justify-center rounded-xl border align-middle backdrop-blur-md"
                           style={{
-                            borderColor: `${accentHex}d9`,
-                            background: `linear-gradient(145deg, ${primaryHex}4d, rgba(10,10,22,0.88))`,
-                            boxShadow: `0 0 22px ${primaryHex}66, inset 0 1px 0 rgba(255,255,255,0.32)`,
+                            borderColor: badgeCss,
+                            background: `linear-gradient(145deg, rgba(${badgeRgb[0]},${badgeRgb[1]},${badgeRgb[2]},0.36), rgba(8,9,20,0.92))`,
+                            boxShadow: `0 0 22px rgba(${badgeRgb[0]},${badgeRgb[1]},${badgeRgb[2]},0.58), inset 0 1px 0 rgba(255,255,255,0.34)`,
                             textShadow: 'none',
                           }}
                         >
-                          <span className="font-mono text-[0.22em] leading-none font-semibold text-white/75 self-start mb-[0.06em]">
+                          <span className="absolute top-[0.14em] left-[0.22em] font-mono text-[0.2em] font-semibold leading-none text-white/75 tabular-nums">
                             {el.number}
                           </span>
-                          <span className="text-[0.86em] leading-[0.95] font-extrabold tracking-tight text-white">
+                          <span
+                            className={`font-sans font-extrabold leading-none tracking-[-0.02em] text-white ${
+                              isOneChar ? 'text-[0.72em]' : 'text-[0.6em]'
+                            }`}
+                          >
                             {seg.text}
                           </span>
-                          <span className="font-sans text-[0.18em] leading-none font-semibold uppercase tracking-[0.08em] text-white/70 mt-[0.14em] max-w-[6.2em] truncate">
+                          <span className="absolute bottom-[0.15em] max-w-[88%] truncate font-sans text-[0.16em] font-semibold uppercase leading-none tracking-[0.06em] text-white/75">
                             {el.name}
                           </span>
                         </span>
@@ -774,6 +1194,43 @@ export const PeriodicTableStage = memo(function PeriodicTableStage() {
                 ))}
               </div>
             )}
+
+            {/* Subtle Next Lyric Line */}
+            {nextText && (
+              <button
+                type="button"
+                onClick={() => nextLineObj && seekToLine(nextLineObj.timeMs)}
+                className={`pointer-events-auto max-w-2xl truncate text-sm sm:text-base font-medium text-white/26 transition-opacity hover:text-white/55 ${
+                  nextLineObj ? 'cursor-pointer' : 'pointer-events-none'
+                }`}
+              >
+                {nextText}
+              </button>
+            )}
+
+            {/* Minimal Sci-Fi Holographic Telemetry Pill */}
+            <div
+              className="mt-2 inline-flex max-w-full flex-wrap items-center justify-center gap-x-2 gap-y-0.5 rounded-full border border-white/12 bg-[#070812]/72 px-3.5 py-1.5 font-mono text-[10px] sm:text-[11px] tracking-[0.08em] text-white/75 backdrop-blur-md tabular-nums"
+              style={{ boxShadow: `0 0 24px -8px ${catCss}66` }}
+            >
+              <span
+                className="h-1.5 w-1.5 shrink-0 rounded-full"
+                style={{ backgroundColor: catCss, boxShadow: `0 0 8px ${catCss}` }}
+              />
+              <span className="text-white/90">{String(primaryElement.number).padStart(3, '0')}</span>
+              <span className="text-white/30">·</span>
+              <span className="font-bold text-white">{primaryElement.symbol}</span>
+              <span className="text-white/30">·</span>
+              <span className="uppercase">{primaryElement.name}</span>
+              <span className="text-white/30">·</span>
+              <span>{primaryElement.mass} u</span>
+              <span className="text-white/30">·</span>
+              <span style={{ color: catCss }}>{primaryElement.electronConfig}</span>
+              <span className="hidden sm:inline text-white/30">·</span>
+              <span className="hidden sm:inline text-[9px] uppercase tracking-[0.14em] text-white/45">
+                {getCategoryLabel(primaryElement.category)}
+              </span>
+            </div>
           </motion.div>
         </AnimatePresence>
       </div>

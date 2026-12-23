@@ -1,9 +1,10 @@
-import { Suspense, lazy, useCallback, useEffect, useRef } from 'react';
+import { Suspense, lazy, useCallback, useEffect, useRef, useState } from 'react';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { AnimatePresence, MotionConfig, motion } from 'framer-motion';
 import { GlassToaster, toast } from '@/components/liquid-glass/glass-toast';
 import { FullscreenAura } from '@/components/layout/FullscreenAura';
 import { Sidebar } from '@/components/layout/Sidebar';
+import { shouldShowStartupSplash, StartupSplash } from '@/components/layout/StartupSplash';
 import { TopModeBar } from '@/components/layout/TopModeBar';
 import { GlobalSearchModal } from '@/components/playback/GlobalSearchModal';
 import { MiniPlayerOverlay } from '@/components/playback/MiniPlayerOverlay';
@@ -66,6 +67,11 @@ function CleflyricShell() {
   const autoHideHudInFullscreen = useCleflyricStore((s) => s.settings.autoHideHudInFullscreen);
   const reducedMotion = useCleflyricStore((s) => s.settings.reducedMotion);
   const performanceMode = useCleflyricStore((s) => s.settings.performanceMode);
+  const showStartupAnimation = useCleflyricStore((s) => s.settings.showStartupAnimation);
+  const [splashActive, setSplashActive] = useState<boolean>(() =>
+    shouldShowStartupSplash(showStartupAnimation)
+  );
+  const [appRevealed, setAppRevealed] = useState<boolean>(() => !splashActive);
   const isFullScreen = useCleflyricStore((s) => s.windowState.isFullScreen);
   const windowState = useCleflyricStore((s) => s.windowState);
   const miniPlayer = useCleflyricStore((s) => s.miniPlayer);
@@ -305,7 +311,7 @@ function CleflyricShell() {
 
   const modeOverride =
     route === 'welcome'
-      ? 'universe'
+      ? 'star'
       : route === 'lyrics'
         ? visualizer === 'star' ||
           visualizer === 'particle-dissolve' ||
@@ -320,9 +326,9 @@ function CleflyricShell() {
           visualizer === 'desktop-editorial' ||
           visualizer === 'studio-ui' ||
           visualizer === 'code-ide' ||
-          visualizer === 'crt-code' ||
           visualizer === 'orbit-kinetic' ||
           visualizer === 'periodic-table' ||
+          visualizer === 'nucleosynthesis' ||
           visualizer === 'hogwarts'
           ? visualizer
           : 'lyrics'
@@ -338,16 +344,29 @@ function CleflyricShell() {
   const isVisualStageActive =
     route === 'welcome' || route === 'now-playing' || route === 'lyrics' || route === 'visualizers';
 
+  const handleSplashRevealStart = useCallback(() => {
+    setAppRevealed(true);
+    setSplashActive(false);
+  }, []);
+
   return (
     <MotionConfig reducedMotion={reducedMotion ? 'always' : 'user'}>
-      <main
-        data-performance-mode={performanceMode}
-        data-reduced-motion={reducedMotion}
-        data-contrast-safe="true"
-        className={`relative flex h-screen w-screen overflow-hidden bg-void text-white select-none ${
-          shouldHideHud ? 'cursor-none' : ''
-        }`}
-      >
+      <div className="relative h-screen w-screen overflow-hidden bg-[#05040a]">
+        <motion.main
+          data-performance-mode={performanceMode}
+          data-reduced-motion={reducedMotion}
+          data-contrast-safe="true"
+          initial={splashActive && !reducedMotion ? { scale: 0.985, opacity: 0 } : false}
+          animate={
+            appRevealed || reducedMotion
+              ? { scale: 1, opacity: 1 }
+              : { scale: 0.985, opacity: 0 }
+          }
+          transition={{ duration: 0.55, ease: [0.22, 1, 0.36, 1] }}
+          className={`relative flex h-screen w-screen overflow-hidden bg-void text-white select-none will-change-[transform,opacity] ${
+            shouldHideHud ? 'cursor-none' : ''
+          }`}
+        >
         {/* Full-Bleed Persistent 3D Visual Engine across entire window / all monitors */}
         <div className="fixed inset-0 z-0">
           <VisualEngine modeOverride={modeOverride} isActive={isVisualStageActive} />
@@ -455,8 +474,18 @@ function CleflyricShell() {
           />
         )}
 
-        <GlassToaster side="bottom" align="end" gather={false} title="Cleflyric" />
-      </main>
+          <GlassToaster side="bottom" align="end" gather={false} title="CLEFLYRIC" />
+        </motion.main>
+
+        <AnimatePresence>
+          {splashActive && (
+            <StartupSplash
+              reducedMotion={reducedMotion}
+              onRevealStart={handleSplashRevealStart}
+            />
+          )}
+        </AnimatePresence>
+      </div>
     </MotionConfig>
   );
 }

@@ -32,7 +32,7 @@ export function WelcomePage() {
       <section className="relative z-10 flex h-full w-full flex-col items-center justify-center px-6 text-center">
         <div
           aria-hidden="true"
-          className="pointer-events-none absolute inset-0 bg-[radial-gradient(ellipse_at_center,rgba(4,4,7,0.82)_0%,rgba(4,4,7,0.48)_45%,transparent_75%)]"
+          className="pointer-events-none absolute inset-0 bg-[radial-gradient(ellipse_at_center,rgba(4,4,7,0.62)_0%,rgba(4,4,7,0.30)_48%,transparent_76%)]"
         />
 
         <motion.div
@@ -50,7 +50,7 @@ export function WelcomePage() {
             Immersive Desktop Music Universe
           </div>
 
-          <h1 className="font-display text-5xl sm:text-7xl md:text-8xl font-extrabold tracking-[0.14em] sm:tracking-[0.18em] text-white drop-shadow-[0_4px_24px_rgba(0,0,0,0.9)] mb-4">
+          <h1 className="font-display text-4xl sm:text-6xl md:text-7xl font-extrabold tracking-[0.12em] sm:tracking-[0.15em] text-white drop-shadow-[0_4px_24px_rgba(0,0,0,0.9)] mb-4">
             CLEFLYRIC
           </h1>
 

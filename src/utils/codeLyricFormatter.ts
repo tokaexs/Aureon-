@@ -318,6 +318,35 @@ export function buildCodeFileHeader(
   }
 }
 
+export function getIntroAwaitComment(language: CodeLanguage): string {
+  if (language === 'python' || language === 'bash') return '# awaiting vocal signal...';
+  if (language === 'sql') return '-- awaiting vocal signal...';
+  return '// awaiting vocal signal...';
+}
+
+const COMBINING_CLUSTER_RE = /\P{M}\p{M}*|./gu;
+
+/**
+ * Splits text into visual grapheme clusters so Devanagari/Indic syllables with
+ * combining matras (`तू`, `वफ़ा`, `मेरी`) type out intact without splitting mid-cluster.
+ */
+export function splitGraphemes(text: string): string[] {
+  if (!text) return [];
+  try {
+    if (typeof Intl !== 'undefined' && 'Segmenter' in Intl) {
+      const segmenter = new Intl.Segmenter(undefined, { granularity: 'grapheme' });
+      const out: string[] = [];
+      for (const part of segmenter.segment(text)) {
+        out.push(part.segment);
+      }
+      return out;
+    }
+  } catch {
+    // Fall back to combining-mark regex below
+  }
+  return text.match(COMBINING_CLUSTER_RE) ?? Array.from(text);
+}
+
 const ERROR_WORDS_RE =
   /\b(never|cant|can't|wont|won't|dont|don't|lie|broken|hurt|pain|lost|alone|wrong|false|error|missing|sink|mind)\b/i;
 
@@ -346,7 +375,7 @@ export function formatLyricAsCode(
   const nextWords = nextLine?.words ?? ['forever', 'along'];
   const [n1, n2] = getDrumWheelNeighbors(lastWord, prevWords, nextWords, identity.seed + lineIndex);
   const autocompleteOptions: [string, string, string] = [
-    lastWord.replace(/[^a-zA-Z0-9']/g, '') || 'now',
+    lastWord.replace(/[^\p{L}\p{N}'’-]/gu, '') || 'live',
     n1,
     n2,
   ];
@@ -367,12 +396,14 @@ export function formatLyricAsCode(
   const w0Lower = words[0].toLowerCase().replace(/[^a-z0-9']/g, '');
   const snakeFn = joinSnake(words.slice(0, 2), 'feel');
   const camelFn = joinCamel(words.slice(0, 2), 'feel');
-  const tailStr = (words.slice(2).join(' ') || words.slice(1).join(' ') || words[0]).replace(/"/g, "'");
+  const hasNonLatin = /[^\x20-\x7E]/.test(line.text);
   const fullStr = line.text.replace(/"/g, "'");
+  const rawTailStr = (words.slice(2).join(' ') || words.slice(1).join(' ') || words[0]).replace(/"/g, "'");
+  const tailStr = hasNonLatin ? fullStr : rawTailStr;
   const keyWord = cleanIdent(words.find((w) => w.length > 3) || words[0], 'mood');
 
-  // Comment for short interjections across all languages
-  if (words.length <= 3 && /^(oh|and|but|yeah|ooh|uh|well|so)\b/i.test(words[0])) {
+  // Comment for short interjections across all languages (ASCII words only so Devanagari lines stay intact)
+  if (!hasNonLatin && words.length <= 3 && /^(oh|and|but|yeah|ooh|uh|well|so)\b/i.test(words[0])) {
     const prefix = language === 'python' || language === 'bash' ? '# ' : language === 'sql' ? '-- ' : '// ';
     const tokens: CodeToken[] = [{ text: `${prefix}${line.text.toLowerCase()}`, kind: 'comment' }];
     return {

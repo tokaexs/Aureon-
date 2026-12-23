@@ -36,4 +36,5 @@ export const DEFAULT_CLIENT_SETTINGS = {
   ambientLineColorMode: 'song' as const,
   ambientLineFlowSpeed: 1.0,
   ambientLineBeatSync: true,
+  showStartupAnimation: true,
 };

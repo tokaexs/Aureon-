@@ -1,4 +1,4 @@
-import { AppWindow, Atom, BookOpen, Box, Code2, CreditCard, Disc3, Droplets, Flame, Globe2, Image, Leaf, MicVocal, Newspaper, Orbit, Shield, Sparkles, Star, Terminal, WandSparkles, Waves, Zap } from 'lucide-react';
+import { AppWindow, Atom, BookOpen, Box, CreditCard, Disc3, Droplets, Flame, Globe2, Image, Leaf, MicVocal, Newspaper, Orbit, Shield, Sparkles, Star, Terminal, WandSparkles, Waves, Zap } from 'lucide-react';
 import type { VisualizerMode } from '@/types/cleflyric';
 
 export interface ThemeDefinition {
@@ -213,26 +213,14 @@ const THEME_DEFINITIONS: ThemeDefinitionSeed[] = [
   },
   {
     id: 'code-ide',
-    label: 'Code IDE',
-    shortLabel: 'Code IDE',
-    title: 'CODE IDE',
-    subtitle: '3D Tilted Python & TypeScript Lyric Workspace',
+    label: 'Code Terminal',
+    shortLabel: 'Code Term',
+    title: 'CODE TERMINAL',
+    subtitle: 'Cyberpunk IDE, CRT Matrix Rain & Beat-Reactive Live Shell',
     description:
-      'Turns every song into live-typed Python or TypeScript code with light-to-dark transitions, autocomplete popups, diagnostics, and an active terminal.',
-    tags: ['Python / TS', 'Live Typing', 'Light to Dark'],
-    tintClass: 'from-sky-500/20 via-violet-600/15 to-transparent',
-    icon: Code2,
-  },
-  {
-    id: 'crt-code',
-    label: 'Noir Terminal',
-    shortLabel: 'Terminal',
-    title: 'NOIR TERMINAL',
-    subtitle: 'CRT Phosphor Code, Crash Alerts & Block Cursor',
-    description:
-      'Moody analog CRT code canvas with phosphor bloom, glowing block cursor, autocorrect squiggles, OS crash dialogs, and drifting motif sprites.',
-    tags: ['CRT Glow', 'JS Noir', 'System Alerts'],
-    tintClass: 'from-rose-600/22 via-neutral-900/20 to-transparent',
+      'Fuses a 3D-tilted phosphor code editor with a live CRT terminal, falling song-lyric matrix rain, real-time audio oscilloscope, syntax autocomplete, and interactive crash alerts.',
+    tags: ['Cyber IDE + Shell', 'CRT Matrix', 'Live Oscilloscope'],
+    tintClass: 'from-emerald-500/22 via-violet-600/18 to-cyan-500/14',
     icon: Terminal,
   },
   {
@@ -271,22 +259,34 @@ const THEME_DEFINITIONS: ThemeDefinitionSeed[] = [
     tintClass: 'from-cyan-400/20 via-emerald-500/10 to-transparent',
     icon: Atom,
   },
+  {
+    id: 'nucleosynthesis',
+    label: 'Nucleosynthesis',
+    shortLabel: 'Nucleo',
+    title: 'NUCLEOSYNTHESIS',
+    subtitle: 'Stellar Forge, Real-Shell 3D Atoms & Conservation of Matter',
+    description:
+      'Deep inside a star where lyrics are forged from spiraling stardust, surrounded by real-shell 3D electron orbitals and space-bending shockwaves.',
+    tags: ['Stellar Forge', '3D GPU Particles', 'Real Shells'],
+    tintClass: 'from-amber-400/20 via-cyan-500/14 to-transparent',
+    icon: Sparkles,
+  },
 ];
 
 const LYRIC_OVERLAY_MODES = new Set<VisualizerMode>([
   'party', 'star', 'particle-dissolve', 'watercolor', 'scrapbook', 'kinetic-flow',
   'neon-cards', 'doom', 'lyric-cover', 'desktop-editorial', 'studio-ui', 'code-ide',
-  'crt-code', 'orbit-kinetic', 'hogwarts', 'periodic-table',
+  'orbit-kinetic', 'hogwarts', 'periodic-table', 'nucleosynthesis',
 ]);
 const AUDIO_REACTIVE_MODES = new Set<VisualizerMode>([
   'ambient', 'party', 'star', 'universe', 'particle-dissolve', 'kinetic-flow',
-  'neon-cards', 'dj', 'plasma-wave', 'doom', 'lyric-cover', 'hogwarts', 'periodic-table',
+  'neon-cards', 'dj', 'plasma-wave', 'doom', 'lyric-cover', 'code-ide', 'hogwarts', 'periodic-table', 'nucleosynthesis',
 ]);
 const HIGH_COST_MODES = new Set<VisualizerMode>([
-  'party', 'universe', 'hogwarts', 'dj', 'periodic-table', 'desktop-editorial',
+  'party', 'universe', 'hogwarts', 'dj', 'periodic-table', 'nucleosynthesis', 'desktop-editorial',
 ]);
 const LOW_COST_MODES = new Set<VisualizerMode>([
-  'lyrics', 'watercolor', 'scrapbook', 'studio-ui', 'code-ide', 'crt-code',
+  'lyrics', 'watercolor', 'scrapbook', 'studio-ui',
 ]);
 
 export const THEME_REGISTRY: ThemeDefinition[] = THEME_DEFINITIONS.map((theme) => ({

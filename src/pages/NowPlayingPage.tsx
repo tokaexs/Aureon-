@@ -295,9 +295,9 @@ export function NowPlayingPage({ onControl }: NowPlayingPageProps) {
             visualizer === 'desktop-editorial' ||
             visualizer === 'studio-ui' ||
             visualizer === 'code-ide' ||
-            visualizer === 'crt-code' ||
             visualizer === 'orbit-kinetic' ||
-            visualizer === 'periodic-table' ? (
+            visualizer === 'periodic-table' ||
+            visualizer === 'nucleosynthesis' ? (
             <div key="custom-theme-stage" className="h-full w-full pointer-events-none" />
           ) : (
             <motion.div

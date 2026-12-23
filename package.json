@@ -1,8 +1,9 @@
 {
   "name": "cleflyric",
+  "productName": "CLEFLYRIC",
   "version": "1.0.0",
-  "description": "Cleflyric — Your Music. Your Visual Universe. An immersive desktop music visualization experience for macOS and Windows.",
-  "author": "Cleflyric Studio",
+  "description": "CLEFLYRIC — Your Music. Your Visual Universe. An immersive desktop music visualization experience for macOS and Windows.",
+  "author": "CLEFLYRIC Studio",
   "license": "MIT",
   "main": "dist-electron/main.js",
   "scripts": {

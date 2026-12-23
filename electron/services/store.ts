@@ -34,13 +34,13 @@ export interface StoredSettings {
     | 'desktop-editorial'
     | 'studio-ui'
     | 'code-ide'
-    | 'crt-code'
     | 'orbit-kinetic'
     | 'dj'
     | 'plasma-wave'
     | 'doom'
     | 'lyric-cover'
     | 'periodic-table'
+    | 'nucleosynthesis'
     | 'hogwarts';
   animationIntensity: number;
   performanceMode: 'high' | 'balanced' | 'low';
@@ -62,6 +62,7 @@ export interface StoredSettings {
   ambientLineColorMode: 'song' | 'theme' | 'white';
   ambientLineFlowSpeed: number;
   ambientLineBeatSync: boolean;
+  showStartupAnimation: boolean;
 }
 
 export const DEFAULT_SETTINGS: StoredSettings = {
@@ -87,6 +88,7 @@ export const DEFAULT_SETTINGS: StoredSettings = {
   ambientLineColorMode: 'song',
   ambientLineFlowSpeed: 1.0,
   ambientLineBeatSync: true,
+  showStartupAnimation: true,
 };
 
 let cachedSettings: StoredSettings | null = null;
@@ -114,8 +116,20 @@ export function loadSettings(): StoredSettings {
       return { ...cachedSettings };
     }
     const raw = fs.readFileSync(file, 'utf-8');
-    const parsed = JSON.parse(raw) as Partial<StoredSettings>;
-    cachedSettings = { ...DEFAULT_SETTINGS, ...parsed };
+    const parsed = JSON.parse(raw) as Partial<Omit<StoredSettings, 'defaultVisualizer'>> & {
+      defaultVisualizer?: string;
+    };
+    const normalizedDefault =
+      parsed.defaultVisualizer === 'crt-code'
+        ? 'code-ide'
+        : parsed.defaultVisualizer;
+    cachedSettings = {
+      ...DEFAULT_SETTINGS,
+      ...parsed,
+      defaultVisualizer:
+        (normalizedDefault as StoredSettings['defaultVisualizer']) ??
+        DEFAULT_SETTINGS.defaultVisualizer,
+    };
     return { ...cachedSettings };
   } catch {
     cachedSettings = { ...DEFAULT_SETTINGS };
@@ -158,6 +172,10 @@ export function saveSettings(partial: Partial<StoredSettings>): StoredSettings {
       typeof partial.ambientLineBeatSync === 'boolean'
         ? partial.ambientLineBeatSync
         : current.ambientLineBeatSync,
+    showStartupAnimation:
+      typeof partial.showStartupAnimation === 'boolean'
+        ? partial.showStartupAnimation
+        : current.showStartupAnimation,
   };
   cachedSettings = next;
   const file = path.join(getDataDir(), 'settings.json');

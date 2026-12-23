@@ -1,6 +1,6 @@
 appId: com.cleflyric.desktop
-productName: Cleflyric
-copyright: Copyright © 2026 Cleflyric Studio
+productName: CLEFLYRIC
+copyright: Copyright © 2026 CLEFLYRIC Studio
 directories:
   output: release
   buildResources: build
@@ -28,7 +28,7 @@ mac:
         - x64
 
 dmg:
-  title: Cleflyric
+  title: CLEFLYRIC
   window:
     width: 600
     height: 400
@@ -45,4 +45,4 @@ nsis:
   allowToChangeInstallationDirectory: true
   createDesktopShortcut: true
   createStartMenuShortcut: true
-  shortcutName: Cleflyric
+  shortcutName: CLEFLYRIC

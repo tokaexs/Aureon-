@@ -110,8 +110,7 @@ export function TopModeBar() {
     visualizer === 'watercolor' ||
     visualizer === 'scrapbook' ||
     visualizer === 'desktop-editorial' ||
-    visualizer === 'studio-ui' ||
-    visualizer === 'code-ide';
+    visualizer === 'studio-ui';
 
   const modeOptions = useMemo(
     () =>

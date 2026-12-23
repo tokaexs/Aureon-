@@ -35,6 +35,7 @@ exports.DEFAULT_SETTINGS = {
     ambientLineColorMode: 'song',
     ambientLineFlowSpeed: 1.0,
     ambientLineBeatSync: true,
+    showStartupAnimation: true,
 };
 let cachedSettings = null;
 let cachedTokens = undefined;
@@ -61,7 +62,15 @@ function loadSettings() {
         }
         const raw = node_fs_1.default.readFileSync(file, 'utf-8');
         const parsed = JSON.parse(raw);
-        cachedSettings = { ...exports.DEFAULT_SETTINGS, ...parsed };
+        const normalizedDefault = parsed.defaultVisualizer === 'crt-code'
+            ? 'code-ide'
+            : parsed.defaultVisualizer;
+        cachedSettings = {
+            ...exports.DEFAULT_SETTINGS,
+            ...parsed,
+            defaultVisualizer: normalizedDefault ??
+                exports.DEFAULT_SETTINGS.defaultVisualizer,
+        };
         return { ...cachedSettings };
     }
     catch {
@@ -87,6 +96,9 @@ function saveSettings(partial) {
         ambientLineBeatSync: typeof partial.ambientLineBeatSync === 'boolean'
             ? partial.ambientLineBeatSync
             : current.ambientLineBeatSync,
+        showStartupAnimation: typeof partial.showStartupAnimation === 'boolean'
+            ? partial.showStartupAnimation
+            : current.showStartupAnimation,
     };
     cachedSettings = next;
     const file = node_path_1.default.join(getDataDir(), 'settings.json');

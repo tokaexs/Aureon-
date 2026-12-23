@@ -41,9 +41,6 @@ const StudioUIStage = lazy(() =>
 const CodeIDEStage = lazy(() =>
   import('@/features/lyrics/CodeIDEStage').then((m) => ({ default: m.CodeIDEStage }))
 );
-const CRTCodeStage = lazy(() =>
-  import('@/features/lyrics/CRTCodeStage').then((m) => ({ default: m.CRTCodeStage }))
-);
 const OrbitKineticStage = lazy(() =>
   import('@/features/lyrics/OrbitKineticStage').then((m) => ({ default: m.OrbitKineticStage }))
 );
@@ -61,6 +58,9 @@ const LyricCoverStage = lazy(() =>
 );
 const PeriodicTableStage = lazy(() =>
   import('./PeriodicTableStage').then((m) => ({ default: m.PeriodicTableStage }))
+);
+const NucleosynthesisStage = lazy(() =>
+  import('./NucleosynthesisStage').then((m) => ({ default: m.NucleosynthesisStage }))
 );
 
 interface VisualEngineProps {
@@ -162,9 +162,9 @@ export const VisualEngine = memo(function VisualEngine({
     activeMode === 'desktop-editorial' ||
     activeMode === 'studio-ui' ||
     activeMode === 'code-ide' ||
-    activeMode === 'crt-code' ||
     activeMode === 'orbit-kinetic' ||
-    activeMode === 'periodic-table';
+    activeMode === 'periodic-table' ||
+    activeMode === 'nucleosynthesis';
   const lowPerformance = performanceMode !== 'high';
 
   const dpr: [number, number] = useMemo(() => {
@@ -248,9 +248,9 @@ export const VisualEngine = memo(function VisualEngine({
               {activeMode === 'desktop-editorial' && <EditorialOSStage />}
               {activeMode === 'studio-ui' && <StudioUIStage />}
               {activeMode === 'code-ide' && <CodeIDEStage />}
-              {activeMode === 'crt-code' && <CRTCodeStage />}
               {activeMode === 'orbit-kinetic' && <OrbitKineticStage />}
               {activeMode === 'periodic-table' && <PeriodicTableStage />}
+              {activeMode === 'nucleosynthesis' && <NucleosynthesisStage />}
             </motion.div>
           </AnimatePresence>
         </Suspense>

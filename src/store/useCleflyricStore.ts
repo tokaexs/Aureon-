@@ -2,6 +2,7 @@ import { create } from 'zustand';
 import { DEFAULT_CLIENT_SETTINGS, getElectronAPI } from '@/services/electronBridge';
 import {
   ArtworkPalette,
+  ElementsSubMode,
   HogwartsHouseOverride,
   MusicProvider,
   PlaybackState,
@@ -34,6 +35,35 @@ const STORAGE_PLAYLISTS_KEY = 'cleflyric_custom_playlists_v1';
 const STORAGE_PRESETS_KEY = 'cleflyric_visualizer_presets_v1';
 const STORAGE_TOP_BAR_THEMES_KEY = 'cleflyric_top_bar_themes_v1';
 const STORAGE_LYRIC_OFFSET_KEY = 'cleflyric_lyric_offset_ms_v1';
+const STORAGE_ELEMENTS_SUBMODE_KEY = 'cleflyric:elements-submode';
+const STORAGE_STARTUP_ANIM_KEY = 'cleflyric_show_startup_animation_v1';
+
+function loadStoredStartupAnimation(): boolean {
+  try {
+    const raw = localStorage.getItem(STORAGE_STARTUP_ANIM_KEY);
+    if (raw === 'false') return false;
+    return true;
+  } catch {
+    return true;
+  }
+}
+
+function saveStoredStartupAnimation(enabled: boolean): void {
+  try {
+    localStorage.setItem(STORAGE_STARTUP_ANIM_KEY, String(enabled));
+  } catch {
+    // Ignore storage restrictions
+  }
+}
+
+function loadStoredElementsSubMode(): ElementsSubMode {
+  try {
+    const raw = localStorage.getItem(STORAGE_ELEMENTS_SUBMODE_KEY);
+    return raw === 'constellation-bond' ? 'constellation-bond' : 'quantum-reactor';
+  } catch {
+    return 'quantum-reactor';
+  }
+}
 
 const LEGACY_STORAGE_KEYS: Record<string, string> = {
   [STORAGE_LIKES_KEY]: 'sonora_liked_tracks_v1',
@@ -91,10 +121,10 @@ const ALL_VALID_THEMES = new Set<VisualizerMode>([
   'desktop-editorial',
   'studio-ui',
   'code-ide',
-  'crt-code',
   'orbit-kinetic',
   'hogwarts',
   'periodic-table',
+  'nucleosynthesis',
 ]);
 
 function loadStoredTopBarThemes(): VisualizerMode[] {
@@ -103,7 +133,15 @@ function loadStoredTopBarThemes(): VisualizerMode[] {
     if (!raw) return DEFAULT_TOP_BAR_THEMES;
     const parsed = JSON.parse(raw);
     if (!Array.isArray(parsed)) return DEFAULT_TOP_BAR_THEMES;
-    const valid = parsed.filter((m): m is VisualizerMode => ALL_VALID_THEMES.has(m));
+    const seen = new Set<VisualizerMode>();
+    const valid: VisualizerMode[] = [];
+    for (const rawMode of parsed) {
+      const normalized = rawMode === 'crt-code' ? 'code-ide' : rawMode;
+      if (ALL_VALID_THEMES.has(normalized) && !seen.has(normalized)) {
+        seen.add(normalized);
+        valid.push(normalized);
+      }
+    }
     return valid.length > 0 ? valid : DEFAULT_TOP_BAR_THEMES;
   } catch {
     return DEFAULT_TOP_BAR_THEMES;
@@ -123,7 +161,12 @@ function loadStoredPresets(): VisualizerPreset[] {
     const raw = readStorageWithLegacyFallback(STORAGE_PRESETS_KEY);
     if (!raw) return [];
     const parsed = JSON.parse(raw);
-    return Array.isArray(parsed) ? (parsed as VisualizerPreset[]) : [];
+    if (!Array.isArray(parsed)) return [];
+    return (parsed as Array<Omit<VisualizerPreset, 'mode'> & { mode: string }>).map((preset) =>
+      preset.mode === 'crt-code'
+        ? { ...preset, mode: 'code-ide' as VisualizerMode }
+        : (preset as VisualizerPreset)
+    );
   } catch {
     return [];
   }
@@ -197,6 +240,7 @@ interface CleflyricStoreState {
   lyricOffsetMs: number;
   starFormationOverride: StarFormationOverride;
   partyStageMode: 'tunnel' | 'stage' | 'gold';
+  elementsSubMode: ElementsSubMode;
   hogwartsHouseOverride: HogwartsHouseOverride;
   hogwartsSortNonce: number;
   particleDensity: number;
@@ -224,6 +268,7 @@ interface CleflyricStoreState {
   setLyricOffsetMs: (offsetMs: number) => void;
   setStarFormationOverride: (formation: StarFormationOverride) => void;
   setPartyStageMode: (mode: 'tunnel' | 'stage' | 'gold') => void;
+  setElementsSubMode: (mode: ElementsSubMode) => void;
   setHogwartsHouseOverride: (house: HogwartsHouseOverride) => void;
   rerollHogwartsHouse: () => void;
   setParticleDensity: (density: number) => void;
@@ -283,6 +328,7 @@ export const useCleflyricStore = create<CleflyricStoreState>((set, get) => ({
   lyricOffsetMs: loadStoredLyricOffsetMs(),
   starFormationOverride: 'auto',
   partyStageMode: 'tunnel',
+  elementsSubMode: loadStoredElementsSubMode(),
   hogwartsHouseOverride: 'auto',
   hogwartsSortNonce: 0,
   particleDensity: 1,
@@ -294,7 +340,10 @@ export const useCleflyricStore = create<CleflyricStoreState>((set, get) => ({
   palette: INITIAL_PALETTE,
   vibe: INITIAL_VIBE,
   autoMatchVisualizer: false,
-  settings: DEFAULT_CLIENT_SETTINGS,
+  settings: {
+    ...DEFAULT_CLIENT_SETTINGS,
+    showStartupAnimation: loadStoredStartupAnimation(),
+  },
   activeProvider: 'spotify',
   connectionStatus: {
     connected: false,
@@ -360,6 +409,14 @@ export const useCleflyricStore = create<CleflyricStoreState>((set, get) => ({
 
   setStarFormationOverride: (starFormationOverride) => set({ starFormationOverride }),
   setPartyStageMode: (partyStageMode) => set({ partyStageMode }),
+  setElementsSubMode: (elementsSubMode) => {
+    try {
+      localStorage.setItem(STORAGE_ELEMENTS_SUBMODE_KEY, elementsSubMode);
+    } catch {
+      // Ignore storage restrictions
+    }
+    set({ elementsSubMode });
+  },
 
   setHogwartsHouseOverride: (hogwartsHouseOverride) => set({ hogwartsHouseOverride }),
 
@@ -648,7 +705,20 @@ export const useCleflyricStore = create<CleflyricStoreState>((set, get) => ({
       void get().refreshPaletteForArtwork(art);
       return;
     }
-    const settings = await api.settings.get();
+    const rawSettings = await api.settings.get();
+    const defaultVisualizer =
+      (rawSettings.defaultVisualizer as string) === 'crt-code'
+        ? ('code-ide' as VisualizerMode)
+        : rawSettings.defaultVisualizer;
+    const settings = {
+      ...rawSettings,
+      defaultVisualizer,
+      showStartupAnimation:
+        typeof rawSettings.showStartupAnimation === 'boolean'
+          ? rawSettings.showStartupAnimation
+          : loadStoredStartupAnimation(),
+    };
+    saveStoredStartupAnimation(settings.showStartupAnimation);
     set({ settings, visualizer: settings.defaultVisualizer });
     const art = get().playback.track?.albumArtUrl || '';
     void get().refreshPaletteForArtwork(art);
@@ -658,9 +728,13 @@ export const useCleflyricStore = create<CleflyricStoreState>((set, get) => ({
     const api = getElectronAPI();
     const persist = options?.persist !== false;
     const optimistic = { ...get().settings, ...partial };
+    if (typeof partial.showStartupAnimation === 'boolean') {
+      saveStoredStartupAnimation(partial.showStartupAnimation);
+    }
     set({ settings: optimistic });
     if (api && persist) {
       const saved = await api.settings.update(partial);
+      saveStoredStartupAnimation(saved.showStartupAnimation);
       set({ settings: saved });
     }
     if (partial.themePreset) {

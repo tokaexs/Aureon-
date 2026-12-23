@@ -12,17 +12,18 @@ export type VisualizerMode =
   | 'desktop-editorial'
   | 'studio-ui'
   | 'code-ide'
-  | 'crt-code'
   | 'orbit-kinetic'
   | 'dj'
   | 'plasma-wave'
   | 'doom'
   | 'lyric-cover'
   | 'hogwarts'
-  | 'periodic-table';
+  | 'periodic-table'
+  | 'nucleosynthesis';
 
 export type HogwartsHouseId = 'gryffindor' | 'slytherin' | 'ravenclaw' | 'hufflepuff';
 export type HogwartsHouseOverride = 'auto' | HogwartsHouseId;
+export type ElementsSubMode = 'quantum-reactor' | 'constellation-bond';
 
 export type MusicProvider = 'spotify' | 'ytmusic';
 
@@ -206,6 +207,7 @@ export interface CleflyricSettings {
   ambientLineColorMode: AmbientLineColorMode;
   ambientLineFlowSpeed: number; // 0.2 to 2.5
   ambientLineBeatSync: boolean;
+  showStartupAnimation: boolean;
 }
 
 export interface WindowStateInfo {

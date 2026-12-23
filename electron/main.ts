@@ -263,7 +263,7 @@ function createMainWindow(): void {
     height: 900,
     minWidth: 760,
     minHeight: 560,
-    backgroundColor: '#040407',
+    backgroundColor: '#05040a',
     show: false,
     title: 'CLEFLYRIC',
     icon: windowIcon,
