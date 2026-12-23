@@ -153,13 +153,13 @@ export const StudioUIStage = memo(function StudioUIStage() {
         </div>
       )}
 
-      <AnimatePresence mode="wait">
+      <AnimatePresence mode="popLayout" initial={false}>
         <motion.div
           key={`studio-${activeScene}-${effectiveIdx}`}
-          initial={calm ? { opacity: 0 } : { opacity: 0, scale: 1 - 0.025 * motionScale, y: 10 * motionScale }}
+          initial={calm ? { opacity: 0 } : { opacity: 0, scale: 1 - 0.02 * motionScale, y: 8 * motionScale }}
           animate={{ opacity: 1, scale: 1, y: 0 }}
-          exit={calm ? { opacity: 0 } : { opacity: 0, scale: 1 + 0.02 * motionScale, y: -10 * motionScale }}
-          transition={{ duration: calm ? 0.16 : 0.28, ease: [0.22, 1, 0.36, 1] }}
+          exit={calm ? { opacity: 0, transition: { duration: 0.08 } } : { opacity: 0, y: -8 * motionScale, transition: { duration: 0.1 } }}
+          transition={{ duration: calm ? 0.12 : 0.16, ease: [0.22, 1, 0.36, 1] }}
           onClick={() => activeLine && seekToLine(activeLine.startMs)}
           className={`relative flex h-full w-full cursor-pointer items-center justify-center px-6 sm:px-10 ${safePadding}`}
         >

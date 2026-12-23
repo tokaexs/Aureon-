@@ -485,13 +485,13 @@ export function PlasmaWaveStage() {
       {/* Currently playing lyric ONLY floating above the plasma spine */}
       {currentLyric && (
         <div className="pointer-events-none absolute inset-x-0 top-[16%] bottom-[52%] flex items-center justify-center px-6 sm:px-12 text-center">
-          <AnimatePresence mode="wait">
+          <AnimatePresence mode="popLayout" initial={false}>
             <motion.div
               key={`curr-${activeIdx}`}
-              initial={{ opacity: 0, y: 14, scale: 0.96 }}
+              initial={{ opacity: 0, y: 10, scale: 0.97 }}
               animate={{ opacity: 1, y: 0, scale: 1 }}
-              exit={{ opacity: 0, y: -12, scale: 0.98 }}
-              transition={{ duration: 0.22, ease: [0.22, 1, 0.36, 1] }}
+              exit={{ opacity: 0, y: -8, scale: 0.98, transition: { duration: 0.1 } }}
+              transition={{ duration: 0.15, ease: [0.22, 1, 0.36, 1] }}
               className="flex max-w-4xl flex-wrap items-center justify-center gap-x-[0.3em] gap-y-1 font-display text-3xl sm:text-5xl md:text-[3.1rem] font-bold leading-[1.15] tracking-tight text-white"
               style={{
                 textShadow: `0 2px 6px rgba(0,0,0,0.96), 0 6px 26px rgba(0,0,0,0.88), 0 0 ${

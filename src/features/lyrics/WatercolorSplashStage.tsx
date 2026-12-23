@@ -539,14 +539,14 @@ export const WatercolorSplashStage = memo(function WatercolorSplashStage() {
           </div>
         ) : (
           <div className="relative flex w-full max-w-4xl flex-col items-center justify-center">
-            <AnimatePresence mode="wait">
+            <AnimatePresence mode="popLayout" initial={false}>
               <motion.div
                 key={`wc-${track.id}-${activeIndex}`}
-                initial={reducedMotion ? { opacity: 0 } : { opacity: 0, scale: 0.9, y: 18, rotate: -1.4 }}
+                initial={reducedMotion ? { opacity: 0 } : { opacity: 0, scale: 0.94, y: 12, rotate: -1.0 }}
                 animate={{ opacity: 1, scale: 1, y: 0, rotate: 0 }}
-                exit={reducedMotion ? { opacity: 0 } : { opacity: 0, scale: 1.04, y: -16, rotate: 1.2 }}
+                exit={reducedMotion ? { opacity: 0, transition: { duration: 0.08 } } : { opacity: 0, scale: 1.02, y: -10, transition: { duration: 0.11 } }}
                 transition={{
-                  duration: Math.max(0.26, 0.5 / lyricSpeed),
+                  duration: Math.max(0.14, 0.22 / lyricSpeed),
                   ease: [0.22, 1, 0.36, 1],
                 }}
                 className="relative z-10"

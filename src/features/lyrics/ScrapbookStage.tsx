@@ -521,10 +521,10 @@ export const ScrapbookStage = memo(function ScrapbookStage() {
                 <div className="h-[1px] w-4/5 mx-auto" style={{ backgroundColor: pal.inkColor }} />
               </div>
             ) : (
-              <AnimatePresence mode="wait">
+              <AnimatePresence mode="popLayout" initial={false}>
                 <motion.div
                   key={`lyric-${track.id}-${activeIndex}`}
-                  exit={{ opacity: 0, transition: { duration: 0.16 } }}
+                  exit={{ opacity: 0, transition: { duration: 0.1 } }}
                   className="space-y-5 sm:space-y-6"
                 >
                   {prevLine ? (

@@ -1101,13 +1101,13 @@ export const PeriodicTableStage = memo(function PeriodicTableStage() {
 
       {/* Foreground Stage: Context Lines + Active Lyric (strict aspect-square badges) + Telemetry */}
       <div className="pointer-events-none relative z-20 flex h-full w-full flex-col items-center justify-center px-6 sm:px-14 pt-20 pb-36 text-center">
-        <AnimatePresence mode="wait">
+        <AnimatePresence mode="popLayout" initial={false}>
           <motion.div
             key={`${track?.id ?? 'standby'}-${effectiveIdx}`}
-            initial={reducedMotion ? { opacity: 0 } : { opacity: 0, y: 10, scale: 0.97 }}
+            initial={reducedMotion ? { opacity: 0 } : { opacity: 0, y: 8, scale: 0.98 }}
             animate={{ opacity: 1, y: 0, scale: 1 }}
-            exit={reducedMotion ? { opacity: 0 } : { opacity: 0, y: -8, scale: 0.98 }}
-            transition={{ duration: 0.22, ease: [0.22, 1, 0.36, 1] }}
+            exit={reducedMotion ? { opacity: 0, transition: { duration: 0.08 } } : { opacity: 0, y: -6, scale: 0.99, transition: { duration: 0.1 } }}
+            transition={{ duration: 0.15, ease: [0.22, 1, 0.36, 1] }}
             className="flex max-w-4xl flex-col items-center justify-center gap-3"
           >
             {/* Subtle Previous Lyric Line */}

@@ -496,7 +496,7 @@ export const OrbitKineticStage = memo(function OrbitKineticStage() {
       <div
         className={`relative z-20 flex h-full w-full items-center justify-center px-6 sm:px-10 ${safePadding}`}
       >
-        <AnimatePresence mode="wait" initial={false}>
+        <AnimatePresence mode="popLayout" initial={false}>
           {formation === 'orbital-rings' ? (
             /* Continuous 60fps 3D Spiral Formation — stays mounted smoothly across spiral lines */
             <motion.div

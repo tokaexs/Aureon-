@@ -258,7 +258,7 @@ export const EditorialOSStage = memo(function EditorialOSStage() {
         </div>
       )}
 
-      <AnimatePresence mode="wait">
+      <AnimatePresence mode="popLayout" initial={false}>
         <motion.div
           key={`editorial-${activeScene}-${effectiveIdx}`}
           initial={

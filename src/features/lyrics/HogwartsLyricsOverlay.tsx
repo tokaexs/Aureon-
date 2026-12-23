@@ -51,13 +51,13 @@ export const HogwartsLyricsOverlay = memo(function HogwartsLyricsOverlay() {
           )}
 
           {/* Active Synced Lyric Line */}
-          <AnimatePresence mode="wait">
+          <AnimatePresence mode="popLayout" initial={false}>
             <motion.div
               key={`hw-line-${activeLineIndex}-${activeLine.text}`}
-              initial={reducedMotion ? { opacity: 0 } : { opacity: 0, y: 10 }}
+              initial={reducedMotion ? { opacity: 0 } : { opacity: 0, y: 8 }}
               animate={reducedMotion ? { opacity: 1 } : { opacity: 1, y: 0 }}
-              exit={reducedMotion ? { opacity: 0 } : { opacity: 0, y: -8 }}
-              transition={{ duration: reducedMotion ? 0.1 : 0.28, ease: [0.22, 1, 0.36, 1] }}
+              exit={reducedMotion ? { opacity: 0, transition: { duration: 0.08 } } : { opacity: 0, y: -6, transition: { duration: 0.1 } }}
+              transition={{ duration: reducedMotion ? 0.08 : 0.15, ease: [0.22, 1, 0.36, 1] }}
               style={{ fontFamily: "'Cinzel', 'Playfair Display', serif" }}
               className="flex flex-wrap items-center justify-center gap-x-2.5 gap-y-1 text-[clamp(1.35rem,3vw,2.65rem)] font-bold leading-snug tracking-wide"
             >

@@ -981,7 +981,7 @@ export function DoomStage() {
       {/* Centered current-lyric stage (track info & progress handled by CLEFLYRIC's bottom dock) */}
       <div className="pointer-events-none relative z-10 flex h-full w-full flex-col items-center justify-center px-6 sm:px-14 pb-[14vh] text-center">
         {!track ? null : currentLine ? (
-          <AnimatePresence mode="wait">
+          <AnimatePresence mode="popLayout" initial={false}>
             <motion.button
               type="button"
               key={`doom-lyric-${activeIndex}`}
@@ -990,10 +990,14 @@ export function DoomStage() {
                   seekToLine(activeLineObj.timeMs);
                 }
               }}
-              initial={reducedMotion ? { opacity: 0 } : { opacity: 0, y: 12 }}
+              initial={reducedMotion ? { opacity: 0 } : { opacity: 0, y: 8 }}
               animate={reducedMotion ? { opacity: 1 } : { opacity: 1, y: 0 }}
-              exit={reducedMotion ? { opacity: 0 } : { opacity: 0, y: -10 }}
-              transition={{ duration: reducedMotion ? 0.14 : 0.24, ease: [0.22, 1, 0.36, 1] }}
+              exit={
+                reducedMotion
+                  ? { opacity: 0, transition: { duration: 0.08 } }
+                  : { opacity: 0, y: -8, transition: { duration: 0.1, ease: 'easeOut' } }
+              }
+              transition={{ duration: reducedMotion ? 0.1 : 0.15, ease: [0.22, 1, 0.36, 1] }}
               className={`pointer-events-auto flex max-w-4xl flex-wrap items-center justify-center gap-x-[0.28em] gap-y-1 border-0 bg-transparent p-0 font-display text-3xl sm:text-5xl md:text-[3.4rem] font-bold leading-[1.15] tracking-[-0.02em] text-white focus:outline-none will-change-[transform,opacity] ${
                 activeLineObj?.timeMs !== null ? 'cursor-pointer' : ''
               }`}
@@ -1004,11 +1008,11 @@ export function DoomStage() {
               {currentWords.map((word, idx) => (
                 <motion.span
                   key={`${activeIndex}-${idx}`}
-                  initial={reducedMotion ? false : { opacity: 0, y: 8 }}
+                  initial={reducedMotion ? false : { opacity: 0.35, y: 5 }}
                   animate={reducedMotion ? { opacity: 1 } : { opacity: 1, y: 0 }}
                   transition={{
-                    duration: reducedMotion ? 0 : 0.2,
-                    delay: reducedMotion ? 0 : Math.min(idx * 0.028, 0.2),
+                    duration: reducedMotion ? 0 : 0.12,
+                    delay: reducedMotion ? 0 : Math.min(idx * 0.012, 0.06),
                     ease: [0.22, 1, 0.36, 1],
                   }}
                   className="bg-gradient-to-b from-white via-white to-emerald-200/90 bg-clip-text text-transparent"

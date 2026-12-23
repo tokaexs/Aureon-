@@ -593,21 +593,21 @@ export const NeonCardsStage = memo(function NeonCardsStage() {
               )}
             </AnimatePresence>
 
-            <AnimatePresence mode="wait">
+            <AnimatePresence mode="popLayout" initial={false}>
               <motion.div
                 key={`neon-card-${activeLine.lineIndex}-${archetype}`}
                 initial={
                   reducedMotion
                     ? { opacity: 0 }
-                    : { opacity: 0, y: 26, scale: 0.93 }
+                    : { opacity: 0, y: 16, scale: 0.96 }
                 }
                 animate={{ opacity: 1, y: 0, scale: 1 }}
                 exit={
                   reducedMotion
-                    ? { opacity: 0 }
-                    : { opacity: 0, y: -22, scale: 0.95 }
+                    ? { opacity: 0, transition: { duration: 0.08 } }
+                    : { opacity: 0, y: -12, scale: 0.97, transition: { duration: 0.1 } }
                 }
-                transition={{ type: 'spring', stiffness: 320, damping: 26, mass: 0.85 }}
+                transition={{ type: 'spring', stiffness: 420, damping: 32, mass: 0.7 }}
                 onClick={() => seekToLine(activeLine.startMs)}
                 role="button"
                 tabIndex={0}
