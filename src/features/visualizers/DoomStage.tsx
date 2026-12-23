@@ -1034,7 +1034,7 @@ export function DoomStage() {
               {track.artist}
             </p>
           </div>
-        )}
+         )}
       </div>
     </div>
   );
