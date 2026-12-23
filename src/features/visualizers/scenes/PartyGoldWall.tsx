@@ -3,8 +3,8 @@ import { useFrame, useThree } from '@react-three/fiber';
 import * as THREE from 'three';
 import { useCleflyricStore } from '@/store/useCleflyricStore';
 import { ArtworkPalette } from '@/types/cleflyric';
-import { audioEngine } from '@/utils/audioAnalyser';
 import { getSongThemeProfile } from '@/utils/songThemeProfile';
+import { samplePartyAudio } from './choreo';
 
 interface PrismProps {
   palette?: ArtworkPalette;
@@ -12,6 +12,7 @@ interface PrismProps {
   isPlaying: boolean;
   reducedMotion: boolean;
   lowPerformance: boolean;
+  beatSync?: boolean;
   trackId?: string;
 }
 
@@ -186,6 +187,7 @@ export function PartyGoldWall({
   isPlaying,
   reducedMotion,
   lowPerformance,
+  beatSync = true,
   trackId,
 }: PrismProps) {
   const { camera } = useThree();
@@ -378,8 +380,8 @@ export function PartyGoldWall({
   useFrame(({ clock }, delta) => {
     const dt = Math.min(delta, 0.05);
     const t = clock.elapsedTime;
-    const a = audioEngine.sample(dt, intensity, trackId, isPlaying);
-    const active = isPlaying && !reducedMotion;
+    const sample = samplePartyAudio(dt, intensity, trackId, isPlaying, beatSync, reducedMotion, vibeEnergy);
+    const moving = isPlaying && !reducedMotion;
 
     const curA = curARef.current;
     const curB = curBRef.current;
@@ -387,25 +389,39 @@ export function PartyGoldWall({
     curA.lerp(targetA, ck);
     curB.lerp(targetB, ck);
 
-    if (active && a.beatHit) {
+    if (sample.beatActive && sample.beatHit) {
       beatAge.current = 0;
-      flickerRef.current = a.isBarDownbeat ? 0.35 : 0.2;
+      flickerRef.current = (sample.isBarDownbeat ? 0.35 : 0.2) * sample.strobeScale;
     } else {
       beatAge.current += dt;
     }
     flickerRef.current *= Math.exp(-dt * 8);
 
-    // Gentle smooth beat pulse (no harsh white strobe blinding the shard design)
-    const pulse = active ? Math.min(0.45, a.beatPulse * 0.25 + flickerRef.current) : 0;
+    // Gentle smooth beat pulse (softened on low-energy tracks, zero when !beatActive)
+    const pulse = sample.beatActive
+      ? Math.min(0.45, sample.beatPulse * 0.25 * (0.45 + 0.55 * sample.energyNorm) + flickerRef.current)
+      : 0;
 
-    const bpmScale = Math.max(0.7, Math.min(1.5, a.bpm / 116));
+    const bpmScale = Math.max(0.7, Math.min(1.5, sample.bpm / 116));
 
-    // Continuous 360° prism cathedral rotation
-    const spinSpeed = reducedMotion ? 0 : active ? (0.34 + a.bass * 0.22) * bpmScale : 0.12;
+    // Continuous 360° prism cathedral rotation (smooth cruising when !beatSync)
+    const spinSpeed = reducedMotion
+      ? 0
+      : !isPlaying
+        ? 0.12
+        : sample.beatActive
+          ? (0.34 + sample.bass * 0.22) * bpmScale
+          : 0.34 * bpmScale;
     rollRef.current = (rollRef.current + dt * spinSpeed) % (Math.PI * 2);
 
-    // Seamless forward rush through the infinite 3D corridor
-    const flySpeed = reducedMotion ? 1.2 : active ? (9 + a.bass * 9 + a.beatPulse * 6) * bpmScale : 2.5;
+    // Seamless forward rush through the infinite 3D corridor (smooth cruising when !beatSync)
+    const flySpeed = reducedMotion
+      ? 1.2
+      : !isPlaying
+        ? 2.5
+        : sample.beatActive
+          ? (9 + sample.bass * 9 + sample.beatPulse * 6) * bpmScale
+          : 9.5 * bpmScale;
     travelRef.current = (travelRef.current + dt * flySpeed) % SEG_LEN;
 
     if (tunnelGroupRef.current) {
@@ -444,15 +460,15 @@ export function PartyGoldWall({
       apexMatRef.current.color.copy(targetCore).multiplyScalar(1.35 + pulse * 0.5);
     }
 
-    // Subtle dynamic FOV punch on beats
+    // Subtle dynamic FOV punch on beats (disabled when !beatActive)
     const cam = camera as THREE.PerspectiveCamera;
-    const targetFov = 78 + (active ? a.beatPulse * 4.5 + a.bass * 3.5 : 0);
+    const targetFov = 78 + (sample.beatActive ? sample.beatPulse * 4.5 + sample.bass * 3.5 : 0);
     if (Math.abs(cam.fov - targetFov) > 0.05) {
       cam.fov += (targetFov - cam.fov) * Math.min(1, dt * 11);
       cam.updateProjectionMatrix();
     }
-    cam.position.x = reducedMotion ? 0 : Math.sin(t * 0.3) * 0.14;
-    cam.position.y = reducedMotion ? 0 : Math.cos(t * 0.24) * 0.12;
+    cam.position.x = moving ? Math.sin(t * 0.3) * 0.14 : reducedMotion ? 0 : Math.sin(t * 0.18) * 0.06;
+    cam.position.y = moving ? Math.cos(t * 0.24) * 0.12 : reducedMotion ? 0 : Math.cos(t * 0.14) * 0.05;
   });
 
   useLayoutEffect(() => {

@@ -1,13 +1,12 @@
-import { useEffect, useLayoutEffect, useMemo, useRef } from 'react';
+import { type ComponentRef, useEffect, useLayoutEffect, useMemo, useRef } from 'react';
 import { useFrame, useThree } from '@react-three/fiber';
 import { Bloom, EffectComposer, Vignette } from '@react-three/postprocessing';
 import * as THREE from 'three';
 import { useCleflyricStore } from '@/store/useCleflyricStore';
 import { ArtworkPalette } from '@/types/cleflyric';
-import { audioEngine } from '@/utils/audioAnalyser';
 import { getSongThemeProfile } from '@/utils/songThemeProfile';
 import { createTunnel, TunnelThemeColors } from './tunnel';
-import { createDirector, createPulses } from './choreo';
+import { createDirector, createPulses, samplePartyAudio } from './choreo';
 import { createJourney } from './journey';
 import { PartyStageRig } from './PartyStageRig';
 import { PartyGoldWall } from './PartyGoldWall';
@@ -19,6 +18,7 @@ interface SceneProps {
   isPlaying: boolean;
   reducedMotion: boolean;
   lowPerformance: boolean;
+  beatSync?: boolean;
   bands?: ArrayLike<number>;
 }
 
@@ -138,6 +138,7 @@ export default function PartyScene({
   isPlaying,
   reducedMotion,
   lowPerformance,
+  beatSync = true,
 }: SceneProps) {
   const themePreset = useCleflyricStore((s) => s.settings.themePreset);
   const mood = useCleflyricStore((s) => s.vibe.mood);
@@ -175,11 +176,14 @@ export default function PartyScene({
     [corridorTheme.tunnel.barB, corridorTheme.tunnel.core]
   );
   const camera = useThree((s) => s.camera) as THREE.PerspectiveCamera;
+  const bloomRef = useRef<ComponentRef<typeof Bloom>>(null);
+  const dropBoostRef = useRef(0);
   const speed = useRef(0);
   const flicker = useRef(0);
   const beatAge = useRef(1);
   const fovSmooth = useRef(76);
   const queuedRings = useRef<Array<{ delay: number; color: string; boost: number }>>([]);
+  const baseBloom = reducedMotion ? 1.35 : lowPerformance ? 1.4 : 1.75;
 
   useLayoutEffect(() => {
     camera.position.set(0, 0, 0);
@@ -192,58 +196,100 @@ export default function PartyScene({
   useFrame(({ clock }, delta) => {
     if (partyStageMode === 'stage' || partyStageMode === 'gold') return;
     const dt = Math.min(delta, 0.05);
-    const a = audioEngine.sample(dt, intensity, trackId, isPlaying);
-    const active = isPlaying && !reducedMotion;
-    const pulse = active ? a.beatPulse : 0;
-    const level = a.bands.reduce((sum, v) => sum + v, 0) / ((a.bands.length || 1) * 255);
-    const cue = a.isLiveAudio
-      ? direct(dt, level, pulse, false)
-      : { kick: a.beatHit, drop: false, dim: 0, burst: 0, rush: 0 };
-    const dim = active ? cue.dim : 0;
-    const burst = active ? cue.burst : 0;
-    const rush = active ? cue.rush : 0;
+    const sample = samplePartyAudio(dt, intensity, trackId, isPlaying, beatSync, reducedMotion, vibeEnergy);
+    const pulse = sample.beatPulse;
+    let dim = 0;
+    let burst = 0;
+    let rush = 0;
 
-    if (active && a.beatHit) {
-      beatAge.current = 0;
-      flicker.current = a.isBarDownbeat ? 1.65 : 1.3;
-      if (a.isBarDownbeat && dim < 0.45) {
-        rings.fire(corridorTheme.tunnel.barB, 1.9);
+    if (sample.beatActive && sample.audio) {
+      let bandSum = 0;
+      const bandLen = sample.audio.bands.length || 1;
+      for (let i = 0; i < sample.audio.bands.length; i++) bandSum += sample.audio.bands[i];
+      const level = bandSum / (bandLen * 255);
+      const cue = direct(dt, level, sample.beatPulse, !sample.audio.isLiveAudio);
+      dim = cue.dim * sample.energyNorm;
+      burst = cue.burst * sample.highEnergyFactor;
+      rush = cue.rush * sample.highEnergyFactor;
+
+      if (sample.beatHit) {
+        beatAge.current = 0;
+        flicker.current = (sample.isBarDownbeat ? 1.65 : 1.3) * sample.strobeScale;
+        if (sample.isBarDownbeat && dim < 0.45) {
+          rings.fire(corridorTheme.tunnel.barB, 1.9);
+        }
+      } else {
+        beatAge.current += dt;
+      }
+
+      if (cue.drop && sample.highEnergyFactor > 0.25) {
+        rings.fire(corridorTheme.tunnel.barA, 2.15);
+      }
+
+      if (queuedRings.current.length > 0) {
+        const remaining: Array<{ delay: number; color: string; boost: number }> = [];
+        for (const item of queuedRings.current) {
+          const nextDelay = item.delay - dt;
+          if (nextDelay <= 0) {
+            rings.fire(item.color, item.boost);
+          } else {
+            remaining.push({ ...item, delay: nextDelay });
+          }
+        }
+        queuedRings.current = remaining;
       }
     } else {
       beatAge.current += dt;
-    }
-
-    if (queuedRings.current.length > 0) {
-      const remaining: Array<{ delay: number; color: string; boost: number }> = [];
-      for (const item of queuedRings.current) {
-        const nextDelay = item.delay - dt;
-        if (nextDelay <= 0) {
-          rings.fire(item.color, item.boost);
-        } else {
-          remaining.push({ ...item, delay: nextDelay });
-        }
-      }
-      queuedRings.current = remaining;
+      if (queuedRings.current.length > 0) queuedRings.current = [];
     }
 
     flicker.current *= Math.exp(-dt * 14);
     rings.update(dt);
 
-    const bpmScale = Math.max(0.7, Math.min(1.45, a.bpm / 115));
+    const bpmScale = Math.max(0.7, Math.min(1.45, sample.bpm / 115));
     const target = reducedMotion
       ? 2
-      : isPlaying
-        ? ((10 + pulse * 14) * bpmScale + rush * 16 + burst * 30) * (1 - dim * 0.65)
-        : 2.5;
+      : !isPlaying
+        ? 2.5
+        : !beatSync
+          ? 10.5 * bpmScale
+          : ((10 + pulse * 14) * bpmScale + rush * 16 + burst * 30) * (1 - dim * 0.65);
     speed.current += (target - speed.current) * (1 - Math.exp(-dt * 8));
-    // Phase-locked cosine strobe starts at +1.0 on the exact beat instant (zero phase lag)
+
+    // Soften strobe oscillation depth by track energy; completely off when !beatActive
+    const oscDepth = 0.14 + 0.28 * sample.energyNorm;
     const strobe =
-      active && flicker.current > 0.1
-        ? flicker.current * (0.58 + 0.42 * Math.cos(beatAge.current * 68))
-        : flicker.current;
-    tunnel.update(dt, speed.current, pulse + strobe + burst * 1.4 - dim * 0.9);
+      sample.beatActive && flicker.current > 0.08
+        ? flicker.current * ((1 - oscDepth) + oscDepth * Math.cos(beatAge.current * 68))
+        : 0;
+
+    const targetDropBoost = sample.beatActive
+      ? Math.min(
+          1.25,
+          (burst * 0.95 + rush * 0.3 + (sample.isBarDownbeat && sample.beatPulse > 0.5 ? 0.22 : 0)) *
+            sample.highEnergyFactor
+        )
+      : 0;
+    const boostRate = targetDropBoost > dropBoostRef.current ? 10 : 2.6;
+    dropBoostRef.current += (targetDropBoost - dropBoostRef.current) * (1 - Math.exp(-dt * boostRate));
+
+    tunnel.update(
+      dt,
+      speed.current,
+      sample.beatActive
+        ? pulse + strobe + burst * 1.4 - dim * 0.9
+        : isPlaying && !reducedMotion
+          ? 0.18
+          : 0.05,
+      dropBoostRef.current
+    );
+
+    if (bloomRef.current) {
+      bloomRef.current.intensity = baseBloom + dropBoostRef.current * 0.72;
+    }
+
     journey.update(dt, reducedMotion ? 2 : speed.current, portalColor, streakColor);
-    const targetFov = 76 + pulse * 4.5 + rush * 6 + burst * 10;
+    const targetFov = 76 + (sample.beatActive ? pulse * 4.5 + rush * 6 + burst * 10 : 0);
     fovSmooth.current += (targetFov - fovSmooth.current) * (1 - Math.exp(-dt * 12));
     if (Math.abs(camera.fov - fovSmooth.current) > 0.04) {
       camera.fov = fovSmooth.current;
@@ -262,6 +308,7 @@ export default function PartyScene({
           isPlaying={isPlaying}
           reducedMotion={reducedMotion}
           lowPerformance={lowPerformance}
+          beatSync={beatSync}
           trackId={trackId}
         />
         <EffectComposer multisampling={0}>
@@ -281,6 +328,7 @@ export default function PartyScene({
           isPlaying={isPlaying}
           reducedMotion={reducedMotion}
           lowPerformance={lowPerformance}
+          beatSync={beatSync}
           trackId={trackId}
         />
         <EffectComposer multisampling={0}>
@@ -299,7 +347,14 @@ export default function PartyScene({
       <primitive object={rings.group} />
       {!reducedMotion && <primitive object={journey.group} />}
       <EffectComposer multisampling={0}>
-        <Bloom mipmapBlur levels={4} intensity={1.85} luminanceThreshold={0.28} radius={0.78} />
+        <Bloom
+          ref={bloomRef}
+          mipmapBlur
+          levels={4}
+          intensity={baseBloom}
+          luminanceThreshold={0.28}
+          radius={0.78}
+        />
         <Vignette offset={0.25} darkness={0.68} />
       </EffectComposer>
     </>

@@ -1,4 +1,52 @@
 import * as THREE from 'three';
+import { audioEngine, type AudioFrame } from '@/utils/audioAnalyser';
+
+export interface PartyAudioSample {
+    audio: AudioFrame | null;
+    beatActive: boolean;
+    bass: number;
+    mid: number;
+    high: number;
+    beatPulse: number;
+    beatHit: boolean;
+    isBarDownbeat: boolean;
+    bpm: number;
+    energyNorm: number;
+    highEnergyFactor: number;
+    strobeScale: number;
+}
+
+/** Shared trackId-aware audio sampler and beat-sync/energy gating for all Party sub-modes. */
+export function samplePartyAudio(
+    dt: number,
+    intensity: number,
+    trackId: string | undefined,
+    isPlaying: boolean,
+    beatSync: boolean,
+    reducedMotion: boolean,
+    vibeEnergy: number,
+): PartyAudioSample {
+    const audio = beatSync ? audioEngine.sample(dt, intensity, trackId, isPlaying) : null;
+    const beatActive = isPlaying && !reducedMotion && beatSync && audio !== null;
+    const energyNorm = THREE.MathUtils.clamp((vibeEnergy - 0.68) / 0.54, 0, 1);
+    const highEnergyFactor = THREE.MathUtils.clamp((vibeEnergy - 0.85) / 0.35, 0, 1);
+    const strobeScale = beatActive ? 0.18 + 0.82 * energyNorm * energyNorm : 0;
+
+    return {
+        audio,
+        beatActive,
+        bass: beatActive && audio ? audio.bass : 0,
+        mid: beatActive && audio ? audio.mid : 0,
+        high: beatActive && audio ? audio.high : 0,
+        beatPulse: beatActive && audio ? audio.beatPulse : 0,
+        beatHit: beatActive && audio ? audio.beatHit : false,
+        isBarDownbeat: beatActive && audio ? audio.isBarDownbeat : false,
+        bpm: audio?.bpm ?? 115,
+        energyNorm,
+        highEnergyFactor,
+        strobeScale,
+    };
+}
 
 /** Turns the audio signal into stage cues. `scripted` is for simulated audio, which has no real drops. */
 export function createDirector() {

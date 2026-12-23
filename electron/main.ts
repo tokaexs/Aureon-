@@ -261,6 +261,9 @@ function createMainWindow(): void {
   mainWindow = new BrowserWindow({
     width: 1440,
     height: 900,
+    useContentSize: true,
+    frame: process.platform !== 'win32',
+    roundedCorners: process.platform !== 'win32',
     minWidth: 760,
     minHeight: 560,
     backgroundColor: '#05040a',

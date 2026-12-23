@@ -144,6 +144,7 @@ export function createTunnel(segments = 16) {
       const src = geo[(Object.keys(mats) as Key[]).indexOf(k)];
       const m = refl[i].clone();
       m.opacity = o;
+      m.userData.baseOpacity = o;
       m.userData.base = mats[k].userData.base;
       const mesh = new THREE.Mesh(src.geometry, m);
       mesh.scale.set(sx, sy, 1);
@@ -177,11 +178,11 @@ export function createTunnel(segments = 16) {
       applyColor(mats.washA, colors.washA);
       applyColor(mats.washV, colors.washB);
     },
-    update(dt: number, speed: number, pulse: number) {
+    update(dt: number, speed: number, pulse: number, reflectionBoost = 0) {
       travelled = (travelled + dt * speed) % SEG;
       group.position.z = travelled + SEG;
       const glow = Math.max(0.14, 0.38 + pulse * 1.95);
-      const washGlow = Math.max(0.18, 0.45 + pulse * 1.55);
+      const washGlow = Math.max(0.18, 0.45 + pulse * 1.55) * (1 + reflectionBoost * 0.5);
       for (const k of ['lamp', 'amber', 'violet', 'core'] as const) {
         mats[k].color.copy(mats[k].userData.base as THREE.Color).multiplyScalar(glow);
       }
@@ -190,7 +191,11 @@ export function createTunnel(segments = 16) {
       }
       group.children.forEach((c) => {
         const m = (c as THREE.Mesh).material as THREE.MeshBasicMaterial;
-        if (c.renderOrder === 2) m.color.copy(m.userData.base as THREE.Color).multiplyScalar(glow);
+        if (c.renderOrder === 2) {
+          const baseOpacity = (m.userData.baseOpacity as number) ?? m.opacity;
+          m.opacity = Math.min(0.68, baseOpacity * (1 + reflectionBoost * 0.95));
+          m.color.copy(m.userData.base as THREE.Color).multiplyScalar(glow * (1 + reflectionBoost * 0.65));
+        }
       });
     },
     dispose() {

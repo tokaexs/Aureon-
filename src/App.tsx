@@ -336,19 +336,19 @@ function CleflyricShell() {
 
   return (
     <MotionConfig reducedMotion={reducedMotion ? 'always' : 'user'}>
-      <div className="relative h-screen w-screen overflow-hidden bg-[#05040a]">
+      <div className="fixed inset-0 h-full w-full overflow-hidden bg-[#05040a]">
         <motion.main
           data-performance-mode={performanceMode}
           data-reduced-motion={reducedMotion}
           data-contrast-safe="true"
-          initial={splashActive && !reducedMotion ? { scale: 0.985, opacity: 0 } : false}
+          initial={splashActive && !reducedMotion ? { opacity: 0 } : false}
           animate={
             appRevealed || reducedMotion
-              ? { scale: 1, opacity: 1 }
-              : { scale: 0.985, opacity: 0 }
+              ? { opacity: 1 }
+              : { opacity: 0 }
           }
           transition={{ duration: 0.55, ease: [0.22, 1, 0.36, 1] }}
-          className={`relative flex h-screen w-screen overflow-hidden bg-void text-white select-none will-change-[transform,opacity] ${
+          className={`absolute inset-0 flex h-full w-full overflow-hidden bg-void text-white select-none will-change-[opacity] ${
             shouldHideHud ? 'cursor-none' : ''
           }`}
         >

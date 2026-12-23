@@ -2,6 +2,7 @@ import { useEffect, useMemo, useRef } from 'react';
 import { useFrame, useThree } from '@react-three/fiber';
 import * as THREE from 'three';
 import { ArtworkPalette } from '@/types/cleflyric';
+import { useCleflyricStore } from '@/store/useCleflyricStore';
 import { audioEngine } from '@/utils/audioAnalyser';
 
 interface SceneProps {
@@ -25,7 +26,7 @@ const AURORA_VERT = /* glsl */ `
 
 const AURORA_FRAG = /* glsl */ `
   precision highp float;
-  uniform float uTime, uAspect, uIntensity, uBeat, uSkyOpacity;
+  uniform float uTime, uAspect, uIntensity, uBeat, uBass, uSkyOpacity;
   uniform vec3 uPrimary, uSecondary, uAccent;
   varying vec2 vUv;
 
@@ -62,15 +63,16 @@ const AURORA_FRAG = /* glsl */ `
     float curtain1 = fbm(uv * 1.9 + warp * 1.6 + vec2(0.0, t * 0.4));
     float curtain2 = fbm(uv * 2.4 - warp * 1.3 + vec2(t * 0.3, -t * 0.2));
 
-    float band = exp(-pow((uv.y - (warp.x - 0.5) * 0.65) * 2.1, 2.0));
+    float bandWidth = max(1.2, 2.1 - uBass * 0.35);
+    float band = exp(-pow((uv.y - (warp.x - 0.5) * (0.65 + uBass * 0.14)) * bandWidth, 2.0));
     float mist = smoothstep(0.25, 0.85, curtain1) * (0.45 + 0.55 * band);
     float shimmer = smoothstep(0.35, 0.9, curtain2) * 0.65;
 
     vec3 deep = vec3(0.016, 0.014, 0.032);
     vec3 col = deep;
-    col += uPrimary * mist * (0.58 + uBeat * 0.28) * uIntensity;
-    col += uSecondary * shimmer * (0.44 + uBeat * 0.24) * uIntensity;
-    col += uAccent * pow(mist * shimmer, 1.3) * (0.72 + uBeat * 0.35);
+    col += uPrimary * mist * (0.58 + uBeat * 0.22 + uBass * 0.38) * uIntensity;
+    col += uSecondary * shimmer * (0.44 + uBeat * 0.18 + uBass * 0.30) * uIntensity;
+    col += uAccent * pow(mist * shimmer, 1.3) * (0.72 + uBeat * 0.25 + uBass * 0.42);
 
     // Gentle vignette toward edges
     float edge = smoothstep(1.35, 0.2, length(uv * vec2(0.75, 1.0)));
@@ -84,7 +86,7 @@ const AURORA_FRAG = /* glsl */ `
 
 // Translucent silk aurora ribbon with longitudinal & Fresnel fade
 const RIBBON_VERT = /* glsl */ `
-  uniform float uTime, uBeat;
+  uniform float uTime, uBeat, uMid;
   varying vec2 vUv;
   varying vec3 vNormal;
   varying vec3 vViewDir;
@@ -93,8 +95,8 @@ const RIBBON_VERT = /* glsl */ `
     vec3 pos = position;
     float wave = sin(pos.x * 0.85 + uTime * 0.65) * 0.38
                + cos(pos.x * 1.4 - uTime * 0.45) * 0.18;
-    pos.y += wave * (1.0 + uBeat * 0.35);
-    pos.z += cos(pos.x * 0.7 + uTime * 0.5) * 0.25;
+    pos.y += wave * (1.0 + uBeat * 0.2 + uMid * 0.65);
+    pos.z += cos(pos.x * 0.7 + uTime * 0.5) * (0.25 + uMid * 0.22);
     vec4 mvPos = modelViewMatrix * vec4(pos, 1.0);
     vNormal = normalize(normalMatrix * normal);
     vViewDir = normalize(-mvPos.xyz);
@@ -105,7 +107,7 @@ const RIBBON_VERT = /* glsl */ `
 const RIBBON_FRAG = /* glsl */ `
   precision highp float;
   uniform vec3 uPrimary, uSecondary, uAccent;
-  uniform float uTime, uBeat;
+  uniform float uTime, uBeat, uMid;
   varying vec2 vUv;
   varying vec3 vNormal;
   varying vec3 vViewDir;
@@ -116,8 +118,8 @@ const RIBBON_FRAG = /* glsl */ `
     float fresnel = pow(1.0 - abs(dot(normalize(vNormal), normalize(vViewDir))), 1.6);
     vec3 col = mix(uPrimary, uAccent, 0.5 + 0.5 * sin(vUv.x * 4.5 - uTime * 0.5));
     col = mix(col, uSecondary, 0.35 + 0.35 * cos(vUv.y * 3.14));
-    float alpha = edgeX * edgeY * (0.12 + fresnel * 0.28) * (0.9 + uBeat * 0.45);
-    gl_FragColor = vec4(col * (1.1 + uBeat * 0.35), alpha);
+    float alpha = edgeX * edgeY * (0.12 + fresnel * 0.28) * (0.9 + uBeat * 0.28 + uMid * 0.42);
+    gl_FragColor = vec4(col * (1.1 + uBeat * 0.22 + uMid * 0.38), alpha);
     #include <colorspace_fragment>
   }
 `;
@@ -125,7 +127,7 @@ const RIBBON_FRAG = /* glsl */ `
 // Soft out-of-focus bioluminescent bokeh orbs & dust motes
 const ORB_VERT = /* glsl */ `
   attribute float aSize, aPhase, aMix;
-  uniform float uTime, uPixelRatio, uBeat;
+  uniform float uTime, uPixelRatio, uBeat, uHigh;
   varying float vPhase, vMix;
   void main() {
     vPhase = aPhase;
@@ -134,7 +136,8 @@ const ORB_VERT = /* glsl */ `
     pos.y += sin(uTime * 0.35 + aPhase * 6.2831) * 0.32;
     pos.x += cos(uTime * 0.24 + aPhase * 6.2831) * 0.24;
     vec4 mvPos = modelViewMatrix * vec4(pos, 1.0);
-    float pulse = 1.0 + uBeat * 0.22;
+    float twinkle = 0.5 + 0.5 * sin(uTime * 3.4 + aPhase * 18.8495);
+    float pulse = 1.0 + uBeat * 0.16 + uHigh * (0.18 + 0.28 * twinkle);
     gl_PointSize = clamp(aSize * pulse * uPixelRatio / max(1.0, -mvPos.z * 0.35), 2.0, 96.0);
     gl_Position = projectionMatrix * mvPos;
   }
@@ -143,7 +146,7 @@ const ORB_VERT = /* glsl */ `
 const ORB_FRAG = /* glsl */ `
   precision highp float;
   uniform vec3 uPrimary, uSecondary, uAccent;
-  uniform float uTime, uAlphaScale, uBeat;
+  uniform float uTime, uAlphaScale, uBeat, uHigh;
   varying float vPhase, vMix;
 
   void main() {
@@ -152,10 +155,12 @@ const ORB_FRAG = /* glsl */ `
     float glow = exp(-r * r * 3.2);
     float core = smoothstep(0.55, 0.0, r) * 0.45;
     float breathe = 0.72 + 0.28 * sin(uTime * 0.8 + vPhase * 6.2831);
+    float twinkle = 0.5 + 0.5 * sin(uTime * 3.4 + vPhase * 18.8495);
+    float sparkle = 1.0 + uHigh * (0.25 + 0.65 * twinkle);
     vec3 col = mix(uPrimary, uAccent, vMix);
     col = mix(col, uSecondary, 0.35 * sin(vPhase * 12.0));
-    float alpha = (glow * 0.55 + core) * breathe * uAlphaScale * (1.0 + uBeat * 0.3);
-    gl_FragColor = vec4(col * 1.15, alpha);
+    float alpha = (glow * 0.55 + core * (1.0 + uHigh * 0.45 * twinkle)) * breathe * uAlphaScale * (1.0 + uBeat * 0.2) * sparkle;
+    gl_FragColor = vec4(col * (1.15 + uHigh * 0.35 * twinkle), alpha);
     #include <colorspace_fragment>
   }
 `;
@@ -181,9 +186,17 @@ export default function AmbientScene({
   hasVideoBackdrop = false,
 }: SceneProps) {
   const { camera, size } = useThree();
+  const trackId = useCleflyricStore((s) => s.playback.track?.id);
+  const animationIntensity = useCleflyricStore((s) => s.settings.animationIntensity);
   const phaseRef = useRef(0);
   const motionRef = useRef(0.4);
   const beatSmoothRef = useRef(0);
+  const bassSmoothRef = useRef(0);
+  const midSmoothRef = useRef(0);
+  const highSmoothRef = useRef(0);
+  const downbeatImpulseRef = useRef(0);
+  const camBreathRef = useRef(0);
+  const lastDownbeatBeatRef = useRef(-1);
 
   const primaryCol = useMemo(() => new THREE.Color(palette.primary), [palette.primary]);
   const secondaryCol = useMemo(() => new THREE.Color(palette.secondary), [palette.secondary]);
@@ -197,14 +210,37 @@ export default function AmbientScene({
       uSecondary: { value: new THREE.Color(palette.secondary) },
       uAccent: { value: new THREE.Color(palette.accent) },
     };
+    const uHigh = { value: 0 };
     return {
-      sky: { ...shared, uAspect: { value: 1 }, uIntensity: { value: 1 }, uSkyOpacity: { value: hasVideoBackdrop ? 0 : 1 } },
-      ribbon: shared,
-      bokeh: { ...shared, uPixelRatio: { value: 1 }, uAlphaScale: { value: 0.32 } },
-      dust: { ...shared, uPixelRatio: { value: 1 }, uAlphaScale: { value: 0.65 } },
+      sky: {
+        ...shared,
+        uBass: { value: 0 },
+        uAspect: { value: 1 },
+        uIntensity: { value: 1 },
+        uSkyOpacity: { value: hasVideoBackdrop ? 0 : 1 },
+      },
+      ribbon: { ...shared, uMid: { value: 0 } },
+      bokeh: { ...shared, uHigh, uPixelRatio: { value: 1 }, uAlphaScale: { value: 0.32 } },
+      dust: { ...shared, uHigh, uPixelRatio: { value: 1 }, uAlphaScale: { value: 0.65 } },
     };
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
+
+  useEffect(() => {
+    lastDownbeatBeatRef.current = -1;
+  }, [trackId, isPlaying, beatSync]);
+
+  useEffect(() => {
+    if (!reducedMotion) return;
+    downbeatImpulseRef.current = 0;
+    camBreathRef.current = 0;
+    camera.position.z = 6.2;
+    const persp = camera as THREE.PerspectiveCamera;
+    if (persp.isPerspectiveCamera && Math.abs(persp.fov - 48) > 0.004) {
+      persp.fov = 48;
+      persp.updateProjectionMatrix();
+    }
+  }, [reducedMotion, camera]);
 
   useEffect(() => {
     U.sky.uPrimary.value.copy(primaryCol);
@@ -254,10 +290,37 @@ export default function AmbientScene({
 
   useFrame((state, delta) => {
     const dt = Math.min(delta, 0.05);
-    const audio = beatSync ? audioEngine.sample(dt, intensity, undefined, isPlaying) : null;
-    const targetBeat = reducedMotion || !audio ? 0 : audio.beatPulse * 0.75 + audio.bass * 0.25;
+    const animScale = Math.min(1.5, Math.max(0.25, animationIntensity));
+    const audio = beatSync ? audioEngine.sample(dt, intensity, trackId, isPlaying) : null;
+    const reactive = beatSync && !reducedMotion && Boolean(audio);
+
+    const targetBeat = reactive && audio ? (audio.beatPulse * 0.75 + audio.bass * 0.25) * animScale : 0;
+    const targetBass = reactive && audio ? audio.bass * animScale : 0;
+    const targetMid = reactive && audio ? audio.mid * animScale : 0;
+    const targetHigh = reactive && audio ? audio.high * animScale : 0;
+
     beatSmoothRef.current = THREE.MathUtils.lerp(beatSmoothRef.current, targetBeat, 1 - Math.exp(-6 * dt));
+    bassSmoothRef.current = THREE.MathUtils.lerp(bassSmoothRef.current, targetBass, 1 - Math.exp(-5.2 * dt));
+    midSmoothRef.current = THREE.MathUtils.lerp(midSmoothRef.current, targetMid, 1 - Math.exp(-7.5 * dt));
+    highSmoothRef.current = THREE.MathUtils.lerp(highSmoothRef.current, targetHigh, 1 - Math.exp(-10 * dt));
+
     const bp = beatSmoothRef.current;
+
+    if (reactive && audio && isPlaying) {
+      if (audio.isBarDownbeat && audio.beatIndex !== lastDownbeatBeatRef.current) {
+        lastDownbeatBeatRef.current = audio.beatIndex;
+        downbeatImpulseRef.current = 1;
+      } else {
+        downbeatImpulseRef.current *= Math.exp(-3.4 * dt);
+        if (downbeatImpulseRef.current < 0.001) downbeatImpulseRef.current = 0;
+      }
+    } else {
+      downbeatImpulseRef.current *= Math.exp(-3.4 * dt);
+      if (downbeatImpulseRef.current < 0.001) downbeatImpulseRef.current = 0;
+    }
+
+    const targetBreath = reducedMotion || !beatSync ? 0 : downbeatImpulseRef.current * animScale;
+    camBreathRef.current = THREE.MathUtils.lerp(camBreathRef.current, targetBreath, 1 - Math.exp(-5.5 * dt));
 
     const targetMotion = reducedMotion ? 0.12 : (isPlaying ? 0.75 : 0.32) * intensity * (1 + bp * 0.22);
     const damp = 1 - Math.exp(-2.2 * dt);
@@ -269,6 +332,9 @@ export default function AmbientScene({
 
     U.sky.uTime.value = p;
     U.sky.uBeat.value = bp;
+    U.sky.uBass.value = bassSmoothRef.current;
+    U.ribbon.uMid.value = midSmoothRef.current;
+    U.bokeh.uHigh.value = highSmoothRef.current;
     U.sky.uAspect.value = size.width / size.height;
     U.sky.uIntensity.value = 0.85 + 0.35 * intensity;
     U.sky.uPrimary.value.lerp(primaryCol, damp * 0.4);
@@ -279,8 +345,18 @@ export default function AmbientScene({
 
     if (!reducedMotion) {
       const camDamp = 1 - Math.exp(-2.5 * dt);
+      const breath = camBreathRef.current;
       camera.position.x = THREE.MathUtils.lerp(camera.position.x, Math.sin(p * 0.1) * 0.16, camDamp);
       camera.position.y = THREE.MathUtils.lerp(camera.position.y, Math.cos(p * 0.08) * 0.1, camDamp);
+      camera.position.z = THREE.MathUtils.lerp(camera.position.z, 6.2 - breath * 0.22, camDamp);
+      const persp = camera as THREE.PerspectiveCamera;
+      if (persp.isPerspectiveCamera) {
+        const nextFov = THREE.MathUtils.lerp(persp.fov, 48 - breath * 1.15, camDamp);
+        if (Math.abs(persp.fov - nextFov) > 0.004) {
+          persp.fov = nextFov;
+          persp.updateProjectionMatrix();
+        }
+      }
       camera.lookAt(0, 0, 0);
     }
   });

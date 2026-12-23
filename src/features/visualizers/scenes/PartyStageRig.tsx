@@ -3,8 +3,8 @@ import { useFrame, useThree } from '@react-three/fiber';
 import * as THREE from 'three';
 import { useCleflyricStore } from '@/store/useCleflyricStore';
 import { ArtworkPalette } from '@/types/cleflyric';
-import { audioEngine } from '@/utils/audioAnalyser';
 import { getSongThemeProfile } from '@/utils/songThemeProfile';
+import { samplePartyAudio } from './choreo';
 
 interface StageRigProps {
   palette?: ArtworkPalette;
@@ -12,6 +12,7 @@ interface StageRigProps {
   isPlaying: boolean;
   reducedMotion: boolean;
   lowPerformance: boolean;
+  beatSync?: boolean;
   trackId?: string;
 }
 
@@ -91,6 +92,7 @@ export function PartyStageRig({
   intensity,
   isPlaying,
   reducedMotion,
+  beatSync = true,
   trackId,
 }: StageRigProps) {
   const { camera, viewport } = useThree();
@@ -189,8 +191,8 @@ export function PartyStageRig({
   useFrame(({ clock }, delta) => {
     const dt = Math.min(delta, 0.05);
     const t = clock.elapsedTime;
-    const a = audioEngine.sample(dt, intensity, trackId, isPlaying);
-    const active = isPlaying && !reducedMotion;
+    const sample = samplePartyAudio(dt, intensity, trackId, isPlaying, beatSync, reducedMotion, vibeEnergy);
+    const moving = isPlaying && !reducedMotion;
 
     const ck = Math.min(1, dt * 3.0);
     curMain.current.lerp(targetMain, ck);
@@ -199,19 +201,23 @@ export function PartyStageRig({
     const elapsed = t + timeSeedRef.current;
     uniforms.uMain.value.copy(curMain.current);
     uniforms.uAccent.value.copy(curAccent.current);
-    uniforms.uBass.value = active ? a.bass : 0.1;
-    uniforms.uBeat.value = active ? a.beatPulse : 0;
-    uniforms.uTime.value = elapsed * (active ? 1 : 0.28);
+    uniforms.uBass.value = sample.beatActive ? sample.bass * (0.45 + 0.55 * sample.energyNorm) : moving ? 0.14 : 0.08;
+    uniforms.uBeat.value = sample.beatActive ? sample.beatPulse * sample.strobeScale : 0;
+    uniforms.uTime.value = elapsed * (moving ? 1 : 0.28);
 
-    cloudUniforms.uTime.value = elapsed * (reducedMotion ? 0.12 : active ? 0.78 : 0.3);
-    cloudUniforms.uBass.value = active ? a.bass : 0.1;
+    cloudUniforms.uTime.value = elapsed * (reducedMotion ? 0.12 : moving ? 0.78 : 0.3);
+    cloudUniforms.uBass.value = sample.beatActive ? sample.bass * (0.5 + 0.5 * sample.energyNorm) : moving ? 0.14 : 0.08;
     cloudUniforms.uMain.value.copy(curMain.current);
     cloudUniforms.uAccent.value.copy(curAccent.current);
     // Keep the exact original vivid magenta/pink look on party-prism when left idle
     uniforms.uUseNative.value = themePreset === 'party-prism' ? 0.22 : 0.0;
 
     // Non-repeating evolving DMX choreography (3 incommensurate rates + shifting scene cues)
-    const rate = active ? 0.85 + Math.min(0.6, a.bpm / 180) : 0.25;
+    const rate = !moving
+      ? 0.25
+      : sample.beatActive
+        ? 0.85 + Math.min(0.6, sample.bpm / 180)
+        : 0.9;
     const ct = elapsed * rate;
     const sceneCross = Math.sin(elapsed * 0.137) * 0.5 + 0.5;
     const asymWave = Math.cos(elapsed * 0.219) * 0.14;
@@ -232,7 +238,9 @@ export function PartyStageRig({
       const lead = 0.72 + 0.28 * Math.sin(elapsed * (0.43 + i * 0.11) + b.phase);
       bm.uniforms.uColor.value.copy(b.channel === 'main' ? curMain.current : curAccent.current);
       bm.uniforms.uIntensity.value =
-        (0.24 + a.bass * 0.16 + a.beatPulse * 0.08) * lead * (0.78 + 0.22 * intensity);
+        (0.24 + sample.bass * 0.16 * (0.45 + 0.55 * sample.energyNorm) + sample.beatPulse * 0.08 * sample.strobeScale) *
+        lead *
+        (0.78 + 0.22 * intensity);
     });
   });
 

@@ -222,7 +222,7 @@ export const VisualEngine = memo(function VisualEngine({
   }, [activeMode, hogwartsHouse.bgBottom, hogwartsHouse.bgMid, hogwartsHouse.bgTop, palette.accent, palette.primary, palette.secondary]);
 
   return (
-    <div className={`relative w-full h-full overflow-hidden bg-void ${className}`}>
+    <div className={`absolute inset-0 h-full w-full overflow-hidden bg-void ${className}`}>
       {isCustomStageTheme && (!isActive || !isVisible) ? (
         <div className="pointer-events-none absolute inset-0" style={{ background: backdropGradient }} />
       ) : isCustomStageTheme ? (
@@ -283,7 +283,7 @@ export const VisualEngine = memo(function VisualEngine({
             frameloop={renderActive ? 'always' : 'never'}
             camera={CAMERA_CONFIG}
             gl={glConfig}
-            className="absolute inset-0"
+            className="visual-engine-canvas absolute inset-0 block h-full w-full border-0 p-0 m-0"
           >
             <InvalidateOnActivation active={renderActive} />
             <CameraModeReset activeMode={activeMode} />
