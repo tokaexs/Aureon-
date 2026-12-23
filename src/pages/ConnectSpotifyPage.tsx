@@ -105,7 +105,7 @@ export function ConnectSpotifyPage({ onConnected }: ConnectSpotifyPageProps) {
   };
 
   return (
-    <section className="relative z-10 flex h-full w-full flex-col items-center px-6 pt-6 pb-16 overflow-y-auto">
+    <section className="relative z-10 flex h-full w-full flex-col items-center px-6 pt-6 pb-16 overflow-x-hidden overflow-y-auto">
       <motion.div
         initial={{ opacity: 0, y: 14, scale: 0.985 }}
         animate={{ opacity: 1, y: 0, scale: 1 }}

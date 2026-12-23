@@ -235,7 +235,10 @@ export const ParticleDissolveStage = memo(function ParticleDissolveStage() {
   const particleDensity = useCleflyricStore((s) => s.particleDensity);
   const reducedMotion = useCleflyricStore((s) => s.settings.reducedMotion);
   const performanceMode = useCleflyricStore((s) => s.settings.performanceMode);
+  const animationIntensity = useCleflyricStore((s) => s.settings.animationIntensity);
+  const metadataReactivity = useCleflyricStore((s) => s.settings.metadataReactivity);
   const isPlaying = useCleflyricStore((s) => s.playback.isPlaying);
+  const effectiveIntensity = reducedMotion ? 0 : animationIntensity * (metadataReactivity === 'calm' ? 0.6 : 1);
 
   const profile = useMemo(
     () => getSongThemeProfile(track?.id, vibeEnergy),
@@ -518,9 +521,9 @@ export const ParticleDissolveStage = memo(function ParticleDissolveStage() {
       morphTimer += dt;
 
       const audio = beatSync ? audioEngine.sample(dt, vibeEnergy, track?.id, isPlaying) : null;
-      const bp = reducedMotion || !audio ? 0 : audio.beatPulse * 0.7 + audio.bass * 0.3;
-      const highE = reducedMotion || !audio ? 0 : audio.high;
-      t += dt * (reducedMotion ? 0.14 : 1 + bp * 0.72);
+      const bp = reducedMotion || !audio ? 0 : (audio.beatPulse * 0.7 + audio.bass * 0.3) * effectiveIntensity;
+      const highE = reducedMotion || !audio ? 0 : audio.high * effectiveIntensity;
+      t += dt * (reducedMotion ? 0.14 : (1 + bp * 0.72) * Math.max(0.25, effectiveIntensity));
 
       const cx = w * 0.5;
       const cy = h * 0.5;
@@ -895,7 +898,7 @@ export const ParticleDissolveStage = memo(function ParticleDissolveStage() {
       document.removeEventListener('visibilitychange', onVisibility);
       ro.disconnect();
     };
-  }, [palette.primary, palette.accent, vibeEnergy, track, isPlaying, beatSync, particleDensity, reducedMotion, performanceMode, profile]);
+  }, [palette.primary, palette.accent, vibeEnergy, track, isPlaying, beatSync, particleDensity, reducedMotion, performanceMode, effectiveIntensity, profile]);
 
   return (
     <div className="relative h-full w-full overflow-hidden bg-[#04050e] select-none">

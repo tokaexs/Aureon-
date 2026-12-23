@@ -172,6 +172,8 @@ export const PeriodicTableStage = memo(function PeriodicTableStage() {
   const beatSync = useCleflyricStore((s) => s.beatSync);
   const reducedMotion = useCleflyricStore((s) => s.settings.reducedMotion);
   const performanceMode = useCleflyricStore((s) => s.settings.performanceMode);
+  const animationIntensity = useCleflyricStore((s) => s.settings.animationIntensity);
+  const metadataReactivity = useCleflyricStore((s) => s.settings.metadataReactivity);
   const isPlaying = useCleflyricStore((s) => s.playback.isPlaying);
   const hideHud = useCleflyricStore(selectShouldHideFullscreenHud);
   const subMode = useCleflyricStore((s) => s.elementsSubMode);
@@ -280,6 +282,7 @@ export const PeriodicTableStage = memo(function PeriodicTableStage() {
     isPlaying,
     trackId: track?.id,
     subMode,
+    effectiveIntensity: reducedMotion ? 0 : animationIntensity * (metadataReactivity === 'calm' ? 0.6 : 1),
   });
   liveRef.current = {
     primaryRgb: primaryRgbTarget,
@@ -291,6 +294,7 @@ export const PeriodicTableStage = memo(function PeriodicTableStage() {
     isPlaying,
     trackId: track?.id,
     subMode,
+    effectiveIntensity: reducedMotion ? 0 : animationIntensity * (metadataReactivity === 'calm' ? 0.6 : 1),
   };
 
   useEffect(() => {
@@ -437,14 +441,15 @@ export const PeriodicTableStage = memo(function PeriodicTableStage() {
       const bass = sample ? sample.bass : 0;
       const midE = sample ? sample.mid : 0;
       const highE = sample ? sample.high : 0;
+      const intensity = liveRef.current.effectiveIntensity;
       const bp =
         playing && !rm && syncOn
           ? Math.min(
-              1,
+              1.4,
               Math.max(
                 sample ? sample.beatPulse * 0.72 + sample.bass * 0.28 : 0,
                 starBeat ? starBeat.beatPulse * (starBeat.isBarDownbeat ? 1.0 : 0.82) : 0
-              )
+              ) * Math.max(0.25, intensity)
             )
           : 0;
 

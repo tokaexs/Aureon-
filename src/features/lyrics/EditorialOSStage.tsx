@@ -176,7 +176,11 @@ export const EditorialOSStage = memo(function EditorialOSStage() {
   const palette = useCleflyricStore((s) => s.palette);
   const vibe = useCleflyricStore((s) => s.vibe);
   const reducedMotion = useCleflyricStore((s) => s.settings.reducedMotion);
+  const performanceMode = useCleflyricStore((s) => s.settings.performanceMode);
+  const animationIntensity = useCleflyricStore((s) => s.settings.animationIntensity);
+  const metadataReactivity = useCleflyricStore((s) => s.settings.metadataReactivity);
   const hideHud = useCleflyricStore(selectShouldHideFullscreenHud);
+  const effectiveIntensity = reducedMotion ? 0 : animationIntensity * (metadataReactivity === 'calm' ? 0.6 : 1);
 
   const displayLines = useMemo<TimedLine[]>(() => {
     if (lines.length > 0) return lines;
@@ -258,15 +262,15 @@ export const EditorialOSStage = memo(function EditorialOSStage() {
         <motion.div
           key={`editorial-${activeScene}-${effectiveIdx}`}
           initial={
-            reducedMotion
+            reducedMotion || performanceMode === 'low'
               ? { opacity: 0 }
               : {
                   opacity: 0,
-                  x: cam.inX,
-                  y: cam.inY,
-                  scale: cam.inScale,
-                  rotateY: cam.inRotY,
-                  rotateX: cam.inRotX,
+                  x: cam.inX * Math.max(0.25, effectiveIntensity),
+                  y: cam.inY * Math.max(0.25, effectiveIntensity),
+                  scale: 1 + (cam.inScale - 1) * Math.max(0.25, effectiveIntensity),
+                  rotateY: cam.inRotY * Math.max(0.25, effectiveIntensity),
+                  rotateX: cam.inRotX * Math.max(0.25, effectiveIntensity),
                 }
           }
           animate={{ opacity: 1, x: 0, y: 0, scale: 1, rotateY: 0, rotateX: 0 }}

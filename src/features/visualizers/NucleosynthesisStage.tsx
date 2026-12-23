@@ -1063,7 +1063,10 @@ export const NucleosynthesisStage = memo(function NucleosynthesisStage() {
   const isPlaying = useCleflyricStore((s) => s.playback.isPlaying);
   const performanceMode = useCleflyricStore((s) => s.settings.performanceMode);
   const reducedMotion = useCleflyricStore((s) => s.settings.reducedMotion);
+  const animationIntensity = useCleflyricStore((s) => s.settings.animationIntensity);
+  const metadataReactivity = useCleflyricStore((s) => s.settings.metadataReactivity);
   const beatSync = useCleflyricStore((s) => s.beatSync);
+  const effectiveIntensity = reducedMotion ? 0 : animationIntensity * (metadataReactivity === 'calm' ? 0.6 : 1);
   const lyricOffsetMs = useCleflyricStore((s) => s.lyricOffsetMs);
   const hideHud = useCleflyricStore(selectShouldHideFullscreenHud);
 
@@ -1233,10 +1236,10 @@ export const NucleosynthesisStage = memo(function NucleosynthesisStage() {
 
       if (enteredLive || newWordCrystallized) {
         live.lastWordTriggerId = evalRes.wordIndex;
-        live.wordPulse = 1.0;
+        live.wordPulse = Math.max(0.35, Math.min(1.4, effectiveIntensity));
         if (!reducedMotion) {
           live.shockRadius = 0.04;
-          const baseStrength = performanceMode === 'low' ? 0.55 : 0.92;
+          const baseStrength = (performanceMode === 'low' ? 0.55 : 0.92) * Math.max(0.25, Math.min(1.35, effectiveIntensity));
           live.shockStrength =
             evalRes.word?.pacing === 'quick' ? baseStrength * 0.68 : baseStrength;
         }
@@ -1323,6 +1326,7 @@ export const NucleosynthesisStage = memo(function NucleosynthesisStage() {
     beatSync,
     reducedMotion,
     performanceMode,
+    effectiveIntensity,
   ]);
 
   const activeWord = activeWordIndex >= 0 ? timeline.words[activeWordIndex] ?? null : null;

@@ -161,6 +161,8 @@ export const OrbitKineticStage = memo(function OrbitKineticStage() {
   const palette = useCleflyricStore((s) => s.palette);
   const vibe = useCleflyricStore((s) => s.vibe);
   const reducedMotion = useCleflyricStore((s) => s.settings.reducedMotion);
+  const performanceMode = useCleflyricStore((s) => s.settings.performanceMode);
+  const effectiveReducedMotion = reducedMotion || performanceMode === 'low';
   const hideHud = useCleflyricStore(selectShouldHideFullscreenHud);
 
   const watermarkRef = useRef<HTMLDivElement | null>(null);
@@ -253,7 +255,7 @@ export const OrbitKineticStage = memo(function OrbitKineticStage() {
     displayLinesLength: displayLines.length,
     hasLyrics: lines.length > 0,
     totalTrackSpan,
-    reducedMotion,
+    reducedMotion: effectiveReducedMotion,
     formation,
   });
   liveLoopRef.current = {
@@ -266,7 +268,7 @@ export const OrbitKineticStage = memo(function OrbitKineticStage() {
     displayLinesLength: displayLines.length,
     hasLyrics: lines.length > 0,
     totalTrackSpan,
-    reducedMotion,
+    reducedMotion: effectiveReducedMotion,
     formation,
   };
 

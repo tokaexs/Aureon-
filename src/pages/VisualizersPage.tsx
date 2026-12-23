@@ -59,7 +59,7 @@ export function VisualizersPage() {
   };
 
   return (
-    <section className="relative z-10 h-full w-full overflow-y-auto px-4 sm:px-6 lg:px-10 xl:px-16 pt-5 pb-48">
+    <section className="relative z-10 h-full w-full overflow-x-hidden overflow-y-auto px-4 sm:px-6 lg:px-10 xl:px-16 pt-5 pb-48">
       <div className="mx-auto max-w-5xl">
         <div className="mb-8">
           <p className="text-xs font-medium uppercase tracking-[0.3em] text-violet-glow mb-2">

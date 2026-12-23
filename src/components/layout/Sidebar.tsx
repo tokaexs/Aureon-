@@ -6,6 +6,7 @@ import {
   Home,
   Layers,
   ListMusic,
+  MicVocal,
   PanelLeftClose,
   PanelLeftOpen,
   Plus,
@@ -25,6 +26,7 @@ const PRIMARY_NAV: Array<{
 }> = [
   { id: 'welcome', label: 'Home', icon: Home },
   { id: 'now-playing', label: 'Now Playing', icon: Disc3 },
+  { id: 'lyrics', label: 'Lyrics', icon: MicVocal },
   { id: 'visualizers', label: 'Visualizers', icon: Layers },
   { id: 'playlists', label: 'Playlists', icon: ListMusic },
   { id: 'recently-played', label: 'Recently Played', icon: Clock },
@@ -207,6 +209,25 @@ export function Sidebar() {
                     </button>
                   );
                 })}
+                {playlists.length > 4 && (
+                  <button
+                    type="button"
+                    onClick={() => setRoute('playlists')}
+                    title={sidebarCollapsed ? `View all playlists (+${playlists.length - 4})` : undefined}
+                    className={`mt-1 flex w-full items-center rounded-xl py-1.5 text-[11px] font-medium text-white/55 hover:bg-white/[0.06] hover:text-white transition-colors ${
+                      sidebarCollapsed ? 'justify-center px-0' : 'justify-between px-2.5'
+                    }`}
+                  >
+                    {sidebarCollapsed ? (
+                      <span>+{playlists.length - 4}</span>
+                    ) : (
+                      <>
+                        <span>View all</span>
+                        <span className="text-white/40 tabular-nums">+{playlists.length - 4}</span>
+                      </>
+                    )}
+                  </button>
+                )}
               </div>
             </div>
           </div>

@@ -170,7 +170,11 @@ export const WatercolorSplashStage = memo(function WatercolorSplashStage() {
   const themePreset = useCleflyricStore((s) => s.settings.themePreset);
   const beatSync = useCleflyricStore((s) => s.beatSync);
   const reducedMotion = useCleflyricStore((s) => s.settings.reducedMotion);
+  const performanceMode = useCleflyricStore((s) => s.settings.performanceMode);
+  const animationIntensity = useCleflyricStore((s) => s.settings.animationIntensity);
+  const metadataReactivity = useCleflyricStore((s) => s.settings.metadataReactivity);
   const isPlaying = useCleflyricStore((s) => s.playback.isPlaying);
+  const effectiveIntensity = reducedMotion ? 0 : animationIntensity * (metadataReactivity === 'calm' ? 0.6 : 1);
 
   const profile = useMemo(
     () => getSongThemeProfile(track?.id, vibeEnergy),
@@ -220,12 +224,13 @@ export const WatercolorSplashStage = memo(function WatercolorSplashStage() {
 
     let w = canvas.clientWidth || 1200;
     let h = canvas.clientHeight || 720;
-    let dpr = 0.65;
+    const dprScale = performanceMode === 'low' ? 0.5 : performanceMode === 'balanced' ? 0.62 : 0.72;
+    let dpr = dprScale;
 
     const resize = () => {
       w = canvas.clientWidth || 1200;
       h = canvas.clientHeight || 720;
-      dpr = 0.65;
+      dpr = dprScale;
       canvas.width = Math.round(w * dpr);
       canvas.height = Math.round(h * dpr);
     };
@@ -328,8 +333,8 @@ export const WatercolorSplashStage = memo(function WatercolorSplashStage() {
           stampSize,
         });
       }
-      if (washes.length > 12) {
-        washes.splice(0, washes.length - 12);
+      if (washes.length > (performanceMode === 'low' ? 7 : 12)) {
+        washes.splice(0, washes.length - (performanceMode === 'low' ? 7 : 12));
       }
 
       // Crisp radial paint droplets & fine mist reacting to lyric speed
@@ -390,8 +395,11 @@ export const WatercolorSplashStage = memo(function WatercolorSplashStage() {
     let rafId = 0;
     let lastNow = performance.now();
     let t = 0;
+    let hidden = typeof document !== 'undefined' && document.visibilityState === 'hidden';
 
     const frame = (now: number) => {
+      rafId = 0;
+      if (hidden) return;
       const dt = Math.min(0.05, (now - lastNow) / 1000);
       lastNow = now;
       const spd = speedRef.current;
@@ -402,8 +410,8 @@ export const WatercolorSplashStage = memo(function WatercolorSplashStage() {
       }
 
       const audio = beatSync ? audioEngine.sample(dt, vibeEnergy, track?.id, isPlaying) : null;
-      const bp = reducedMotion || !audio ? 0 : audio.beatPulse * 0.6 + audio.bass * 0.25;
-      t += dt * (reducedMotion ? 0.1 : 0.45 * spd);
+      const bp = reducedMotion || !audio ? 0 : (audio.beatPulse * 0.6 + audio.bass * 0.25) * effectiveIntensity;
+      t += dt * (reducedMotion ? 0.1 : 0.45 * spd * Math.max(0.25, effectiveIntensity));
 
       ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
       ctx.fillStyle = paperPattern || paperBaseHex;
@@ -474,12 +482,29 @@ export const WatercolorSplashStage = memo(function WatercolorSplashStage() {
       rafId = requestAnimationFrame(frame);
     };
 
-    rafId = requestAnimationFrame(frame);
+    const startLoop = () => {
+      if (!rafId && !hidden) {
+        lastNow = performance.now();
+        rafId = requestAnimationFrame(frame);
+      }
+    };
+    const onVisibility = () => {
+      hidden = document.visibilityState === 'hidden';
+      if (hidden && rafId) {
+        cancelAnimationFrame(rafId);
+        rafId = 0;
+      } else {
+        startLoop();
+      }
+    };
+    document.addEventListener('visibilitychange', onVisibility);
+    startLoop();
     return () => {
       if (rafId) cancelAnimationFrame(rafId);
+      document.removeEventListener('visibilitychange', onVisibility);
       ro.disconnect();
     };
-  }, [palette.primary, palette.secondary, palette.accent, vibeEnergy, resolvedMood, track?.id, isPlaying, beatSync, reducedMotion, profile]);
+  }, [palette.primary, palette.secondary, palette.accent, vibeEnergy, resolvedMood, track?.id, isPlaying, beatSync, reducedMotion, performanceMode, effectiveIntensity, profile]);
 
   const activeLine = lyrics?.lines[activeIndex];
 

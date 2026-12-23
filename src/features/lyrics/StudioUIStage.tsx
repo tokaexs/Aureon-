@@ -53,7 +53,12 @@ export const StudioUIStage = memo(function StudioUIStage() {
   const palette = useCleflyricStore((s) => s.palette);
   const vibe = useCleflyricStore((s) => s.vibe);
   const reducedMotion = useCleflyricStore((s) => s.settings.reducedMotion);
+  const performanceMode = useCleflyricStore((s) => s.settings.performanceMode);
+  const animationIntensity = useCleflyricStore((s) => s.settings.animationIntensity);
+  const metadataReactivity = useCleflyricStore((s) => s.settings.metadataReactivity);
   const hideHud = useCleflyricStore(selectShouldHideFullscreenHud);
+  const calm = reducedMotion || performanceMode === 'low';
+  const motionScale = calm ? 0 : animationIntensity * (metadataReactivity === 'calm' ? 0.6 : 1);
 
   const displayLines = useMemo<TimedLine[]>(() => {
     if (lines.length > 0) return lines;
@@ -151,10 +156,10 @@ export const StudioUIStage = memo(function StudioUIStage() {
       <AnimatePresence mode="wait">
         <motion.div
           key={`studio-${activeScene}-${effectiveIdx}`}
-          initial={reducedMotion ? { opacity: 0 } : { opacity: 0, scale: 0.975, y: 10 }}
+          initial={calm ? { opacity: 0 } : { opacity: 0, scale: 1 - 0.025 * motionScale, y: 10 * motionScale }}
           animate={{ opacity: 1, scale: 1, y: 0 }}
-          exit={reducedMotion ? { opacity: 0 } : { opacity: 0, scale: 1.02, y: -10 }}
-          transition={{ duration: reducedMotion ? 0.16 : 0.28, ease: [0.22, 1, 0.36, 1] }}
+          exit={calm ? { opacity: 0 } : { opacity: 0, scale: 1 + 0.02 * motionScale, y: -10 * motionScale }}
+          transition={{ duration: calm ? 0.16 : 0.28, ease: [0.22, 1, 0.36, 1] }}
           onClick={() => activeLine && seekToLine(activeLine.startMs)}
           className={`relative flex h-full w-full cursor-pointer items-center justify-center px-6 sm:px-10 ${safePadding}`}
         >

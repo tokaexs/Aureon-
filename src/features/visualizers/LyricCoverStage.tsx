@@ -624,15 +624,18 @@ export function LyricCoverStage() {
     let rafId = 0;
     let lastNow = performance.now();
     let t = 0;
+    let hidden = typeof document !== 'undefined' && document.visibilityState === 'hidden';
 
     const frame = (now: number) => {
+      rafId = 0;
+      if (hidden) return;
       const dt = Math.min(0.05, (now - lastNow) / 1000);
       lastNow = now;
 
       const {
         grid: g,
         buildMode: mode,
-        hideHud: hidden,
+        hideHud: hudHidden,
         isPlaying: playing,
         reducedMotion: rm,
         durationMs,
@@ -647,7 +650,7 @@ export function LyricCoverStage() {
 
       const targetProgress = Math.max(0, Math.min(1, getLiveProgressMs() / durationMs));
 
-      const targetCoverSize = hidden
+      const targetCoverSize = hudHidden
         ? Math.min(w * 0.54, h * 0.62)
         : Math.min(w * 0.44, h * 0.52);
       coverSizeSmooth += (targetCoverSize - coverSizeSmooth) * Math.min(1, dt * 7);
@@ -656,7 +659,7 @@ export function LyricCoverStage() {
       const floatY = rm ? 0 : Math.sin(t * 1.15) * 11;
       const tilt = rm ? 0 : Math.sin(t * 0.72) * 0.028;
       const centerX = w * 0.5;
-      const baseCenterY = hidden ? h * 0.48 : h * 0.44;
+      const baseCenterY = hudHidden ? h * 0.48 : h * 0.44;
       const coverY = baseCenterY + floatY;
 
       // Handle grid / mode initialization & seeks
@@ -1126,9 +1129,26 @@ export function LyricCoverStage() {
       rafId = requestAnimationFrame(frame);
     };
 
-    rafId = requestAnimationFrame(frame);
+    const startLoop = () => {
+      if (!rafId && !hidden) {
+        lastNow = performance.now();
+        rafId = requestAnimationFrame(frame);
+      }
+    };
+    const onVisibility = () => {
+      hidden = document.visibilityState === 'hidden';
+      if (hidden && rafId) {
+        cancelAnimationFrame(rafId);
+        rafId = 0;
+      } else {
+        startLoop();
+      }
+    };
+    document.addEventListener('visibilitychange', onVisibility);
+    startLoop();
     return () => {
-      cancelAnimationFrame(rafId);
+      if (rafId) cancelAnimationFrame(rafId);
+      document.removeEventListener('visibilitychange', onVisibility);
       ro.disconnect();
     };
   }, []);
@@ -1155,7 +1175,7 @@ export function LyricCoverStage() {
         <div className="flex min-h-[28px] max-w-2xl flex-col items-center justify-center gap-1 text-center">
           {activeLyricText ? (
             <p
-              className="truncate font-display text-sm sm:text-base font-semibold tracking-wide text-white"
+              className="line-clamp-2 font-display text-sm sm:text-base font-semibold leading-[1.45] tracking-wide text-white py-0.5"
               style={{
                 textShadow: `0 2px 12px rgba(0,0,0,0.95), 0 0 18px ${palette.primary}88`,
               }}

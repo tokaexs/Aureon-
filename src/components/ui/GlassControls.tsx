@@ -90,10 +90,12 @@ export const GlassSlider = memo(function GlassSlider({
 
         <div
           aria-hidden="true"
-          className="pointer-events-none absolute inset-y-0 left-0 right-5 will-change-transform"
-          style={{ transform: `translate3d(${ratio * 100}%, 0, 0)` }}
+          className="pointer-events-none absolute inset-y-0 left-0 right-[18px]"
         >
-          <span className="absolute top-1/2 left-0 -translate-y-1/2 block h-4.5 w-4.5 rounded-full border border-white/40 bg-white shadow-md transition-transform duration-150 group-hover:scale-110" />
+          <span
+            className="absolute top-1/2 -translate-y-1/2 block h-4.5 w-4.5 rounded-full border border-white/40 bg-white shadow-md transition-transform duration-150 group-hover:scale-110"
+            style={{ left: `${ratio * 100}%` }}
+          />
         </div>
 
         <input

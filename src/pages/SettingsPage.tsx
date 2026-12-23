@@ -52,6 +52,12 @@ const REACTIVITY_OPTIONS = [
   { value: 'calm', label: 'Calm Drift' },
 ];
 
+const FULLSCREEN_HUD_OPTIONS: Array<{ value: 'visible' | 'auto-hide' | 'hidden'; label: string }> = [
+  { value: 'visible', label: 'Always Visible' },
+  { value: 'auto-hide', label: 'Auto-Hide on Idle' },
+  { value: 'hidden', label: 'Always Hidden' },
+];
+
 const AMBIENT_VISIBILITY_OPTIONS: Array<{ value: AmbientLineVisibility; label: string }> = [
   { value: 'fullscreen', label: 'Fullscreen Only' },
   { value: 'always', label: 'Always On' },
@@ -76,6 +82,8 @@ export function SettingsPage() {
   const updateSettings = useCleflyricStore((s) => s.updateSettings);
   const connectionStatus = useCleflyricStore((s) => s.connectionStatus);
   const setConnectionStatus = useCleflyricStore((s) => s.setConnectionStatus);
+  const ytMusicStatus = useCleflyricStore((s) => s.ytMusicStatus);
+  const setYtMusicStatus = useCleflyricStore((s) => s.setYtMusicStatus);
   const windowState = useCleflyricStore((s) => s.windowState);
   const palette = useCleflyricStore((s) => s.palette);
   const lyricOffsetMs = useCleflyricStore((s) => s.lyricOffsetMs);
@@ -86,6 +94,8 @@ export function SettingsPage() {
   const [clientIdDraft, setClientIdDraft] = useState(settings.spotifyClientId);
   const [lyricsUrlDraft, setLyricsUrlDraft] = useState(settings.lyricsProviderUrl);
   const debounceRef = useRef<Record<string, number>>({});
+  const clientIdFocusedRef = useRef(false);
+  const lyricsUrlFocusedRef = useRef(false);
   const previewRef = useRef<HTMLDivElement | null>(null);
   const flowSpeedRef = useRef(settings.ambientLineFlowSpeed ?? 1.0);
 
@@ -135,11 +145,15 @@ export function SettingsPage() {
   }, [settings.ambientLineVisibility, settings.ambientLineFlow, settings.reducedMotion]);
 
   useEffect(() => {
-    setClientIdDraft(settings.spotifyClientId);
+    if (!clientIdFocusedRef.current) {
+      setClientIdDraft(settings.spotifyClientId);
+    }
   }, [settings.spotifyClientId]);
 
   useEffect(() => {
-    setLyricsUrlDraft(settings.lyricsProviderUrl);
+    if (!lyricsUrlFocusedRef.current) {
+      setLyricsUrlDraft(settings.lyricsProviderUrl);
+    }
   }, [settings.lyricsProviderUrl]);
 
   useEffect(() => {
@@ -164,6 +178,19 @@ export function SettingsPage() {
     toast.info('Spotify disconnected');
   };
 
+  const handleYtDisconnect = async () => {
+    if (!api) return;
+    const status = await api.ytmusic.disconnect();
+    setYtMusicStatus(status);
+    toast.info('YouTube Music disconnected');
+  };
+
+  const fullscreenHudMode: 'visible' | 'auto-hide' | 'hidden' = settings.autoHideHudInFullscreen
+    ? 'auto-hide'
+    : settings.hideControlsInFullscreen
+      ? 'hidden'
+      : 'visible';
+
   const handleCheckUpdates = async () => {
     if (!api) {
       const msg = `CLEFLYRIC v${windowState.appVersion} is up to date.`;
@@ -177,7 +204,7 @@ export function SettingsPage() {
   };
 
   return (
-    <section className="relative z-10 h-full w-full overflow-y-auto px-4 sm:px-6 lg:px-10 xl:px-16 pt-5 pb-44">
+    <section className="relative z-10 h-full w-full overflow-x-hidden overflow-y-auto px-4 sm:px-6 lg:px-10 xl:px-16 pt-5 pb-44">
       <div className="mx-auto max-w-3xl space-y-6 pb-8">
         <div>
           <p className="text-xs font-medium uppercase tracking-[0.3em] text-violet-glow mb-2">
@@ -186,12 +213,13 @@ export function SettingsPage() {
           <h1 className="font-display text-3xl sm:text-4xl font-bold text-white">Settings</h1>
         </div>
 
-        {/* Spotify Account Card */}
-        <div className="glass-surface rounded-3xl p-6 space-y-4">
+        {/* Music Sources Card (Spotify + YouTube Music) */}
+        <div className="glass-surface rounded-3xl p-6 space-y-5">
           <div className="flex flex-wrap items-center justify-between gap-3">
             <div>
-              <h3 className="font-display text-lg font-semibold text-white">Spotify Account</h3>
+              <h3 className="font-display text-lg font-semibold text-white">Music Sources</h3>
               <p className="text-xs text-white/55">
+                Spotify:{' '}
                 {connectionStatus.connected && connectionStatus.user
                   ? `Connected as ${connectionStatus.user.displayName}`
                   : 'Not connected to Spotify'}
@@ -220,6 +248,51 @@ export function SettingsPage() {
             )}
           </div>
 
+          <div className="flex flex-wrap items-center justify-between gap-3 border-t border-white/10 pt-4">
+            <div className="min-w-0">
+              <div className="text-sm font-medium text-white/90">YouTube Music Session Sync</div>
+              <div className="text-xs text-white/50">
+                {ytMusicStatus.connected
+                  ? ytMusicStatus.accountName
+                    ? `Connected as ${ytMusicStatus.accountName}`
+                    : 'Connected to YouTube Music session'
+                  : 'Not connected to YouTube Music'}
+              </div>
+            </div>
+            <div className="flex items-center gap-2">
+              {ytMusicStatus.connected ? (
+                <>
+                  {api && (
+                    <GlassButton
+                      size="sm"
+                      material="clear"
+                      onClick={() => void api.ytmusic.openPlayer()}
+                    >
+                      Open Player
+                    </GlassButton>
+                  )}
+                  <GlassButton
+                    size="sm"
+                    material="tinted"
+                    className="bg-rose-600 text-white"
+                    onClick={handleYtDisconnect}
+                  >
+                    Disconnect
+                  </GlassButton>
+                </>
+              ) : (
+                <GlassButton
+                  size="sm"
+                  material="tinted"
+                  className="bg-white/10 text-white border-white/15"
+                  onClick={() => setRoute('connect')}
+                >
+                  Connect
+                </GlassButton>
+              )}
+            </div>
+          </div>
+
           <div className="flex items-center justify-between gap-4 border-t border-white/10 pt-4">
             <div className="min-w-0">
               <div className="text-sm font-medium text-white/90">
@@ -244,13 +317,19 @@ export function SettingsPage() {
               id="spotify-client-id"
               type="text"
               value={clientIdDraft}
+              onFocus={() => {
+                clientIdFocusedRef.current = true;
+              }}
               onChange={(e) => {
                 const next = e.target.value;
                 setClientIdDraft(next);
                 void updateSettings({ spotifyClientId: next }, { persist: false });
                 schedulePersist('spotifyClientId', { spotifyClientId: next });
               }}
-              onBlur={() => void updateSettings({ spotifyClientId: clientIdDraft }, { persist: true })}
+              onBlur={() => {
+                clientIdFocusedRef.current = false;
+                void updateSettings({ spotifyClientId: clientIdDraft }, { persist: true });
+              }}
               placeholder="Set via SPOTIFY_CLIENT_ID in .env or enter here"
               className="w-full rounded-xl border border-white/12 bg-black/40 px-3.5 py-2.5 text-sm text-white placeholder-white/30 focus:border-violet-electric focus:outline-none transition-colors duration-200"
             />
@@ -373,33 +452,38 @@ export function SettingsPage() {
               />
             </div>
 
-            <div className="flex items-center justify-between gap-4">
+            <div className="space-y-2">
               <div className="min-w-0">
-                <div className="text-sm font-medium text-white/90">Auto-hide HUD in Fullscreen</div>
+                <div className="text-sm font-medium text-white/90">Fullscreen HUD Behavior</div>
                 <div className="text-xs text-white/45">
-                  Fades chrome away after 3 seconds of pointer inactivity
+                  Choose whether navigation and controls stay visible, fade out after 3s idle, or stay hidden in fullscreen
                 </div>
               </div>
-              <GlassSwitch
-                ariaLabel="Auto-hide HUD in Fullscreen"
-                checked={settings.autoHideHudInFullscreen}
-                onChange={(checked) => void updateSettings({ autoHideHudInFullscreen: checked })}
-              />
-            </div>
-
-            <div className="flex items-center justify-between gap-4">
-              <div className="min-w-0">
-                <div className="text-sm font-medium text-white/90">
-                  Hide Navigation &amp; Controls in Fullscreen
-                </div>
-                <div className="text-xs text-white/45">
-                  Pure edge-to-edge visualizer stage when fullscreen is active
-                </div>
-              </div>
-              <GlassSwitch
-                ariaLabel="Hide Navigation and Controls in Fullscreen"
-                checked={settings.hideControlsInFullscreen}
-                onChange={(checked) => void updateSettings({ hideControlsInFullscreen: checked })}
+              <GlassTabs
+                aria-label="Fullscreen HUD Behavior"
+                size="sm"
+                className="w-full sm:w-auto"
+                value={fullscreenHudMode}
+                onValueChange={(val) => {
+                  if (val === 'visible') {
+                    void updateSettings({
+                      autoHideHudInFullscreen: false,
+                      hideControlsInFullscreen: false,
+                    });
+                  } else if (val === 'auto-hide') {
+                    void updateSettings({
+                      autoHideHudInFullscreen: true,
+                      hideControlsInFullscreen: true,
+                    });
+                  } else {
+                    void updateSettings({
+                      autoHideHudInFullscreen: false,
+                      hideControlsInFullscreen: true,
+                    });
+                  }
+                }}
+                highlightClassName="bg-violet-600"
+                options={FULLSCREEN_HUD_OPTIONS}
               />
             </div>
 
@@ -777,13 +861,19 @@ export function SettingsPage() {
               id="lyrics-provider-url"
               type="url"
               value={lyricsUrlDraft}
+              onFocus={() => {
+                lyricsUrlFocusedRef.current = true;
+              }}
               onChange={(e) => {
                 const next = e.target.value;
                 setLyricsUrlDraft(next);
                 void updateSettings({ lyricsProviderUrl: next }, { persist: false });
                 schedulePersist('lyricsProviderUrl', { lyricsProviderUrl: next });
               }}
-              onBlur={() => void updateSettings({ lyricsProviderUrl: lyricsUrlDraft }, { persist: true })}
+              onBlur={() => {
+                lyricsUrlFocusedRef.current = false;
+                void updateSettings({ lyricsProviderUrl: lyricsUrlDraft }, { persist: true });
+              }}
               placeholder="https://your-licensed-lyrics-endpoint.example/get"
               className="w-full rounded-xl border border-white/12 bg-black/40 px-3.5 py-2.5 text-sm text-white placeholder-white/30 focus:border-violet-electric focus:outline-none transition-colors duration-200"
             />

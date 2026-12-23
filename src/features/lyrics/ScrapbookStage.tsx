@@ -324,7 +324,7 @@ function LetterCutoutWords({
                     backgroundColor: isHighlight ? '#ffffff' : isDarkPaper ? '#1e1916' : paper,
                     color: isHighlight ? accentColor : isDarkPaper ? '#f7eedb' : '#181411',
                   }}
-                  className="inline-flex min-w-[0.95em] items-center justify-center border border-stone-900/12 px-1.5 py-0.5 sm:px-2 sm:py-1 text-2xl sm:text-4xl md:text-[42px] font-bold leading-none shadow-[1px_3px_5px_rgba(25,16,8,0.22)] will-change-transform"
+                  className="inline-flex min-w-[0.95em] items-center justify-center border border-stone-900/12 px-1.5 py-1 sm:px-2 sm:py-1.5 text-2xl sm:text-4xl md:text-[42px] font-bold leading-[1.35] shadow-[1px_3px_5px_rgba(25,16,8,0.22)] will-change-transform"
                 >
                   {ch}
                 </motion.span>
@@ -341,6 +341,8 @@ export const ScrapbookStage = memo(function ScrapbookStage() {
   const { lyrics, isLoading, track, activeIndex, seekToLine } = useSyncedLyricIndex();
   const vibeEnergy = useCleflyricStore((s) => s.vibe.energy);
   const reducedMotion = useCleflyricStore((s) => s.settings.reducedMotion);
+  const performanceMode = useCleflyricStore((s) => s.settings.performanceMode);
+  const effectiveReducedMotion = reducedMotion || performanceMode === 'low';
 
   const profile = useMemo(
     () => getSongThemeProfile(track?.id, vibeEnergy),
@@ -390,7 +392,9 @@ export const ScrapbookStage = memo(function ScrapbookStage() {
         aria-hidden="true"
         style={{
           backgroundColor: pal.kraftBg,
-          transform: `translateX(${((activeIndex % 3) - 1) * 18}px) rotate(${-1.4 + (activeIndex % 2) * 0.8}deg)`,
+          transform: effectiveReducedMotion
+            ? 'none'
+            : `translateX(${((activeIndex % 3) - 1) * 18}px) rotate(${-1.4 + (activeIndex % 2) * 0.8}deg)`,
         }}
         className="pointer-events-none absolute -top-10 left-[38%] h-24 w-[40%] opacity-90 shadow-[0_8px_18px_rgba(24,16,8,0.22)] transition-transform duration-700"
       />
@@ -401,7 +405,9 @@ export const ScrapbookStage = memo(function ScrapbookStage() {
         style={{
           backgroundColor: pal.letterBg,
           color: pal.inkColor,
-          transform: `rotate(${-1.8 + ((activeIndex % 3) - 1) * 0.5}deg)`,
+          transform: effectiveReducedMotion
+            ? 'none'
+            : `rotate(${-1.8 + ((activeIndex % 3) - 1) * 0.5}deg)`,
         }}
         className="pointer-events-none absolute left-16 md:left-56 top-10 bottom-10 w-[30%] max-w-[360px] border border-stone-800/15 p-6 shadow-[0_14px_32px_rgba(24,16,8,0.2)] transition-transform duration-700 hidden lg:block"
       >

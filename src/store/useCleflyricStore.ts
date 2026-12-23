@@ -734,8 +734,14 @@ export const useCleflyricStore = create<CleflyricStoreState>((set, get) => ({
     set({ settings: optimistic });
     if (api && persist) {
       const saved = await api.settings.update(partial);
-      saveStoredStartupAnimation(saved.showStartupAnimation);
-      set({ settings: saved });
+      const nextStartup =
+        typeof saved.showStartupAnimation === 'boolean'
+          ? saved.showStartupAnimation
+          : typeof partial.showStartupAnimation === 'boolean'
+            ? partial.showStartupAnimation
+            : get().settings.showStartupAnimation;
+      saveStoredStartupAnimation(nextStartup);
+      set({ settings: { ...saved, showStartupAnimation: nextStartup } });
     }
     if (partial.themePreset) {
       if (get().colorLock) {

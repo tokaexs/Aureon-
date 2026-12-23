@@ -25,7 +25,7 @@ export function MiniPlayerOverlay({ onControl }: MiniPlayerOverlayProps) {
           animate="animate"
           exit="exit"
           transition={pageTransition}
-          className="fixed bottom-5 right-5 z-50 w-[320px]"
+          className="fixed bottom-5 right-5 z-50 w-[320px] pointer-events-auto"
         >
           <GlassCard className="border border-white/15 p-3.5 shadow-2xl">
             <div className="flex items-center gap-3">

@@ -225,7 +225,10 @@ export const CodeIDEStage = memo(function CodeIDEStage() {
   const beatSync = useCleflyricStore((s) => s.beatSync);
   const reducedMotion = useCleflyricStore((s) => s.settings.reducedMotion);
   const performanceMode = useCleflyricStore((s) => s.settings.performanceMode);
+  const animationIntensity = useCleflyricStore((s) => s.settings.animationIntensity);
+  const metadataReactivity = useCleflyricStore((s) => s.settings.metadataReactivity);
   const hideHud = useCleflyricStore(selectShouldHideFullscreenHud);
+  const effectiveIntensity = reducedMotion ? 0 : animationIntensity * (metadataReactivity === 'calm' ? 0.6 : 1);
 
   const [viewMode, setViewMode] = useState<ViewMode>('split');
   const [languageOverride, setLanguageOverride] = useState<CodeLanguage | null>(null);
@@ -575,15 +578,15 @@ export const CodeIDEStage = memo(function CodeIDEStage() {
         ? getBeatState(getLiveProgressMs(), liveBpm, liveActive, tapOverride?.phaseAnchorMs ?? 0)
         : null;
 
-      const rawBass = audio ? audio.bass : liveActive ? 0.25 : 0.08;
-      const rawMid = audio ? audio.mid : liveActive ? 0.2 : 0.07;
-      const rawHigh = audio ? audio.high : liveActive ? 0.16 : 0.06;
+      const rawBass = audio ? audio.bass * Math.max(0.25, effectiveIntensity) : liveActive ? 0.25 : 0.08;
+      const rawMid = audio ? audio.mid * Math.max(0.25, effectiveIntensity) : liveActive ? 0.2 : 0.07;
+      const rawHigh = audio ? audio.high * Math.max(0.25, effectiveIntensity) : liveActive ? 0.16 : 0.06;
       const rawBp = calmMode
         ? 0
         : Math.max(
             audio ? audio.beatPulse : 0,
             starBeat ? starBeat.beatPulse * (starBeat.isBarDownbeat ? 1.0 : 0.78) : 0
-          );
+          ) * Math.max(0.25, effectiveIntensity);
 
       // Frame-rate-independent dt exponential smoothing (zero per-frame React re-renders)
       const bandK = 1 - Math.exp(-dt * 11);
@@ -865,7 +868,7 @@ export const CodeIDEStage = memo(function CodeIDEStage() {
       document.removeEventListener('visibilitychange', onVisibility);
       roBg.disconnect();
     };
-  }, [beatSync, devPreview, isPlaying, performanceMode, reducedMotion, track?.id, vibe.energy]);
+  }, [beatSync, devPreview, effectiveIntensity, isPlaying, performanceMode, reducedMotion, track?.id, vibe.energy]);
 
   const showIdePane = viewMode === 'split' || viewMode === 'ide';
   const showCrtPane = viewMode === 'split' || viewMode === 'crt';

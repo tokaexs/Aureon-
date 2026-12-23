@@ -1,4 +1,4 @@
-import { AppWindow, Atom, BookOpen, Box, CreditCard, Disc3, Droplets, Flame, Globe2, Image, Leaf, MicVocal, Newspaper, Orbit, Shield, Sparkles, Star, Terminal, WandSparkles, Waves, Zap } from 'lucide-react';
+import { AppWindow, Atom, BookOpen, CreditCard, Disc3, Droplets, Flame, Globe2, Image, Leaf, MicVocal, Newspaper, Orbit, Shield, Sparkles, Star, Terminal, WandSparkles, Waves, Zap } from 'lucide-react';
 import type { VisualizerMode } from '@/types/cleflyric';
 
 export interface ThemeDefinition {
@@ -303,6 +303,3 @@ export const THEME_REGISTRY: ThemeDefinition[] = THEME_DEFINITIONS.map((theme) =
 export const THEME_BY_ID: Record<VisualizerMode, ThemeDefinition> = Object.fromEntries(
   THEME_REGISTRY.map((t) => [t.id, t])
 ) as Record<VisualizerMode, ThemeDefinition>;
-
-// Keep unused icon import clean if needed
-export { Box, Flame };

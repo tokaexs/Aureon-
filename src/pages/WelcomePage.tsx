@@ -83,7 +83,7 @@ export function WelcomePage() {
     activeProvider === 'ytmusic' && ytMusicStatus.connected ? 'YouTube Music Live' : 'Spotify Live';
 
   return (
-    <section className="relative z-10 h-full w-full overflow-y-auto px-4 sm:px-6 lg:px-10 xl:px-16 pt-5 pb-44">
+    <section className="relative z-10 h-full w-full overflow-x-hidden overflow-y-auto px-4 sm:px-6 lg:px-10 xl:px-16 pt-5 pb-44">
       <div className="mx-auto max-w-5xl space-y-6">
         <div className="flex flex-wrap items-end justify-between gap-3">
           <div>

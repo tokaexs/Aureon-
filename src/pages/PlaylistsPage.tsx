@@ -147,7 +147,7 @@ export function PlaylistsPage() {
   };
 
   return (
-    <section className="relative z-10 h-full w-full overflow-y-auto px-4 sm:px-6 lg:px-10 pt-5 pb-44">
+    <section className="relative z-10 h-full w-full overflow-x-hidden overflow-y-auto px-4 sm:px-6 lg:px-10 pt-5 pb-44">
       <div className="mx-auto max-w-6xl space-y-5 min-w-0">
         <div className="flex flex-wrap items-end justify-between gap-4">
           <div>

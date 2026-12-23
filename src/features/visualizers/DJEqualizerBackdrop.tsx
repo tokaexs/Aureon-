@@ -63,8 +63,11 @@ export function DJEqualizerBackdrop({ isPlaying, strobe = false }: Props) {
   const canvasRef = useRef<HTMLCanvasElement | null>(null);
   const performanceMode = useCleflyricStore((s) => s.settings.performanceMode);
   const reducedMotion = useCleflyricStore((s) => s.settings.reducedMotion);
-  const liveRef = useRef({ isPlaying, strobe, performanceMode, reducedMotion });
-  liveRef.current = { isPlaying, strobe, performanceMode, reducedMotion };
+  const animationIntensity = useCleflyricStore((s) => s.settings.animationIntensity);
+  const metadataReactivity = useCleflyricStore((s) => s.settings.metadataReactivity);
+  const effectiveIntensity = reducedMotion ? 0 : animationIntensity * (metadataReactivity === 'calm' ? 0.6 : 1);
+  const liveRef = useRef({ isPlaying, strobe, performanceMode, reducedMotion, effectiveIntensity });
+  liveRef.current = { isPlaying, strobe, performanceMode, reducedMotion, effectiveIntensity };
 
   useEffect(() => {
     const canvas = canvasRef.current;
@@ -136,8 +139,8 @@ export function DJEqualizerBackdrop({ isPlaying, strobe = false }: Props) {
       if (hidden) return;
       const dt = Math.min(0.05, Math.max(0.001, (now - last) / 1000));
       last = now;
-      const { isPlaying: playing, strobe: strobeOn, reducedMotion: still } = liveRef.current;
-      elapsed += still ? 0 : dt;
+      const { isPlaying: playing, strobe: strobeOn, reducedMotion: still, effectiveIntensity: intensity } = liveRef.current;
+      elapsed += still ? 0 : dt * Math.max(0.25, intensity);
 
       const sample = audioEngine.sample(dt, 1, undefined, playing && !still);
       const bands = sample.bands;
@@ -156,7 +159,7 @@ export function DJEqualizerBackdrop({ isPlaying, strobe = false }: Props) {
           Math.floor(((COLS_PER_SIDE - 1 - i) / COLS_PER_SIDE) * (bands.length * 0.72))
         );
         const raw = playing && !still ? (bands[bIdx] ?? 0) / 255 : 0.18 + 0.08 * Math.sin(elapsed * 1.4 + i * 0.5);
-        const target = Math.max(0.16, Math.min(0.95, raw * 1.15 + 0.14 * (i / COLS_PER_SIDE)));
+        const target = Math.max(0.16, Math.min(0.95, raw * (0.65 + 0.55 * intensity) + 0.14 * (i / COLS_PER_SIDE)));
         const rate = target > heights[i] ? 16 : 6;
         heights[i] += (target - heights[i]) * (1 - Math.exp(-dt * rate));
       }

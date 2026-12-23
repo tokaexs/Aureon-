@@ -119,7 +119,11 @@ export const NeonCardsStage = memo(function NeonCardsStage() {
   const vibe = useCleflyricStore((s) => s.vibe);
   const beatSync = useCleflyricStore((s) => s.beatSync);
   const reducedMotion = useCleflyricStore((s) => s.settings.reducedMotion);
+  const performanceMode = useCleflyricStore((s) => s.settings.performanceMode);
+  const animationIntensity = useCleflyricStore((s) => s.settings.animationIntensity);
+  const metadataReactivity = useCleflyricStore((s) => s.settings.metadataReactivity);
   const hideHud = useCleflyricStore(selectShouldHideFullscreenHud);
+  const effectiveIntensity = reducedMotion ? 0 : animationIntensity * (metadataReactivity === 'calm' ? 0.6 : 1);
 
   const canvasRef = useRef<HTMLCanvasElement | null>(null);
 
@@ -155,12 +159,13 @@ export const NeonCardsStage = memo(function NeonCardsStage() {
 
     let w = canvas.clientWidth || 1200;
     let h = canvas.clientHeight || 720;
-    let dpr = Math.min(window.devicePixelRatio || 1, 1.75);
+    const dprCap = performanceMode === 'low' ? 1 : performanceMode === 'balanced' ? 1.25 : 1.75;
+    let dpr = Math.min(window.devicePixelRatio || 1, dprCap);
 
     const resize = () => {
       w = canvas.clientWidth || 1200;
       h = canvas.clientHeight || 720;
-      dpr = Math.min(window.devicePixelRatio || 1, 1.75);
+      dpr = Math.min(window.devicePixelRatio || 1, dprCap);
       canvas.width = Math.round(w * dpr);
       canvas.height = Math.round(h * dpr);
     };
@@ -168,7 +173,8 @@ export const NeonCardsStage = memo(function NeonCardsStage() {
     const ro = new ResizeObserver(resize);
     ro.observe(canvas);
 
-    const particles: AmbientParticle[] = Array.from({ length: 48 }, (_, i) => ({
+    const particleCount = performanceMode === 'low' ? 18 : performanceMode === 'balanced' ? 32 : 48;
+    const particles: AmbientParticle[] = Array.from({ length: particleCount }, (_, i) => ({
       x: ((i * 97) % 100) / 100,
       y: ((i * 53) % 100) / 100,
       vx: 0.015 + (i % 5) * 0.008,
@@ -185,19 +191,22 @@ export const NeonCardsStage = memo(function NeonCardsStage() {
     let lastNow = performance.now();
     let surgePhase = 0;
     let elapsed = 0;
+    let hidden = typeof document !== 'undefined' && document.visibilityState === 'hidden';
 
     const frame = (now: number) => {
+      rafId = 0;
+      if (hidden) return;
       const dt = Math.min(0.05, (now - lastNow) / 1000);
       lastNow = now;
       elapsed += dt;
 
       const audio = beatSync ? audioEngine.sample(dt, vibe.energy, track?.id, isPlaying) : null;
-      const bp = reducedMotion || !audio ? 0 : audio.beatPulse * 0.72 + audio.bass * 0.28;
+      const bp = reducedMotion || !audio ? 0 : (audio.beatPulse * 0.72 + audio.bass * 0.28) * effectiveIntensity;
       const lineBoost = lineIntensityRef.current;
       const effect = ambientEffectRef.current;
 
       if (!reducedMotion) {
-        const speed = (isPlaying ? 0.17 + bp * 0.44 : 0.06) * (0.85 + lineBoost * 0.22);
+        const speed = (isPlaying ? 0.17 + bp * 0.44 : 0.06) * (0.85 + lineBoost * 0.22) * Math.max(0.25, effectiveIntensity);
         surgePhase = (surgePhase + dt * speed) % 1;
       }
 
@@ -425,9 +434,26 @@ export const NeonCardsStage = memo(function NeonCardsStage() {
       rafId = requestAnimationFrame(frame);
     };
 
-    rafId = requestAnimationFrame(frame);
+    const startLoop = () => {
+      if (!rafId && !hidden) {
+        lastNow = performance.now();
+        rafId = requestAnimationFrame(frame);
+      }
+    };
+    const onVisibility = () => {
+      hidden = document.visibilityState === 'hidden';
+      if (hidden && rafId) {
+        cancelAnimationFrame(rafId);
+        rafId = 0;
+      } else {
+        startLoop();
+      }
+    };
+    document.addEventListener('visibilitychange', onVisibility);
+    startLoop();
     return () => {
       if (rafId) cancelAnimationFrame(rafId);
+      document.removeEventListener('visibilitychange', onVisibility);
       ro.disconnect();
     };
   }, [
@@ -436,6 +462,8 @@ export const NeonCardsStage = memo(function NeonCardsStage() {
     track?.id,
     isPlaying,
     reducedMotion,
+    performanceMode,
+    effectiveIntensity,
     identity.neonRgb,
     identity.neonSecondaryRgb,
   ]);

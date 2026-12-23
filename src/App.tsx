@@ -22,6 +22,7 @@ import { selectShouldHideFullscreenHud, useCleflyricStore } from '@/store/useCle
 import { RecentlyPlayedItem } from '@/types/cleflyric';
 import { getLiveProgressMs, syncPlaybackClock } from '@/utils/playbackClock';
 import { pageTransition, pageVariants } from '@/utils/motion';
+import { THEME_BY_ID } from '@/utils/themeRegistry';
 
 const ConnectSpotifyPage = lazy(() =>
   import('@/pages/ConnectSpotifyPage').then((m) => ({ default: m.ConnectSpotifyPage }))
@@ -313,23 +314,7 @@ function CleflyricShell() {
     route === 'welcome'
       ? 'star'
       : route === 'lyrics'
-        ? visualizer === 'star' ||
-          visualizer === 'particle-dissolve' ||
-          visualizer === 'watercolor' ||
-          visualizer === 'scrapbook' ||
-          visualizer === 'kinetic-flow' ||
-          visualizer === 'neon-cards' ||
-          visualizer === 'dj' ||
-          visualizer === 'plasma-wave' ||
-          visualizer === 'doom' ||
-          visualizer === 'lyric-cover' ||
-          visualizer === 'desktop-editorial' ||
-          visualizer === 'studio-ui' ||
-          visualizer === 'code-ide' ||
-          visualizer === 'orbit-kinetic' ||
-          visualizer === 'periodic-table' ||
-          visualizer === 'nucleosynthesis' ||
-          visualizer === 'hogwarts'
+        ? THEME_BY_ID[visualizer]?.supportsLyricsOverlay
           ? visualizer
           : 'lyrics'
         : undefined;
@@ -466,13 +451,11 @@ function CleflyricShell() {
           </div>
         </div>
 
-        <GlobalSearchModal />
-        <QueueDrawer />
-        {!isInteractive3D && (
+          <GlobalSearchModal />
+          <QueueDrawer />
           <MiniPlayerOverlay
             onControl={(action, val) => void handlePlaybackControl(action, val)}
           />
-        )}
 
           <GlassToaster side="bottom" align="end" gather={false} title="CLEFLYRIC" />
         </motion.main>

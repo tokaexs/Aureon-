@@ -218,6 +218,9 @@ export const KineticFlowStage = memo(function KineticFlowStage() {
   const beatSync = useCleflyricStore((s) => s.beatSync);
   const reducedMotion = useCleflyricStore((s) => s.settings.reducedMotion);
   const performanceMode = useCleflyricStore((s) => s.settings.performanceMode);
+  const animationIntensity = useCleflyricStore((s) => s.settings.animationIntensity);
+  const metadataReactivity = useCleflyricStore((s) => s.settings.metadataReactivity);
+  const effectiveIntensity = reducedMotion ? 0 : animationIntensity * (metadataReactivity === 'calm' ? 0.6 : 1);
   const isFullScreen = useCleflyricStore((s) => s.windowState.isFullScreen);
   const isMaximized = useCleflyricStore((s) => s.windowState.isMaximized);
   const route = useCleflyricStore((s) => s.route);
@@ -450,7 +453,7 @@ export const KineticFlowStage = memo(function KineticFlowStage() {
         audio ? audio.beatPulse : 0,
         starBeat ? starBeat.beatPulse * (starBeat.isBarDownbeat ? 1.0 : 0.86) : 0
       );
-      const bp = reducedMotion || !beatSync ? 0 : Math.min(1, rawBeat * 0.72 + rawBass * 0.28);
+      const bp = reducedMotion || !beatSync ? 0 : Math.min(1.5, (rawBeat * 0.72 + rawBass * 0.28) * effectiveIntensity);
 
       wordPulseRef.current = Math.max(0, wordPulseRef.current * Math.exp(-dt * 4.5));
       if (wordPulseRef.current < 0.01) wordPulseRef.current = 0;
@@ -564,7 +567,7 @@ export const KineticFlowStage = memo(function KineticFlowStage() {
       document.removeEventListener('visibilitychange', onVisibility);
       ro.disconnect();
     };
-  }, [beatSync, vibeEnergy, track?.id, isPlaying, reducedMotion]);
+  }, [beatSync, vibeEnergy, track?.id, isPlaying, reducedMotion, effectiveIntensity]);
 
   // Sliding depth window (-1..3) around activeWordIdx
   const visibleTunnelWords = useMemo(() => {
