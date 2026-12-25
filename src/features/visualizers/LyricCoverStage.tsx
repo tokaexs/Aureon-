@@ -1,4 +1,5 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
+import { AnimatePresence, motion } from 'framer-motion';
 import { useSyncedLyricIndex } from '@/hooks/useSyncedLyricIndex';
 import { getElectronAPI } from '@/services/electronBridge';
 import { selectShouldHideFullscreenHud, useCleflyricStore } from '@/store/useCleflyricStore';
@@ -253,9 +254,14 @@ export function LyricCoverStage() {
   const canvasRef = useRef<HTMLCanvasElement | null>(null);
   const elapsedRef = useRef<HTMLSpanElement | null>(null);
   const progressFillRef = useRef<HTMLSpanElement | null>(null);
+  const progressHeadRef = useRef<HTMLSpanElement | null>(null);
   const track = useCleflyricStore((s) => s.playback.track);
+  const trackId = track?.id;
   const isPlaying = useCleflyricStore((s) => s.playback.isPlaying);
   const palette = useCleflyricStore((s) => s.palette);
+  const vibeEnergy = useCleflyricStore((s) => s.vibe.energy);
+  const beatSync = useCleflyricStore((s) => s.beatSync);
+  const animationIntensity = useCleflyricStore((s) => s.settings.animationIntensity);
   const performanceMode = useCleflyricStore((s) => s.settings.performanceMode);
   const reducedMotion = useCleflyricStore((s) => s.settings.reducedMotion);
   const hideHud = useCleflyricStore(selectShouldHideFullscreenHud);
@@ -268,15 +274,18 @@ export function LyricCoverStage() {
   useEffect(() => {
     const updateProgress = () => {
       const progressMs = getLiveProgressMs();
+      const ratio = Math.min(1, Math.max(0, progressMs / Math.max(1, track?.durationMs ?? 1)));
       if (elapsedRef.current) elapsedRef.current.textContent = formatDuration(progressMs);
       if (progressFillRef.current) {
-        const ratio = Math.min(1, Math.max(0, progressMs / Math.max(1, track?.durationMs ?? 1)));
         progressFillRef.current.style.transform = `scaleX(${ratio})`;
+      }
+      if (progressHeadRef.current) {
+        progressHeadRef.current.style.transform = `translate3d(${(ratio - 1) * 100}%, 0, 0)`;
       }
     };
 
     return subscribePlaybackClock(updateProgress);
-  }, [isPlaying, track?.durationMs]);
+  }, [isPlaying, track?.durationMs, track?.id]);
 
   const dims = useMemo(() => {
     if (performanceMode === 'low') return { cols: 40, rows: 30 };
@@ -475,6 +484,11 @@ export function LyricCoverStage() {
     buildMode,
     hideHud,
     isPlaying,
+    trackId,
+    vibeEnergy,
+    beatSync,
+    animationIntensity,
+    performanceMode,
     reducedMotion,
     durationMs: Math.max(1000, track?.durationMs ?? 180_000),
     primary: palette.primary || '#8b5cf6',
@@ -486,6 +500,11 @@ export function LyricCoverStage() {
     buildMode,
     hideHud,
     isPlaying,
+    trackId,
+    vibeEnergy,
+    beatSync,
+    animationIntensity,
+    performanceMode,
     reducedMotion,
     durationMs: Math.max(1000, track?.durationMs ?? 180_000),
     primary: palette.primary || '#8b5cf6',
@@ -504,14 +523,25 @@ export function LyricCoverStage() {
     lockedCanvas.height = LOCKED_BUFFER_SIZE;
     const lockedCtx = lockedCanvas.getContext('2d');
 
+    const prevLockedCanvas = document.createElement('canvas');
+    prevLockedCanvas.width = LOCKED_BUFFER_SIZE;
+    prevLockedCanvas.height = LOCKED_BUFFER_SIZE;
+    const prevLockedCtx = prevLockedCanvas.getContext('2d');
+
+    const getMaxDpr = (mode: typeof liveRef.current.performanceMode) => {
+      if (mode === 'low') return 1;
+      if (mode === 'balanced') return 1.25;
+      return Math.min(window.devicePixelRatio || 1, 1.5);
+    };
+
     let w = canvas.clientWidth || 1280;
     let h = canvas.clientHeight || 720;
-    let dpr = Math.min(window.devicePixelRatio || 1, 2);
+    let dpr = getMaxDpr(liveRef.current.performanceMode);
 
     const resize = () => {
       w = canvas.clientWidth || 1280;
       h = canvas.clientHeight || 720;
-      dpr = Math.min(window.devicePixelRatio || 1, 2);
+      dpr = getMaxDpr(liveRef.current.performanceMode);
       canvas.width = Math.round(w * dpr);
       canvas.height = Math.round(h * dpr);
     };
@@ -532,6 +562,7 @@ export function LyricCoverStage() {
     let lastGridRef: MosaicGrid | null = null;
     let lastModeRef: BuildMode = liveRef.current.buildMode;
     let lockedMask = new Uint8Array(0);
+    let lockedIndices: number[] = [];
     let inFlightMask = new Uint8Array(0);
     let spawnCursor = 0;
     let prevProgress = -1;
@@ -541,13 +572,23 @@ export function LyricCoverStage() {
     let sparks: SpaceSpark[] = [];
     let dirCounter = 0;
     let lastHeroNonce = 0;
-    let coverSizeSmooth = Math.min(w * 0.44, h * 0.52);
+    let coverSizeSmooth = liveRef.current.hideHud
+      ? Math.min(w * 0.50, h * 0.58)
+      : Math.min(w * 0.44, h * 0.52);
+    let centerYRatioSmooth = liveRef.current.hideHud ? 0.43 : 0.44;
+    let crossfadeAlpha = 0;
+    let smoothBass = 0;
+    let smoothMid = 0;
+    let smoothHigh = 0;
+    let smoothBeat = 0;
+    let ripplePhase = 0;
 
     const resetLockedBuffer = (g: MosaicGrid, mode: BuildMode, upToProgress: number) => {
       if (!lockedCtx) return;
       lockedCtx.clearRect(0, 0, LOCKED_BUFFER_SIZE, LOCKED_BUFFER_SIZE);
       const total = g.cells.length;
       lockedMask = new Uint8Array(total);
+      lockedIndices = [];
       inFlightMask = new Uint8Array(total);
       const sorted =
         mode === 'vortex' ? g.sortedVortex : mode === 'bloom' ? g.sortedBloom : g.sortedSwarm;
@@ -564,6 +605,7 @@ export function LyricCoverStage() {
               : cell.orderSwarm;
         if (order <= upToProgress) {
           lockedMask[cellIdx] = 1;
+          lockedIndices.push(cellIdx);
           const glyph =
             mode === 'vortex'
               ? cell.charVortex
@@ -637,6 +679,11 @@ export function LyricCoverStage() {
         buildMode: mode,
         hideHud: hudHidden,
         isPlaying: playing,
+        trackId: curTrackId,
+        vibeEnergy: curVibeEnergy,
+        beatSync: curBeatSync,
+        animationIntensity: curAnimIntensity,
+        performanceMode: perfMode,
         reducedMotion: rm,
         durationMs,
         primary,
@@ -644,22 +691,49 @@ export function LyricCoverStage() {
         accent,
       } = liveRef.current;
 
-      const sample = audioEngine.sample(dt, 1, undefined, playing);
-      const bp = playing && !rm ? sample.beatPulse * 0.7 + sample.bass * 0.3 : 0;
+      const targetDpr = getMaxDpr(perfMode);
+      if (Math.abs(targetDpr - dpr) > 0.01) resize();
+
+      const sample = audioEngine.sample(dt, curVibeEnergy, curTrackId, playing);
+      const animScale = Math.min(1.5, Math.max(0.25, curAnimIntensity));
+      const reactive = playing && curBeatSync && !rm;
+
+      const bassTarget = reactive ? Math.min(1.35, sample.bass * animScale) : 0;
+      const midTarget = reactive ? Math.min(1.35, sample.mid * animScale) : 0;
+      const highTarget = reactive ? Math.min(1.35, sample.high * animScale) : 0;
+      const beatTarget = reactive ? Math.min(1.35, sample.beatPulse * animScale) : 0;
+
+      const bassRate = bassTarget > smoothBass ? 12 : 5.5;
+      const highRate = highTarget > smoothHigh ? 14 : 6.5;
+      smoothBass += (bassTarget - smoothBass) * (1 - Math.exp(-bassRate * dt));
+      smoothMid += (midTarget - smoothMid) * (1 - Math.exp(-7.5 * dt));
+      smoothHigh += (highTarget - smoothHigh) * (1 - Math.exp(-highRate * dt));
+      smoothBeat += (beatTarget - smoothBeat) * (1 - Math.exp(-9 * dt));
+
+      const bp = Math.min(1.2, smoothBeat * 0.65 + smoothBass * 0.35);
       t += dt * (rm ? 0.2 : 1);
+      if (!rm) {
+        ripplePhase += dt * (2.6 + smoothMid * 3.8);
+      }
+      if (crossfadeAlpha > 0) {
+        crossfadeAlpha = Math.max(0, crossfadeAlpha - dt / 0.65);
+      }
 
       const targetProgress = Math.max(0, Math.min(1, getLiveProgressMs() / durationMs));
 
       const targetCoverSize = hudHidden
-        ? Math.min(w * 0.54, h * 0.62)
+        ? Math.min(w * 0.50, h * 0.58)
         : Math.min(w * 0.44, h * 0.52);
-      coverSizeSmooth += (targetCoverSize - coverSizeSmooth) * Math.min(1, dt * 7);
-      const coverSize = coverSizeSmooth * (1 + bp * 0.018);
+      const targetCenterYRatio = hudHidden ? 0.43 : 0.44;
+      const layoutLerp = rm ? 1 : 1 - Math.exp(-7 * dt);
+      coverSizeSmooth += (targetCoverSize - coverSizeSmooth) * layoutLerp;
+      centerYRatioSmooth += (targetCenterYRatio - centerYRatioSmooth) * layoutLerp;
+      const coverSize = coverSizeSmooth * (1 + Math.min(0.06, smoothBass * 0.036 + smoothBeat * 0.014));
 
       const floatY = rm ? 0 : Math.sin(t * 1.15) * 11;
       const tilt = rm ? 0 : Math.sin(t * 0.72) * 0.028;
       const centerX = w * 0.5;
-      const baseCenterY = hudHidden ? h * 0.48 : h * 0.44;
+      const baseCenterY = h * centerYRatioSmooth;
       const coverY = baseCenterY + floatY;
 
       // Handle grid / mode initialization & seeks
@@ -668,6 +742,11 @@ export function LyricCoverStage() {
           mode === 'vortex' ? g.sortedVortex : mode === 'bloom' ? g.sortedBloom : g.sortedSwarm;
 
         if (g !== lastGridRef || mode !== lastModeRef) {
+          if (lastGridRef !== null && prevLockedCtx) {
+            prevLockedCtx.clearRect(0, 0, LOCKED_BUFFER_SIZE, LOCKED_BUFFER_SIZE);
+            prevLockedCtx.drawImage(lockedCanvas, 0, 0);
+            crossfadeAlpha = 1;
+          }
           lastGridRef = g;
           lastModeRef = mode;
           flyingShards = [];
@@ -754,6 +833,7 @@ export function LyricCoverStage() {
             if (rm) {
               if (!lockedMask[cellIdx] && lockedCtx) {
                 lockedMask[cellIdx] = 1;
+                lockedIndices.push(cellIdx);
                 const glyph =
                   mode === 'vortex'
                     ? cell.charVortex
@@ -770,6 +850,7 @@ export function LyricCoverStage() {
               // Immediately lock overflow cells during intense bursts so progress stays exact
               if (!lockedMask[cellIdx] && !inFlightMask[cellIdx] && lockedCtx) {
                 lockedMask[cellIdx] = 1;
+                lockedIndices.push(cellIdx);
                 const glyph =
                   mode === 'vortex'
                     ? cell.charVortex
@@ -839,11 +920,17 @@ export function LyricCoverStage() {
         ctx.fill();
       }
 
-      // Multi-color pulsing ambient halo behind floating cover
-      const haloR = coverSize * (0.95 + bp * 0.12);
+      // Multi-color pulsing ambient halo behind floating cover (bass-driven bloom)
+      const haloR = coverSize * (0.95 + smoothBass * 0.16);
+      const haloAlpha0 = Math.round(Math.min(0.62, 0.27 + smoothBass * 0.24) * 255)
+        .toString(16)
+        .padStart(2, '0');
+      const haloAlpha1 = Math.round(Math.min(0.4, 0.13 + smoothBass * 0.14) * 255)
+        .toString(16)
+        .padStart(2, '0');
       const haloGrad = ctx.createRadialGradient(centerX, coverY, coverSize * 0.18, centerX, coverY, haloR);
-      haloGrad.addColorStop(0, `${primary}44`);
-      haloGrad.addColorStop(0.55, `${accent}22`);
+      haloGrad.addColorStop(0, `${primary}${haloAlpha0}`);
+      haloGrad.addColorStop(0.55, `${accent}${haloAlpha1}`);
       haloGrad.addColorStop(1, 'rgba(0,0,0,0)');
       ctx.fillStyle = haloGrad;
       ctx.beginPath();
@@ -922,8 +1009,100 @@ export function LyricCoverStage() {
         }
       }
 
-      // Blit pre-rendered locked lyric mosaic buffer
-      ctx.drawImage(lockedCanvas, -half, -half, coverSize, coverSize);
+      // Blit pre-rendered locked lyric mosaic buffer with mid-band wave ripple & zero-flash crossfade
+      const drawMosaicBuffer = (buf: HTMLCanvasElement, alpha: number) => {
+        if (alpha <= 0.001) return;
+        ctx.save();
+        ctx.globalAlpha = alpha;
+        if (smoothMid > 0.02 && !rm) {
+          const slices = perfMode === 'low' ? 6 : perfMode === 'balanced' ? 10 : 16;
+          const ampX = Math.min(7.5, smoothMid * 5.2);
+          const ampY = Math.min(1.6, smoothMid * 1.1);
+          const srcSliceH = LOCKED_BUFFER_SIZE / slices;
+          const dstSliceH = coverSize / slices;
+          for (let s = 0; s < slices; s++) {
+            const u = (s + 0.5) / slices;
+            const feather = Math.sin(u * Math.PI);
+            const dx = Math.sin(u * Math.PI * 3.0 - ripplePhase) * ampX * feather;
+            const dy = Math.cos(u * Math.PI * 2.0 + ripplePhase * 0.7) * ampY * feather;
+            ctx.drawImage(
+              buf,
+              0,
+              s * srcSliceH,
+              LOCKED_BUFFER_SIZE,
+              srcSliceH,
+              -half + dx,
+              -half + s * dstSliceH + dy,
+              coverSize,
+              dstSliceH + 0.7
+            );
+          }
+        } else {
+          ctx.drawImage(buf, -half, -half, coverSize, coverSize);
+        }
+        ctx.restore();
+      };
+
+      if (crossfadeAlpha > 0.001) {
+        const smoothFade = crossfadeAlpha * crossfadeAlpha * (3 - 2 * crossfadeAlpha);
+        drawMosaicBuffer(prevLockedCanvas, smoothFade);
+        drawMosaicBuffer(lockedCanvas, 1 - smoothFade * 0.45);
+      } else {
+        drawMosaicBuffer(lockedCanvas, 1);
+      }
+
+      // Mid-band travelling typographic wave highlight inside the cover
+      if (smoothMid > 0.04 && !rm) {
+        const waveU = 0.5 + 0.46 * Math.sin(ripplePhase * 0.35);
+        const waveY = -half + waveU * coverSize;
+        const bandH = coverSize * 0.16;
+        const bandGrad = ctx.createLinearGradient(0, waveY - bandH, 0, waveY + bandH);
+        bandGrad.addColorStop(0, 'rgba(255,255,255,0)');
+        bandGrad.addColorStop(0.5, `rgba(255,255,255,${Math.min(0.11, smoothMid * 0.085).toFixed(3)})`);
+        bandGrad.addColorStop(1, 'rgba(255,255,255,0)');
+        ctx.fillStyle = bandGrad;
+        ctx.fillRect(-half, waveY - bandH, coverSize, bandH * 2);
+      }
+
+      // High-frequency crisp shimmer glints on active locked mosaic characters
+      if (smoothHigh > 0.04 && g && lockedIndices.length > 0) {
+        const maxGlints = perfMode === 'low' ? 10 : perfMode === 'balanced' ? 18 : 28;
+        const stride = Math.max(1, Math.floor(lockedIndices.length / (maxGlints * 2.2)));
+        const cellW = coverSize / g.cols;
+        const cellH = coverSize / g.rows;
+        ctx.save();
+        ctx.globalCompositeOperation = 'lighter';
+        let drawn = 0;
+        for (let i = 0; i < lockedIndices.length && drawn < maxGlints; i += stride) {
+          const cellIdx = lockedIndices[i];
+          const twinkle = Math.sin(t * 5.2 + cellIdx * 1.618);
+          if (twinkle <= 0.58) continue;
+          const cell = g.cells[cellIdx];
+          const strength = Math.min(1, ((twinkle - 0.58) / 0.42) * smoothHigh);
+          const gx = -half + (cell.col + 0.5) * cellW;
+          const gy = -half + (cell.row + 0.5) * cellH;
+          const cr = Math.min(255, Math.round(cell.r + (255 - cell.r) * 0.72));
+          const cg = Math.min(255, Math.round(cell.g + (255 - cell.g) * 0.72));
+          const cb = Math.min(255, Math.round(cell.b + (255 - cell.b) * 0.72));
+          const arm = 2.4 + strength * 4.2;
+
+          ctx.strokeStyle = `rgba(${cr},${cg},${cb},${(strength * 0.85).toFixed(3)})`;
+          ctx.lineWidth = 1.0 + strength * 0.45;
+          ctx.beginPath();
+          ctx.moveTo(gx - arm, gy);
+          ctx.lineTo(gx + arm, gy);
+          ctx.moveTo(gx, gy - arm);
+          ctx.lineTo(gx, gy + arm);
+          ctx.stroke();
+
+          ctx.fillStyle = `rgba(255,255,255,${(strength * 0.92).toFixed(3)})`;
+          ctx.beginPath();
+          ctx.arc(gx, gy, 0.9 + strength * 1.2, 0, Math.PI * 2);
+          ctx.fill();
+          drawn++;
+        }
+        ctx.restore();
+      }
 
       // Animated subtle holographic specular sweep across floating glass cover
       const sweepPos = ((t * 0.16) % 2.4) - 0.7;
@@ -955,15 +1134,23 @@ export function LyricCoverStage() {
 
       ctx.restore(); // end clip
 
-      // Crisp holographic glass edge highlight + subtle corner ticks
+      // Crisp holographic glass edge highlight + bass-reactive outer bloom
+      ctx.save();
       drawRoundedRectPath(ctx, -half, -half, coverSize, coverSize, cornerR);
       const rimGrad = ctx.createLinearGradient(-half, -half, half, half);
-      rimGrad.addColorStop(0, 'rgba(255,255,255,0.42)');
-      rimGrad.addColorStop(0.5, `${primary}55`);
-      rimGrad.addColorStop(1, `${secondary}66`);
+      rimGrad.addColorStop(0, `rgba(255,255,255,${(0.42 + smoothBass * 0.28).toFixed(3)})`);
+      rimGrad.addColorStop(0.5, `${primary}${Math.round(Math.min(0.95, 0.34 + smoothBass * 0.5) * 255).toString(16).padStart(2, '0')}`);
+      rimGrad.addColorStop(1, `${secondary}${Math.round(Math.min(0.95, 0.4 + smoothBass * 0.45) * 255).toString(16).padStart(2, '0')}`);
+      if (smoothBass > 0.02 && !rm) {
+        ctx.shadowColor = primary;
+        ctx.shadowBlur = 8 + smoothBass * 28;
+        ctx.lineWidth = 1.6 + smoothBass * 1.4;
+      } else {
+        ctx.lineWidth = 1.6;
+      }
       ctx.strokeStyle = rimGrad;
-      ctx.lineWidth = 1.6;
       ctx.stroke();
+      ctx.restore();
 
       ctx.restore(); // end floating cover transform
 
@@ -980,6 +1167,7 @@ export function LyricCoverStage() {
             inFlightMask[sh.cellIdx] = 0;
             if (!lockedMask[sh.cellIdx] && lockedCtx) {
               lockedMask[sh.cellIdx] = 1;
+              lockedIndices.push(sh.cellIdx);
               paintCellToLocked(lockedCtx, cell, g.cols, g.rows, LOCKED_BUFFER_SIZE, sh.glyph);
               if (flashes.length < 48) {
                 flashes.push({
@@ -1020,7 +1208,10 @@ export function LyricCoverStage() {
         // Luminous tapered comet trail
         const trailGrad = ctx.createLinearGradient(prevX, prevY, x, y);
         trailGrad.addColorStop(0, `rgba(${sh.r},${sh.g},${sh.b},0)`);
-        trailGrad.addColorStop(1, `rgba(${sh.r},${sh.g},${sh.b},${(sh.ejecting ? 0.55 * (1 - p) : 0.72).toFixed(3)})`);
+        trailGrad.addColorStop(
+          1,
+          `rgba(${sh.r},${sh.g},${sh.b},${(sh.ejecting ? 0.55 * (1 - p) : Math.min(1, 0.72 + smoothHigh * 0.22)).toFixed(3)})`
+        );
         ctx.strokeStyle = trailGrad;
         ctx.lineWidth = sh.ejecting ? 2 : 2.2 * (1 - p * 0.45);
         ctx.beginPath();
@@ -1028,8 +1219,8 @@ export function LyricCoverStage() {
         ctx.lineTo(x, y);
         ctx.stroke();
 
-        // Bright starlight tint shifting into exact album RGB pixel color on landing
-        const whiteMix = sh.ejecting ? 0.5 : Math.pow(1 - ep, 1.8) * 0.85;
+        // Bright starlight tint shifting into exact album RGB pixel color on landing (lifted slightly by high-band)
+        const whiteMix = sh.ejecting ? 0.5 : Math.min(1, Math.pow(1 - ep, 1.8) * 0.85 + smoothHigh * 0.22);
         const rr = Math.min(255, Math.round(sh.r + (255 - sh.r) * whiteMix));
         const gg = Math.min(255, Math.round(sh.g + (255 - sh.g) * whiteMix));
         const bb = Math.min(255, Math.round(sh.b + (255 - sh.b) * whiteMix));
@@ -1153,6 +1344,14 @@ export function LyricCoverStage() {
     };
   }, []);
 
+  const primaryHex = palette.primary || '#8b5cf6';
+  const secondaryHex = palette.secondary || '#06b6d4';
+  const accentHex = palette.accent || '#fb7185';
+  const initialProgressRatio = track
+    ? Math.min(1, Math.max(0, getLiveProgressMs() / Math.max(1, track.durationMs)))
+    : 0;
+  const transitionDuration = reducedMotion ? 'duration-0' : 'duration-500';
+
   return (
     <div className="pointer-events-auto relative h-full w-full overflow-hidden bg-[#040308] select-none">
       {/* Ambient blurred palette background */}
@@ -1166,40 +1365,120 @@ export function LyricCoverStage() {
       {/* Full-viewport 60fps floating album cover + multi-directional flying lyrics canvas */}
       <canvas ref={canvasRef} className="absolute inset-0 block h-full w-full" />
 
-      {/* Current playing lyric cleanly positioned above the bottom player */}
+      {/* Current playing lyric & song timing — stays visible and integrates seamlessly in fullscreen immersive mode */}
       <div
-        className={`pointer-events-none absolute inset-x-0 bottom-[178px] z-20 flex flex-col items-center px-4 transition-[opacity,transform] duration-300 ${
-          hideHud ? 'opacity-0 translate-y-3' : 'opacity-100 translate-y-0'
+        className={`pointer-events-none absolute inset-x-0 z-20 flex flex-col items-center px-6 transition-[bottom] ease-[cubic-bezier(0.22,1,0.36,1)] ${transitionDuration} ${
+          hideHud ? 'bottom-[clamp(2.25rem,5.5vh,4.5rem)]' : 'bottom-[178px]'
         }`}
       >
-        <div className="flex min-h-[28px] max-w-2xl flex-col items-center justify-center gap-1 text-center">
-          {activeLyricText ? (
-            <p
-              className="line-clamp-2 font-display text-sm sm:text-base font-semibold leading-[1.45] tracking-wide text-white py-0.5"
-              style={{
-                textShadow: `0 2px 12px rgba(0,0,0,0.95), 0 0 18px ${palette.primary}88`,
-              }}
-            >
-              {activeLyricText}
-            </p>
-          ) : (
-            <p className="text-xs uppercase tracking-[0.22em] text-white/45">
-              {track ? `${track.title} • ${track.artist}` : 'Play a track to assemble its floating cover'}
-            </p>
-          )}
-          {track && (
-            <div className="flex items-center gap-2 font-mono text-[9.5px] tabular-nums tracking-[0.12em] text-white/45">
-              <span ref={elapsedRef} className="text-white/70">{formatDuration(getLiveProgressMs())}</span>
-              <span className="h-[1.5px] w-14 overflow-hidden rounded-full bg-white/15">
-                <span
-                  ref={progressFillRef}
-                  className="block h-full origin-left rounded-full"
+        <div
+          className={`relative flex flex-col items-center justify-center text-center transition-[gap,max-width] ease-[cubic-bezier(0.22,1,0.36,1)] ${transitionDuration} ${
+            hideHud ? 'max-w-3xl gap-2.5' : 'max-w-2xl gap-1'
+          }`}
+        >
+          {/* Frameless atmospheric scrim for crisp contrast when flying shards pass underneath */}
+          <div
+            aria-hidden="true"
+            className="pointer-events-none absolute -inset-x-16 -inset-y-5 -z-10 rounded-full"
+            style={{
+              background:
+                'radial-gradient(ellipse at center, rgba(4, 3, 10, 0.72) 0%, rgba(4, 3, 10, 0.28) 52%, transparent 78%)',
+            }}
+          />
+
+          <div
+            className={`flex items-center justify-center ${
+              hideHud ? 'min-h-[36px] sm:min-h-[42px]' : 'min-h-[26px]'
+            }`}
+          >
+            <AnimatePresence mode="wait" initial={false}>
+              {activeLyricText ? (
+                <motion.p
+                  key={`lyric-${track?.id ?? 'idle'}-${activeIndex}`}
+                  initial={reducedMotion ? { opacity: 0 } : { opacity: 0, y: 7, scale: 0.985 }}
+                  animate={{ opacity: 1, y: 0, scale: 1 }}
+                  exit={reducedMotion ? { opacity: 0 } : { opacity: 0, y: -6, scale: 0.99 }}
+                  transition={{ duration: reducedMotion ? 0.12 : 0.28, ease: [0.22, 1, 0.36, 1] }}
+                  className={`line-clamp-2 font-display font-semibold leading-[1.4] text-white py-0.5 will-change-[transform,opacity] ${
+                    hideHud
+                      ? 'text-lg sm:text-2xl tracking-[0.025em]'
+                      : 'text-sm sm:text-base tracking-wide'
+                  }`}
                   style={{
-                    width: '100%',
-                    transform: `scaleX(${Math.min(1, Math.max(0, getLiveProgressMs() / Math.max(1, track.durationMs)))})`,
-                    backgroundColor: palette.primary || '#a78bfa',
+                    textShadow: hideHud
+                      ? `0 2px 14px rgba(0,0,0,0.95), 0 0 24px ${primaryHex}80, 0 0 46px ${secondaryHex}38`
+                      : `0 2px 12px rgba(0,0,0,0.95), 0 0 18px ${primaryHex}88`,
                   }}
-                />
+                >
+                  {activeLyricText}
+                </motion.p>
+              ) : (
+                <motion.p
+                  key={`fallback-${track?.id ?? 'idle'}`}
+                  initial={{ opacity: 0 }}
+                  animate={{ opacity: 1 }}
+                  exit={{ opacity: 0 }}
+                  transition={{ duration: reducedMotion ? 0.12 : 0.25 }}
+                  className={`font-mono uppercase ${
+                    hideHud
+                      ? 'text-xs sm:text-sm tracking-[0.26em] text-white/60'
+                      : 'text-[11px] tracking-[0.22em] text-white/45'
+                  }`}
+                  style={{
+                    textShadow: `0 2px 12px rgba(0,0,0,0.9), 0 0 18px ${primaryHex}44`,
+                  }}
+                >
+                  {track ? `${track.title} • ${track.artist}` : 'Play a track to assemble its floating cover'}
+                </motion.p>
+              )}
+            </AnimatePresence>
+          </div>
+
+          {track && (
+            <div
+              className={`flex items-center font-mono tabular-nums transition-[gap,font-size,letter-spacing,color] ease-[cubic-bezier(0.22,1,0.36,1)] ${transitionDuration} ${
+                hideHud
+                  ? 'gap-3.5 text-[11px] tracking-[0.18em] text-white/50'
+                  : 'gap-2.5 text-[9.5px] tracking-[0.14em] text-white/45'
+              }`}
+            >
+              <span ref={elapsedRef} className={hideHud ? 'text-white/80' : 'text-white/70'}>
+                {formatDuration(getLiveProgressMs())}
+              </span>
+              <span
+                className={`relative block rounded-full bg-white/[0.12] transition-[width,height] ease-[cubic-bezier(0.22,1,0.36,1)] ${transitionDuration} ${
+                  hideHud ? 'h-[2px] w-36 sm:w-48' : 'h-[1.5px] w-16'
+                }`}
+              >
+                <span className="absolute inset-0 overflow-hidden rounded-full">
+                  <span
+                    ref={progressFillRef}
+                    className="block h-full origin-left rounded-full will-change-transform"
+                    style={{
+                      width: '100%',
+                      transform: `scaleX(${initialProgressRatio})`,
+                      backgroundImage: `linear-gradient(90deg, ${secondaryHex}, ${primaryHex}, ${accentHex})`,
+                      boxShadow: `0 0 10px ${primaryHex}aa`,
+                    }}
+                  />
+                </span>
+                <span
+                  ref={progressHeadRef}
+                  aria-hidden="true"
+                  className="pointer-events-none absolute inset-0 will-change-transform"
+                  style={{
+                    transform: `translate3d(${(initialProgressRatio - 1) * 100}%, 0, 0)`,
+                  }}
+                >
+                  <span
+                    className={`absolute right-0 top-1/2 block -translate-y-1/2 translate-x-1/2 rounded-full bg-white transition-[width,height,opacity] ease-[cubic-bezier(0.22,1,0.36,1)] ${transitionDuration} ${
+                      hideHud ? 'h-[5px] w-[5px] opacity-95' : 'h-[3.5px] w-[3.5px] opacity-80'
+                    }`}
+                    style={{
+                      boxShadow: `0 0 8px rgba(255,255,255,0.95), 0 0 14px ${primaryHex}`,
+                    }}
+                  />
+                </span>
               </span>
               <span>{formatDuration(track.durationMs)}</span>
             </div>

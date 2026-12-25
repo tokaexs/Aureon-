@@ -26,11 +26,12 @@ uniform float uBeat;
 uniform float uIntensity;
 uniform float uEnergy[16];
 
-// Lightning (fetched from thunder shader)
+// Lightning & hex grid surge
 uniform float uFlash;
 uniform float uBolt;
 uniform float uBoltX;
 uniform float uBoltSeed;
+uniform float uGridSurge;
 
 float hash(vec2 p) {
   p = fract(p * vec2(127.1, 311.7));
@@ -251,9 +252,9 @@ void main() {
     float horizonLine = exp(-depth * 62.0) * smoothstep(1.15, 0.0, abs(p.x));
 
     vec3 floorBase = obsidian * 0.72 + gunmetal * 0.18 * exp(-depth * 4.0);
-    floorBase += mix(emerald, arcaneGold, 0.18) * fEdge * fFade * (0.28 + uBass * 0.24);
-    floorBase += emerald * refl * (0.38 + uBass * 0.35 + uBeat * 0.22);
-    floorBase += mix(emerald, coldSilver, 0.35) * horizonLine * (0.38 + uBeat * 0.22);
+    floorBase += mix(emerald, arcaneGold, 0.18) * fEdge * fFade * (0.28 + uBass * 0.24 + uGridSurge * 0.55);
+    floorBase += emerald * refl * (0.38 + uBass * 0.35 + uBeat * 0.22 + uGridSurge * 0.28);
+    floorBase += mix(emerald, coldSilver, 0.35) * horizonLine * (0.38 + uBeat * 0.22 + uGridSurge * 0.35);
 
     float bandH = sampleBand(clamp(abs(p.x) * 0.9, 0.0, 1.0));
     floorBase += deepPine * bandH * exp(-depth * 5.2) * 0.45;
@@ -285,7 +286,7 @@ void main() {
   float barGrid = smoothstep(0.28, 0.52, abs(fract(p.x * 38.0) - 0.5));
   float barMask = smoothstep(barH, barH - 0.008, barY) * smoothstep(-0.004, 0.004, barY) * barGrid;
   float barRefl = smoothstep(barH * 0.65, barH * 0.65 - 0.008, -barY) * smoothstep(-0.004, 0.004, -barY) * barGrid * 0.4;
-  col += mix(emerald, arcaneGold, smoothstep(0.0, 0.09, abs(barY))) * (barMask + barRefl) * (0.42 + uBeat * 0.25);
+  col += mix(emerald, arcaneGold, smoothstep(0.0, 0.09, abs(barY))) * (barMask + barRefl) * (0.42 + uBeat * 0.25 + uGridSurge * 0.32);
 
   // 6. Central sculpted emerald aura
   float coreGlow = exp(-dist * (2.9 - uBass * 0.5)) * (0.22 + uBass * 0.18 + uBeat * 0.14);
@@ -334,12 +335,17 @@ export function DoomStage() {
   const canvasRef = useRef<HTMLCanvasElement | null>(null);
   const rainCanvasRef = useRef<HTMLCanvasElement | null>(null);
   const astrolabeRef = useRef<SVGSVGElement | null>(null);
+  const ringOuterRef = useRef<SVGGElement | null>(null);
+  const ringMidRef = useRef<SVGGElement | null>(null);
+  const ringInnerRef = useRef<SVGGElement | null>(null);
   const lyricGlowRef = useRef<HTMLDivElement | null>(null);
   const apparitionWrapRef = useRef<HTMLDivElement | null>(null);
   const flashRef = useRef(0);
 
   const track = useCleflyricStore((s) => s.playback.track);
+  const trackId = track?.id;
   const isPlaying = useCleflyricStore((s) => s.playback.isPlaying);
+  const beatSync = useCleflyricStore((s) => s.beatSync);
   const palette = useCleflyricStore((s) => s.palette);
   const animationIntensity = useCleflyricStore((s) => s.settings.animationIntensity);
   const reducedMotion = useCleflyricStore((s) => s.settings.reducedMotion);
@@ -366,12 +372,16 @@ export function DoomStage() {
 
   const liveRef = useRef({
     isPlaying,
+    beatSync,
+    trackId,
     intensity: animationIntensity,
     reducedMotion,
     performanceMode,
   });
   liveRef.current = {
     isPlaying,
+    beatSync,
+    trackId,
     intensity: animationIntensity,
     reducedMotion,
     performanceMode,
@@ -435,16 +445,32 @@ export function DoomStage() {
     const uBolt = gl.getUniformLocation(prog, 'uBolt');
     const uBoltX = gl.getUniformLocation(prog, 'uBoltX');
     const uBoltSeed = gl.getUniformLocation(prog, 'uBoltSeed');
+    const uGridSurge = gl.getUniformLocation(prog, 'uGridSurge');
 
     const energy = new Float32Array(16);
     let rafId = 0;
     let last = performance.now();
     let elapsed = 31.4 + Math.random() * 140;
     let smoothPulse = 0;
+    let smoothBass = 0;
+    let smoothBassOut = 0.12;
+    let smoothMidOut = 0.1;
+    let smoothHighOut = 0.08;
+    let flashVal = 0;
+    let boltVal = 0;
+    let gridSurgeVal = 0;
+    let lastDownbeatBeat = -1;
+    let lastTrackId = liveRef.current.trackId;
+    let lastBeatSync = liveRef.current.beatSync;
+    let lastPlaying = liveRef.current.isPlaying;
+    let boltSide = 1;
+    let ringOuterDeg = 0;
+    let ringMidDeg = 0;
+    let ringInnerDeg = 0;
     let hidden = typeof document !== 'undefined' && document.visibilityState === 'hidden';
 
-    // Thunder scheduling
-    const strike = { t: 99, sinceLast: 6, x: 0, seed: 1, hidden: false };
+    // Thunder bolt state
+    const strike = { sinceLast: 6, x: 0.45, seed: 1 };
 
     const resize = () => {
       const mode = liveRef.current.performanceMode;
@@ -468,82 +494,124 @@ export function DoomStage() {
       if (hidden) return;
       const dt = Math.min(0.05, Math.max(0.001, (now - last) / 1000));
       last = now;
-      const { isPlaying: playing, intensity, reducedMotion: rm } = liveRef.current;
+      const { isPlaying: playing, beatSync: syncOn, trackId: curTrackId, intensity, reducedMotion: rm } = liveRef.current;
+
+      if (curTrackId !== lastTrackId || syncOn !== lastBeatSync || playing !== lastPlaying) {
+        lastDownbeatBeat = -1;
+        lastTrackId = curTrackId;
+        lastBeatSync = syncOn;
+        lastPlaying = playing;
+      }
+
+      const animScale = Math.min(1.5, Math.max(0.25, intensity));
+      const beatActive = playing && syncOn && !rm;
 
       elapsed += dt * (rm ? 0.42 : playing ? 1.0 : 0.56);
-      const sample = audioEngine.sample(dt, intensity, undefined, playing);
+      const sample = audioEngine.sample(dt, intensity, curTrackId, playing);
 
       const bands = sample.bands;
       const energyDamp = 1 - Math.exp(-dt * 10);
       for (let i = 0; i < 16; i++) {
         const idx = Math.min(bands.length - 1, Math.floor((i / 15) * (bands.length - 1)));
-        const target = playing ? Math.min(1, ((bands[idx] ?? 0) / 255) * (0.88 + intensity * 0.36)) : 0.14;
+        const target = beatActive
+          ? Math.min(1, ((bands[idx] ?? 0) / 255) * (0.88 + animScale * 0.36))
+          : playing
+            ? 0.16
+            : 0.1;
         energy[i] += (target - energy[i]) * energyDamp;
       }
 
-      // Thunder scheduling (only fires while the song is actively playing)
+      // Deterministic beatHit + isBarDownbeat arcane lightning & hex-grid surge
       strike.sinceLast += dt;
-      if (playing) {
-        const aspect = canvas.width / Math.max(canvas.height, 1);
-        const minGap = rm ? 5 : 1.3;
-        const onBeat = sample.beatPulse > 0.6 && sample.bass > 0.35 && Math.random() < 0.35;
-        const idle = strike.sinceLast > 8;
-        if ((onBeat || idle) && strike.sinceLast > minGap) {
-          strike.t = 0;
+      if (beatActive) {
+        if (
+          sample.beatHit &&
+          sample.isBarDownbeat &&
+          sample.beatIndex !== lastDownbeatBeat &&
+          strike.sinceLast > 0.45
+        ) {
+          lastDownbeatBeat = sample.beatIndex;
+          const aspect = canvas.width / Math.max(canvas.height, 1);
+          boltSide = -boltSide;
           strike.sinceLast = 0;
-          strike.x = (Math.random() - 0.5) * aspect * 0.7;
-          strike.seed = Math.random() * 100;
-          strike.hidden = Math.random() < 0.3;
+          strike.x = boltSide * aspect * (0.24 + ((Math.abs(sample.beatIndex) * 0.17) % 0.18));
+          strike.seed = (strike.seed + 13.7 + (sample.beatIndex % 7) * 2.3) % 97;
+          boltVal = 1.0;
+          flashVal = 1.0;
+          gridSurgeVal = 1.0;
+        } else if (sample.beatHit && sample.bass > 0.48 && strike.sinceLast > 0.9) {
+          flashVal = Math.max(flashVal, 0.35);
+          gridSurgeVal = Math.max(gridSurgeVal, 0.45);
         }
       }
 
-      const pulses: [number, number][] = rm
-        ? [[0, 0.3]]
-        : [
-            [0, 1],
-            [0.07, 0.5],
-            [0.17, 0.85],
-            [0.3, 0.4],
-          ];
-      let flash = 0;
-      for (const [tk, amp] of pulses) {
-        if (strike.t >= tk) {
-          flash = Math.max(flash, amp * Math.exp(-(strike.t - tk) * (rm ? 3.2 : 13)));
-        }
-      }
-      if (strike.t > 2) flash = 0;
-      strike.t += dt;
-      flash *= Math.min(1.2, 0.6 + intensity * 0.4);
-      flashRef.current = flash;
+      boltVal *= Math.exp(-dt * 9.5);
+      if (boltVal < 0.002) boltVal = 0;
+      flashVal *= Math.exp(-dt * 6.2);
+      if (flashVal < 0.002) flashVal = 0;
+      gridSurgeVal *= Math.exp(-dt * 4.5);
+      if (gridSurgeVal < 0.002) gridSurgeVal = 0;
 
-      // Direct GPU-composited beat pulse updates (zero React re-renders, zero dynamic drop-shadow blurs)
-      const targetPulse = Math.max(
-        playing && !rm ? sample.beatPulse * 0.5 + sample.bass * 0.5 : 0,
-        flash * (rm ? 0.3 : 0.75)
-      );
+      const flashScaled = beatActive ? flashVal * Math.min(1.2, 0.65 + animScale * 0.38) : 0;
+      const boltScaled = beatActive ? boltVal * Math.min(1.25, 0.72 + animScale * 0.36) : 0;
+      const gridScaled = beatActive ? gridSurgeVal * Math.min(1.25, 0.65 + animScale * 0.42) : 0;
+      flashRef.current = flashScaled;
+
+      // Smooth bass & pulse for astrolabe scale + rotation speed
+      const bassTarget = beatActive ? sample.bass : 0;
+      const bassRate = bassTarget > smoothBass ? 14 : 5.2;
+      smoothBass += (bassTarget - smoothBass) * (1 - Math.exp(-dt * bassRate));
+
+      const targetPulse = beatActive
+        ? Math.max(sample.beatPulse * 0.55 + sample.bass * 0.45, flashVal * 0.72)
+        : 0;
       smoothPulse += (targetPulse - smoothPulse) * (1 - Math.exp(-dt * 8));
+
+      const bandDamp = 1 - Math.exp(-dt * 7.5);
+      smoothBassOut += ((beatActive ? sample.bass : playing ? 0.14 : 0.1) - smoothBassOut) * bandDamp;
+      smoothMidOut += ((beatActive ? sample.mid : playing ? 0.11 : 0.08) - smoothMidOut) * bandDamp;
+      smoothHighOut += ((beatActive ? sample.high : playing ? 0.09 : 0.06) - smoothHighOut) * bandDamp;
+
+      // Speed-gated rotating SVG astrolabe + subtle bass-kick scale pulse
+      const spinMult = rm
+        ? 0
+        : !playing
+          ? 0.25
+          : !syncOn
+            ? 0.85 * animScale
+            : (0.95 + smoothBass * 0.65 + smoothPulse * 0.5) * animScale;
+      ringOuterDeg = (ringOuterDeg + dt * (360 / 96) * spinMult) % 360;
+      ringMidDeg = (ringMidDeg - dt * (360 / 64) * spinMult) % 360;
+      ringInnerDeg = (ringInnerDeg + dt * (360 / 38) * spinMult) % 360;
+
+      if (ringOuterRef.current) ringOuterRef.current.setAttribute('transform', `rotate(${ringOuterDeg.toFixed(2)} 300 300)`);
+      if (ringMidRef.current) ringMidRef.current.setAttribute('transform', `rotate(${ringMidDeg.toFixed(2)} 300 300)`);
+      if (ringInnerRef.current) ringInnerRef.current.setAttribute('transform', `rotate(${ringInnerDeg.toFixed(2)} 300 300)`);
+
       if (astrolabeRef.current) {
-        astrolabeRef.current.style.transform = `scale3d(${(1 + smoothPulse * 0.024).toFixed(4)}, ${(1 + smoothPulse * 0.024).toFixed(4)}, 1)`;
+        const s = beatActive ? 1 + smoothBass * 0.048 * Math.min(1.4, animScale) : 1;
+        astrolabeRef.current.style.transform = `scale3d(${s.toFixed(4)}, ${s.toFixed(4)}, 1)`;
       }
       if (apparitionWrapRef.current) {
         apparitionWrapRef.current.style.opacity = `${(0.9 + smoothPulse * 0.1).toFixed(3)}`;
       }
       if (lyricGlowRef.current) {
-        lyricGlowRef.current.style.opacity = `${(0.42 + smoothPulse * 0.4).toFixed(3)}`;
+        lyricGlowRef.current.style.opacity = `${(0.56 + flashScaled * 0.24).toFixed(3)}`;
       }
 
       gl.uniform2f(uRes, canvas.width, canvas.height);
       gl.uniform1f(uTime, elapsed);
-      gl.uniform1f(uBass, playing ? sample.bass : 0.12);
-      gl.uniform1f(uMid, playing ? sample.mid : 0.1);
-      gl.uniform1f(uHigh, playing ? sample.high : 0.08);
-      gl.uniform1f(uBeat, playing && !rm ? sample.beatPulse : 0);
+      gl.uniform1f(uBass, smoothBassOut);
+      gl.uniform1f(uMid, smoothMidOut);
+      gl.uniform1f(uHigh, smoothHighOut);
+      gl.uniform1f(uBeat, beatActive ? sample.beatPulse : 0);
       gl.uniform1f(uIntensity, intensity);
       gl.uniform1fv(uEnergy, energy);
-      gl.uniform1f(uFlash, flash * (strike.hidden ? 0.6 : 1));
-      gl.uniform1f(uBolt, !playing || strike.hidden ? 0 : flash);
+      gl.uniform1f(uFlash, flashScaled);
+      gl.uniform1f(uBolt, boltScaled);
       gl.uniform1f(uBoltX, strike.x);
       gl.uniform1f(uBoltSeed, strike.seed);
+      gl.uniform1f(uGridSurge, gridScaled);
       gl.drawArrays(gl.TRIANGLES, 0, 6);
 
       rafId = requestAnimationFrame(frame);
@@ -905,7 +973,7 @@ export function DoomStage() {
             </linearGradient>
           </defs>
 
-          <g className={reducedMotion ? '' : 'origin-center animate-[spin_96s_linear_infinite]'}>
+          <g ref={ringOuterRef} style={{ transformOrigin: '300px 300px' }}>
             <circle cx="300" cy="300" r="258" fill="none" stroke="url(#doomMetal)" strokeWidth="0.9" opacity="0.55" />
             <circle cx="300" cy="300" r="236" fill="none" stroke="#10b981" strokeWidth="0.6" strokeOpacity="0.22" />
             {ticks.map((tk, idx) => (
@@ -922,7 +990,7 @@ export function DoomStage() {
             ))}
           </g>
 
-          <g className={reducedMotion ? '' : 'origin-center animate-[spin_64s_linear_infinite_reverse]'}>
+          <g ref={ringMidRef} style={{ transformOrigin: '300px 300px' }}>
             <polygon
               points="300,98 475,199 475,401 300,502 125,401 125,199"
               fill="none"
@@ -940,7 +1008,7 @@ export function DoomStage() {
             />
           </g>
 
-          <g className={reducedMotion ? '' : 'origin-center animate-[spin_38s_linear_infinite]'}>
+          <g ref={ringInnerRef} style={{ transformOrigin: '300px 300px' }}>
             <circle
               cx="300"
               cy="300"
@@ -974,7 +1042,7 @@ export function DoomStage() {
         className="pointer-events-none absolute inset-0 will-change-[opacity]"
         style={{
           background:
-            'radial-gradient(ellipse 56% 32% at 50% 43%, rgba(16,185,129,0.14) 0%, rgba(2,7,5,0.52) 54%, transparent 100%)',
+            'radial-gradient(ellipse 58% 34% at 50% 43%, rgba(2,7,5,0.68) 0%, rgba(2,7,5,0.52) 44%, rgba(16,185,129,0.08) 66%, transparent 100%)',
         }}
       />
 
@@ -998,7 +1066,7 @@ export function DoomStage() {
                   : { opacity: 0, y: -8, transition: { duration: 0.1, ease: 'easeOut' } }
               }
               transition={{ duration: reducedMotion ? 0.1 : 0.15, ease: [0.22, 1, 0.36, 1] }}
-              className={`pointer-events-auto flex max-w-4xl flex-wrap items-center justify-center gap-x-[0.28em] gap-y-1 border-0 bg-transparent p-0 font-display text-3xl sm:text-5xl md:text-[3.4rem] font-bold leading-[1.15] tracking-[-0.02em] text-white focus:outline-none will-change-[transform,opacity] ${
+              className={`pointer-events-auto flex max-w-4xl flex-wrap items-center justify-center gap-x-[0.28em] gap-y-1 border-0 bg-transparent py-1 px-0 font-display text-3xl sm:text-5xl md:text-[3.4rem] font-bold leading-[1.22] tracking-[-0.02em] text-white focus:outline-none will-change-[transform,opacity] ${
                 activeLineObj?.timeMs !== null ? 'cursor-pointer' : ''
               }`}
               style={{
@@ -1034,7 +1102,7 @@ export function DoomStage() {
               {track.artist}
             </p>
           </div>
-         )}
+        )}
       </div>
     </div>
   );

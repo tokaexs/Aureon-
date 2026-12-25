@@ -44,6 +44,7 @@ interface LiveNucleoState {
   effectiveMs: number;
   shockRadius: number;
   shockStrength: number;
+  downbeatShimmer: number;
   wordPulse: number;
   beatPulse: number;
   bass: number;
@@ -61,7 +62,7 @@ interface LiveNucleoState {
   activeRatio: number;
   bloomAllowed: boolean;
   lastWordTriggerId: number;
-  resetFlag: boolean;
+  resetGeneration: number;
 }
 
 function rgb255ToUnit(rgb: Rgb): [number, number, number] {
@@ -128,6 +129,7 @@ const BACKDROP_FRAGMENT = /* glsl */ `
   uniform float uWordPulse;
   uniform float uShockRadius;
   uniform float uShockStrength;
+  uniform float uDownbeatShimmer;
   uniform float uReducedMotion;
   uniform vec3 uPrimary;
   uniform vec3 uAccent;
@@ -168,10 +170,15 @@ const BACKDROP_FRAGMENT = /* glsl */ `
     float n = hash(id);
     float thresh = smoothstep(density, 1.0, n);
     vec2 off = (vec2(hash(id + 3.1), hash(id + 7.7)) - 0.5) * 0.68;
-    float d = length(gv - off);
-    float core = smoothstep(0.075, 0.0, d) * thresh;
+    vec2 p = gv - off;
+    float d = length(p);
+    float core = smoothstep(0.058, 0.0, d) * thresh;
+    float spike =
+      (exp(-abs(p.x) * 65.0) * exp(-abs(p.y) * 14.0) +
+        exp(-abs(p.y) * 65.0) * exp(-abs(p.x) * 14.0)) *
+      thresh * 0.28;
     float twinkle = 0.72 + 0.28 * sin(uTime * (0.85 + n * 1.65) + n * 31.4);
-    return core * twinkle;
+    return (core + spike) * twinkle;
   }
 
   void main() {
@@ -187,18 +194,21 @@ const BACKDROP_FRAGMENT = /* glsl */ `
     float slowT = uTime * (uReducedMotion > 0.5 ? 0.015 : 0.068);
     float n1 = fbm(warped * 1.55 + vec2(slowT, -slowT * 0.55));
     float n2 = fbm(warped * 2.95 - vec2(slowT * 0.65, slowT * 0.35) + n1 * 1.45);
-    float ridge = pow(smoothstep(0.30, 0.90, n2), 1.35);
-    float wisp = smoothstep(0.46, 0.94, n1 * n2 * 1.65);
+    float ridge = pow(smoothstep(0.36, 0.92, n2), 1.65);
+    float wisp = pow(smoothstep(0.50, 0.95, n1 * n2 * 1.72), 1.25);
 
-    // Rich James Webb deep obsidian void (#030208)
-    vec3 voidBase = vec3(0.0118, 0.0078, 0.0314);
+    // Rich James Webb deep obsidian void
+    vec3 voidBase = vec3(0.0045, 0.0030, 0.0130);
     vec3 nebPrimary = mix(uPrimary, uSpectral, 0.34);
     vec3 nebAccent = mix(uAccent, uPrimary, 0.22);
 
     vec3 col = voidBase;
-    float nebMask = exp(-dist * 1.08);
-    col += mix(nebPrimary, nebAccent, n1) * ridge * nebMask * (0.28 + 0.16 * uBass + 0.10 * uBeatPulse);
-    col += mix(nebAccent, vec3(0.86, 0.92, 1.0), 0.18) * wisp * nebMask * (0.16 + 0.10 * uBass);
+    float nebMask = exp(-dist * 1.26);
+    float dustCarve = mix(1.0, 0.62, smoothstep(0.52, 0.82, n1) * nebMask);
+    vec3 nebCol =
+      mix(nebPrimary, nebAccent, n1) * ridge * nebMask * (0.28 + 0.16 * uBass + 0.10 * uBeatPulse) +
+      mix(nebAccent, vec3(0.86, 0.92, 1.0), 0.18) * wisp * nebMask * (0.16 + 0.10 * uBass);
+    col += nebCol * dustCarve;
 
     // Subtle crisp warm-white stellar core glow pulsing gently on beats
     float innerCore = exp(-dist * 2.95);
@@ -212,25 +222,32 @@ const BACKDROP_FRAGMENT = /* glsl */ `
     vec3 starTint = mix(vec3(0.86, 0.91, 1.0), uAccent, 0.18);
     col += starTint * (s1 * 0.48 + s2 * 0.30 + s3 * 0.22);
 
-    // Razor-thin glowing plasma shockwave ring with gentle chromatic dispersion
+    // Razor-thin glowing plasma shockwave ring with gentle chromatic dispersion & downbeat shimmer
     float activeShock = uShockStrength * (1.0 - uReducedMotion);
     if (activeShock > 0.002) {
-      float disp = 0.007;
+      float disp = 0.007 + uDownbeatShimmer * 0.0055;
       float rRing = exp(-pow((dist - (uShockRadius + disp)) * 64.0, 2.0));
       float gRing = exp(-pow((dist - uShockRadius) * 64.0, 2.0));
       float bRing = exp(-pow((dist - (uShockRadius - disp)) * 64.0, 2.0));
       float trailingGlow = exp(-pow((dist - uShockRadius) * 24.0, 2.0)) * 0.22;
 
+      float angle = atan(centered.y, centered.x);
+      float shimmerWave = 0.55 + 0.45 * sin(angle * 7.0 + uTime * 6.5) * cos(angle * 11.0 - uTime * 4.2);
+      float shimmerFilament = exp(-pow((dist - (uShockRadius - 0.003)) * 88.0, 2.0));
+      float plasmaBoost = uDownbeatShimmer * (0.45 + 0.55 * shimmerWave);
+      vec3 shimmerCol = mix(uAccent, vec3(0.95, 0.98, 1.0), 0.62);
+
       vec3 ringCore = vec3(rRing, gRing, bRing);
       vec3 ringColor = mix(uSpectral, uAccent, 0.35);
       vec3 warmRim = mix(ringColor, vec3(1.0, 0.97, 0.94), 0.55);
-      col += ringCore * warmRim * activeShock * 0.85;
-      col += ringColor * trailingGlow * activeShock * 0.72;
+      col += ringCore * warmRim * activeShock * (0.85 + plasmaBoost * 0.35);
+      col += shimmerCol * shimmerFilament * activeShock * plasmaBoost * 0.95;
+      col += ringColor * trailingGlow * activeShock * (0.72 + uDownbeatShimmer * 0.28);
     }
 
     // High-contrast deep-space vignette keeping outer rim obsidian
-    float vig = 1.0 - smoothstep(0.28, 1.12, dist);
-    col *= (0.16 + 0.84 * vig);
+    float vig = 1.0 - smoothstep(0.24, 1.04, dist);
+    col *= (0.05 + 0.95 * vig);
 
     gl_FragColor = vec4(col, 1.0);
   }
@@ -388,6 +405,7 @@ function StellarCoreBackdrop({
       uWordPulse: { value: 0 },
       uShockRadius: { value: 0 },
       uShockStrength: { value: 0 },
+      uDownbeatShimmer: { value: 0 },
       uReducedMotion: { value: reducedMotion ? 1 : 0 },
       uPrimary: { value: new THREE.Color(0.28, 0.54, 0.98) },
       uAccent: { value: new THREE.Color(0.92, 0.42, 0.72) },
@@ -418,6 +436,7 @@ function StellarCoreBackdrop({
     mat.uniforms.uWordPulse.value = live.wordPulse;
     mat.uniforms.uShockRadius.value = live.shockRadius;
     mat.uniforms.uShockStrength.value = live.shockStrength;
+    mat.uniforms.uDownbeatShimmer.value = live.downbeatShimmer;
     mat.uniforms.uReducedMotion.value = reducedMotion ? 1 : 0;
     mat.uniforms.uPrimary.value.setRGB(live.primary[0], live.primary[1], live.primary[2]);
     mat.uniforms.uAccent.value.setRGB(live.accent[0], live.accent[1], live.accent[2]);
@@ -594,8 +613,8 @@ function computeShellSpecs(shells: number[]): ShellSpec[] {
     const t = n === 1 ? 0.5 : i / (n - 1);
     const rx = 1.50 + t * 1.15;
     const ry = 0.86 + t * 0.64;
-    const rotX = clamp((i % 2 === 0 ? 1 : -1) * (0.28 + t * 0.30), -0.62, 0.62);
-    const rotY = clamp((i % 2 === 0 ? -1 : 1) * (0.14 + t * 0.18), -0.34, 0.34);
+    const rotX = clamp((i % 2 === 0 ? 1 : -1) * (0.28 + t * 0.28), -0.56, 0.56);
+    const rotY = clamp((i % 2 === 0 ? -1 : 1) * (0.14 + t * 0.16), -0.32, 0.32);
     const rotZ = (i * Math.PI) / Math.max(2, n) - 0.38;
     out.push({
       rx,
@@ -695,6 +714,8 @@ function RealShellElectronRig({
   const spinPhaseRef = useRef(0);
   const rollPhaseRef = useRef(0);
   const prevWordIdRef = useRef(-999);
+  const lastResetGenRef = useRef(-1);
+  const trailFadeRef = useRef(1);
   const shellsRef = useRef<ShellSpec[]>(computeShellSpecs(DEFAULT_FALLBACK_SHELLS));
 
   const unitRingGeo = useMemo(() => {
@@ -789,10 +810,17 @@ function RealShellElectronRig({
 
   useFrame((_, rawDelta) => {
     const live = liveRef.current;
-    // Clamp large jumps on seek / tab restore so orbital motion never snaps into streaks
-    const dt = rawDelta > 0.05 || live.resetFlag ? 0.016 : Math.max(0.001, rawDelta);
-    if (live.resetFlag) {
-      live.resetFlag = false;
+    // Clamp large jumps on seek / tab restore so orbital motion never snaps into straight streaks
+    const isJump =
+      !Number.isFinite(rawDelta) ||
+      rawDelta > 0.05 ||
+      live.resetGeneration !== lastResetGenRef.current;
+    const dt = isJump ? 0 : clamp(rawDelta, 0.001, 0.033);
+    if (isJump) {
+      lastResetGenRef.current = live.resetGeneration;
+      trailFadeRef.current = 0;
+    } else {
+      trailFadeRef.current += (1 - trailFadeRef.current) * (1 - Math.exp(-dt * 10));
     }
 
     if (live.wordIndex !== prevWordIdRef.current) {
@@ -807,9 +835,9 @@ function RealShellElectronRig({
     const speedFactor = reducedMotion
       ? 0.20
       : 0.92 + live.bass * 0.95 + live.beatPulse * 0.58 + live.wordPulse * 0.45;
-    spinPhaseRef.current += dt * speedFactor;
+    spinPhaseRef.current += clamp(dt * speedFactor, 0, 0.045);
     if (!reducedMotion) {
-      rollPhaseRef.current += dt * 0.08;
+      rollPhaseRef.current += clamp(dt * 0.08, 0, 0.006);
     }
 
     let radiusScale = 1;
@@ -858,8 +886,8 @@ function RealShellElectronRig({
       // Strictly clamped inclinations — NEVER drift edge-on! Only gentle wobble + in-plane roll
       const wobbleX = reducedMotion ? 0 : Math.sin(rollPhaseRef.current * 1.4 + s * 1.1) * 0.07;
       const wobbleY = reducedMotion ? 0 : Math.cos(rollPhaseRef.current * 1.1 + s * 1.7) * 0.10;
-      const rotX = clamp(spec.rotX + wobbleX, -0.68, 0.68);
-      const rotY = clamp(spec.rotY + wobbleY, -0.44, 0.44);
+      const rotX = clamp(spec.rotX + wobbleX, -0.58, 0.58);
+      const rotY = clamp(spec.rotY + wobbleY, -0.36, 0.36);
       const rotZ = spec.rotZ + (reducedMotion ? 0 : rollPhaseRef.current * (s % 2 === 0 ? 1 : -1));
 
       const rx = spec.rx * radiusScale;
@@ -921,9 +949,24 @@ function RealShellElectronRig({
           rotatePointXYZ(Math.cos(a0) * rx, Math.sin(a0) * ry, 0, rotX, rotY, rotZ, tempVecA);
           rotatePointXYZ(Math.cos(a1) * rx, Math.sin(a1) * ry, 0, rotX, rotY, rotZ, tempVecB);
 
-          // Smooth curved arc fade: 0 -> peak -> 0
-          const fade0 = trailTaperAlpha(t0) * visAlpha * 1.18;
-          const fade1 = trailTaperAlpha(t1) * visAlpha * 1.18;
+          if (
+            !Number.isFinite(tempVecA.x) ||
+            !Number.isFinite(tempVecA.y) ||
+            !Number.isFinite(tempVecA.z) ||
+            !Number.isFinite(tempVecB.x) ||
+            !Number.isFinite(tempVecB.y) ||
+            !Number.isFinite(tempVecB.z) ||
+            tempVecA.z >= 5.5 ||
+            tempVecB.z >= 5.5 ||
+            tempVecA.distanceToSquared(tempVecB) >= 0.85
+          ) {
+            continue;
+          }
+
+          // Smooth curved arc fade: 0 -> peak -> 0 (softly fades back in after seek/tab return)
+          const trailScale = trailFadeRef.current;
+          const fade0 = trailTaperAlpha(t0) * visAlpha * 1.18 * trailScale;
+          const fade1 = trailTaperAlpha(t1) * visAlpha * 1.18 * trailScale;
           const hot0 = Math.max(0, 1 - t0 * 1.4) * 0.38;
           const hot1 = Math.max(0, 1 - t1 * 1.4) * 0.38;
 
@@ -1090,9 +1133,11 @@ export const NucleosynthesisStage = memo(function NucleosynthesisStage() {
       setIsVisible(visible);
       if (visible) {
         // Reset transient pulses/trails cleanly after tab return
-        liveRef.current.resetFlag = true;
+        liveRef.current.resetGeneration += 1;
         liveRef.current.shockStrength = 0;
+        liveRef.current.downbeatShimmer = 0;
         liveRef.current.wordPulse = 0;
+        lastDownbeatBeatIndexRef.current = -1;
       }
     };
     document.addEventListener('visibilitychange', onVis);
@@ -1131,6 +1176,7 @@ export const NucleosynthesisStage = memo(function NucleosynthesisStage() {
     effectiveMs: 0,
     shockRadius: 0,
     shockStrength: 0,
+    downbeatShimmer: 0,
     wordPulse: 0,
     beatPulse: 0,
     bass: 0,
@@ -1145,7 +1191,7 @@ export const NucleosynthesisStage = memo(function NucleosynthesisStage() {
     activeRatio: 1,
     bloomAllowed: performanceMode !== 'low' && !reducedMotion,
     lastWordTriggerId: -999,
-    resetFlag: false,
+    resetGeneration: 0,
   });
 
   const wordWrapRef = useRef<HTMLDivElement | null>(null);
@@ -1154,6 +1200,7 @@ export const NucleosynthesisStage = memo(function NucleosynthesisStage() {
   const prevPhaseRef = useRef<WordLifePhase>('gap');
   const prevReactIdxRef = useRef<number>(-999);
   const prevEffectiveMsRef = useRef<number>(0);
+  const lastDownbeatBeatIndexRef = useRef<number>(-1);
   const paletteRgbRef = useRef<Rgb>(paletteRgb);
   const accentRgbRef = useRef<Rgb>(accentRgb);
   paletteRgbRef.current = paletteRgb;
@@ -1163,8 +1210,12 @@ export const NucleosynthesisStage = memo(function NucleosynthesisStage() {
     demoStartRef.current = performance.now();
     prevReactIdxRef.current = -999;
     prevEffectiveMsRef.current = 0;
+    lastDownbeatBeatIndexRef.current = -1;
     liveRef.current.lastWordTriggerId = -999;
-    liveRef.current.resetFlag = true;
+    liveRef.current.resetGeneration += 1;
+    liveRef.current.shockStrength = 0;
+    liveRef.current.downbeatShimmer = 0;
+    liveRef.current.wordPulse = 0;
     setActiveWordIndex(-1);
   }, [timeline]);
 
@@ -1189,8 +1240,11 @@ export const NucleosynthesisStage = memo(function NucleosynthesisStage() {
       prevEffectiveMsRef.current = effectiveMs;
       const live = liveRef.current;
       if (jumped || (msJump > 900 && !timeline.isStandby)) {
-        live.resetFlag = true;
+        live.resetGeneration += 1;
         live.shockStrength = 0;
+        live.downbeatShimmer = 0;
+        live.wordPulse = 0;
+        lastDownbeatBeatIndexRef.current = -1;
       }
 
       const evalRes = evaluateNucleosynthesisTimeline(timeline, effectiveMs);
@@ -1202,7 +1256,7 @@ export const NucleosynthesisStage = memo(function NucleosynthesisStage() {
       live.decayProgress = evalRes.decayProgress;
       live.effectiveMs = effectiveMs;
 
-      // Audio sampling: beatPulse, bass, and wordPulse with frame-rate-independent dt decay
+      // Audio sampling: beatPulse, bass, isBarDownbeat, and wordPulse with frame-rate-independent dt decay
       const audio = audioEngine.sample(
         dt,
         vibeEnergy,
@@ -1210,23 +1264,45 @@ export const NucleosynthesisStage = memo(function NucleosynthesisStage() {
         timeline.isStandby ? true : isPlaying
       );
       live.isLiveAudio = audio.isLiveAudio;
+      const intensityScale = reducedMotion ? 0 : clamp(effectiveIntensity, 0.25, 1.5);
       if (beatSync) {
         const bLerp = 1 - Math.exp(-dt * (audio.isLiveAudio ? 12 : 7.5));
-        const targetBass = audio.isLiveAudio
+        const rawBass = audio.isLiveAudio
           ? audio.bass
           : Math.max(audio.bass * 0.72, evalRes.phase === 'live' ? 0.18 + 0.14 * (1 - evalRes.liveProgress) : 0.06);
-        const targetBeat = audio.isLiveAudio
+        const rawBeat = audio.isLiveAudio
           ? audio.beatPulse
           : audio.beatPulse * 0.65;
+        const targetBass = rawBass * (intensityScale || 1);
+        const targetBeat = rawBeat * (intensityScale || 1);
         live.bass += (targetBass - live.bass) * bLerp;
         live.beatPulse += (targetBeat - live.beatPulse) * bLerp;
         live.energy += (audio.energy - live.energy) * bLerp;
+
+        // Rising-edge bar downbeat plasma ring shimmer on the gravitational shockwave
+        if (
+          !reducedMotion &&
+          (timeline.isStandby || isPlaying) &&
+          audio.isBarDownbeat &&
+          audio.beatIndex !== lastDownbeatBeatIndexRef.current
+        ) {
+          lastDownbeatBeatIndexRef.current = audio.beatIndex;
+          live.downbeatShimmer = clamp(0.85 * intensityScale, 0.25, 1.15);
+          if (live.shockStrength < 0.25) {
+            live.shockRadius = 0.06;
+            live.shockStrength = Math.max(
+              live.shockStrength,
+              (performanceMode === 'low' ? 0.26 : 0.44) * clamp(intensityScale, 0.3, 1.25)
+            );
+          }
+        }
       } else {
         const targetBass = evalRes.phase === 'live' ? 0.16 + 0.12 * (1 - evalRes.liveProgress) : 0.05;
         const bLerp = 1 - Math.exp(-dt * 5.0);
         live.bass += (targetBass - live.bass) * bLerp;
         live.beatPulse *= Math.exp(-dt * 6.0);
         live.energy += (0.30 - live.energy) * bLerp;
+        live.downbeatShimmer = 0;
       }
 
       // Trigger razor-thin plasma shockwave right as forge crystallizes into live
@@ -1248,6 +1324,12 @@ export const NucleosynthesisStage = memo(function NucleosynthesisStage() {
 
       // Frame-rate-independent exponential decay
       live.wordPulse *= Math.exp(-dt * 3.4);
+      if (beatSync && !reducedMotion) {
+        live.downbeatShimmer *= Math.exp(-dt * 3.8);
+        if (live.downbeatShimmer < 0.002) live.downbeatShimmer = 0;
+      } else {
+        live.downbeatShimmer = 0;
+      }
       if (live.shockStrength > 0.002) {
         live.shockRadius += dt * 1.12;
         live.shockStrength *= Math.exp(-dt * 2.55);
@@ -1340,7 +1422,7 @@ export const NucleosynthesisStage = memo(function NucleosynthesisStage() {
   const shellText = primaryEl ? primaryEl.shells.join(' · ') : '';
 
   return (
-    <div className="relative h-full w-full overflow-hidden bg-[#030208] select-none">
+    <div className="relative h-full w-full overflow-hidden bg-[#020106] select-none">
       {/* Deep Space James Webb Canvas (pauses when window is hidden) */}
       <div className="absolute inset-0">
         <Canvas
@@ -1523,9 +1605,12 @@ export const NucleosynthesisStage = memo(function NucleosynthesisStage() {
                         </span>
                       </>
                     )}
-                    <span className="hidden md:inline text-white/30">|</span>
-                    <span className="hidden md:inline" style={{ color: primaryCss }}>
-                      {activeWord.fusionStageLabel}
+                    <span className={activeWord.isResonantMatch ? 'text-white/30' : 'hidden md:inline text-white/30'}>|</span>
+                    <span
+                      className={activeWord.isResonantMatch ? 'inline' : 'hidden md:inline'}
+                      style={{ color: primaryCss }}
+                    >
+                      {activeWord.fusionStageLabel || 'STELLAR FUSION'}
                     </span>
                   </div>
                 )}

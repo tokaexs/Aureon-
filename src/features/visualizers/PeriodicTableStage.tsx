@@ -280,6 +280,7 @@ export const PeriodicTableStage = memo(function PeriodicTableStage() {
     beatSync,
     reducedMotion,
     isPlaying,
+    hideHud,
     trackId: track?.id,
     subMode,
     effectiveIntensity: reducedMotion ? 0 : animationIntensity * (metadataReactivity === 'calm' ? 0.6 : 1),
@@ -292,6 +293,7 @@ export const PeriodicTableStage = memo(function PeriodicTableStage() {
     beatSync,
     reducedMotion,
     isPlaying,
+    hideHud,
     trackId: track?.id,
     subMode,
     effectiveIntensity: reducedMotion ? 0 : animationIntensity * (metadataReactivity === 'calm' ? 0.6 : 1),
@@ -353,6 +355,9 @@ export const PeriodicTableStage = memo(function PeriodicTableStage() {
     let orbitAngle = 0;
     let bondProgress = 1;
     let lastBeatIdx = -999;
+    let smoothHigh = 0;
+    let safeTopSmooth = liveRef.current.hideHud ? 48 : 126;
+    let safeBottomSmooth = liveRef.current.hideHud ? 64 : 204;
     let hidden = typeof document !== 'undefined' && document.visibilityState === 'hidden';
 
     const spawnShockwaveFromElement = (el: ChemicalElement, color: Rgb, strong: boolean) => {
@@ -408,6 +413,7 @@ export const PeriodicTableStage = memo(function PeriodicTableStage() {
         beatSync: syncOn,
         reducedMotion: rm,
         isPlaying: playing,
+        hideHud: hudHidden,
         trackId,
         subMode: activeSubMode,
       } = liveRef.current;
@@ -452,6 +458,11 @@ export const PeriodicTableStage = memo(function PeriodicTableStage() {
               ) * Math.max(0.25, intensity)
             )
           : 0;
+
+      const highTarget =
+        playing && !rm && syncOn ? Math.min(1.3, highE * Math.max(0.25, intensity)) : 0;
+      const highRate = highTarget > smoothHigh ? 14 : 6.5;
+      smoothHigh += (highTarget - smoothHigh) * (1 - Math.exp(-dt * highRate));
 
       wordPulseRef.current = Math.max(0, wordPulseRef.current * Math.exp(-dt * 4.2));
       if (wordPulseRef.current < 0.01) wordPulseRef.current = 0;
@@ -551,14 +562,20 @@ export const PeriodicTableStage = memo(function PeriodicTableStage() {
         ctx.save();
         ctx.globalAlpha = reactorAlpha;
 
-        // Safe zone keeping ALL 7 main rows + Lanthanides + Actinides cleanly above PlaybackDock
+        // Safe zone keeping ALL 7 main rows + Lanthanides + Actinides (row 8.48) cleanly above PlaybackDock
+        const safeLerp = 1 - Math.exp(-dt * 8);
+        safeTopSmooth += ((hudHidden ? 48 : 126) - safeTopSmooth) * safeLerp;
+        safeBottomSmooth += ((hudHidden ? 64 : 204) - safeBottomSmooth) * safeLerp;
         const safeX = Math.max(32, w * 0.055);
-        const safeTop = 114;
-        const safeBottom = 184;
+        const safeTop = safeTopSmooth;
+        const safeBottom = safeBottomSmooth;
         const availW = Math.max(220, w - safeX * 2);
         const availH = Math.max(160, h - safeTop - safeBottom);
         const gap = Math.max(3, Math.min(7, availW * 0.0045));
-        const cellW = Math.min((availW - gap * 17) / 18, ((availH - gap * 8.5) / 9.5) * 0.94);
+        const cellW = Math.min(
+          (availW - gap * 17) / 18,
+          ((availH * 0.92 - gap * 8.48) / 9.48) / 0.96
+        );
         const cellH = cellW * 0.96;
         const gridW = cellW * 18 + gap * 17;
         const gridH = cellH * 9.48 + gap * 8.48;
@@ -704,12 +721,13 @@ export const PeriodicTableStage = memo(function PeriodicTableStage() {
           for (let i = 0; i < projectedIgnited.length - 1; i++) {
             const a = projectedIgnited[i];
             const b = projectedIgnited[i + 1];
+            const bondShimmer = smoothHigh * (0.55 + 0.45 * Math.sin(t * 9.5 + i * 2.1));
             const bondGrad = ctx.createLinearGradient(a.x, a.y, b.x, b.y);
             bondGrad.addColorStop(0, rgbStr(a.col, 0.58 * a.level));
-            bondGrad.addColorStop(0.5, rgbStr([255, 255, 255], 0.52));
+            bondGrad.addColorStop(0.5, rgbStr([255, 255, 255], Math.min(0.92, 0.52 + bondShimmer * 0.32)));
             bondGrad.addColorStop(1, rgbStr(b.col, 0.58 * b.level));
             ctx.strokeStyle = bondGrad;
-            ctx.lineWidth = 1.3 + bp * 0.9;
+            ctx.lineWidth = 1.3 + bp * 0.9 + bondShimmer * 0.45;
             ctx.beginPath();
             ctx.moveTo(a.x, a.y);
             ctx.lineTo(b.x, b.y);
@@ -876,10 +894,11 @@ export const PeriodicTableStage = memo(function PeriodicTableStage() {
           const bx = a.x + (b.x - a.x) * segAlpha;
           const by = a.y + (b.y - a.y) * segAlpha;
           const isDouble = (i + a.el.number) % 3 === 0;
+          const shimmer = smoothHigh * (0.55 + 0.45 * Math.sin(t * 9.5 + i * 2.1));
 
           const bondGrad = ctx.createLinearGradient(a.x, a.y, b.x, b.y);
           bondGrad.addColorStop(0, rgbStr(a.col, 0.85 * segAlpha));
-          bondGrad.addColorStop(0.5, rgbStr([255, 255, 255], 0.72 * segAlpha));
+          bondGrad.addColorStop(0.5, rgbStr([255, 255, 255], Math.min(0.98, 0.72 + shimmer * 0.24) * segAlpha));
           bondGrad.addColorStop(1, rgbStr(b.col, 0.85 * segAlpha));
 
           const drawLine = (ox: number, oy: number) => {
@@ -892,6 +911,15 @@ export const PeriodicTableStage = memo(function PeriodicTableStage() {
             ctx.lineTo(bx + ox, by + oy);
             ctx.stroke();
             ctx.shadowBlur = 0;
+
+            if (shimmer > 0.04 && !rm) {
+              ctx.strokeStyle = rgbStr([255, 255, 255], Math.min(0.65, shimmer * 0.52) * segAlpha);
+              ctx.lineWidth = 0.8 + shimmer * 0.55;
+              ctx.beginPath();
+              ctx.moveTo(a.x + ox, a.y + oy);
+              ctx.lineTo(bx + ox, by + oy);
+              ctx.stroke();
+            }
           };
 
           if (isDouble) {
@@ -916,13 +944,29 @@ export const PeriodicTableStage = memo(function PeriodicTableStage() {
             ctx.arc(px, py, 2.8 + bp * 1.6, 0, Math.PI * 2);
             ctx.fill();
           }
+
+          // High-frequency shimmering glint sparkle along active bond
+          if (!rm && shimmer > 0.04 && segAlpha > 0.55 && performanceMode !== 'low') {
+            const glintFrac = (t * 1.45 + i * 0.41) % 1;
+            const gx = a.x + (b.x - a.x) * glintFrac;
+            const gy = a.y + (b.y - a.y) * glintFrac;
+            const arm = 2.2 + shimmer * 3.8;
+            ctx.strokeStyle = rgbStr([255, 255, 255], Math.min(0.85, shimmer * 0.78) * segAlpha);
+            ctx.lineWidth = 0.9;
+            ctx.beginPath();
+            ctx.moveTo(gx - arm, gy);
+            ctx.lineTo(gx + arm, gy);
+            ctx.moveTo(gx, gy - arm);
+            ctx.lineTo(gx, gy + arm);
+            ctx.stroke();
+          }
         }
 
         // Cross-bond diagonals for richer molecular geometry
         if (projectedNodes.length >= 4) {
           const a = projectedNodes[0];
           const c = projectedNodes[2];
-          ctx.strokeStyle = rgbStr(curAccent, 0.28 * bondProgress);
+          ctx.strokeStyle = rgbStr(curAccent, Math.min(0.55, (0.28 + smoothHigh * 0.16) * bondProgress));
           ctx.lineWidth = 1;
           ctx.setLineDash([5, 7]);
           ctx.beginPath();
@@ -1100,7 +1144,11 @@ export const PeriodicTableStage = memo(function PeriodicTableStage() {
       </div>
 
       {/* Foreground Stage: Context Lines + Active Lyric (strict aspect-square badges) + Telemetry */}
-      <div className="pointer-events-none relative z-20 flex h-full w-full flex-col items-center justify-center px-6 sm:px-14 pt-20 pb-36 text-center">
+      <div
+        className={`pointer-events-none relative z-20 flex h-full w-full flex-col items-center justify-center px-6 sm:px-14 text-center transition-[padding] duration-300 ${
+          hideHud ? 'pt-12 pb-16' : 'pt-24 pb-44'
+        }`}
+      >
         <AnimatePresence mode="popLayout" initial={false}>
           <motion.div
             key={`${track?.id ?? 'standby'}-${effectiveIdx}`}
@@ -1126,20 +1174,20 @@ export const PeriodicTableStage = memo(function PeriodicTableStage() {
             {/* Hero Square Element Badge when lyric has no Latin symbol match */}
             {fused.fallbackElement && (
               <div
-                className="relative flex aspect-square h-20 w-20 shrink-0 flex-col items-center justify-center rounded-2xl border backdrop-blur-md"
+                className="relative flex aspect-square h-20 w-20 min-h-20 max-h-20 min-w-20 max-w-20 shrink-0 grow-0 flex-col items-center justify-center overflow-hidden box-border whitespace-nowrap rounded-2xl border backdrop-blur-md"
                 style={{
                   borderColor: catCss,
                   background: `linear-gradient(145deg, ${catCss}40, rgba(7,8,18,0.9))`,
                   boxShadow: `0 0 28px ${catCss}55, inset 0 1px 0 rgba(255,255,255,0.28)`,
                 }}
               >
-                <span className="absolute top-1.5 left-2 font-mono text-[9px] font-semibold text-white/75 tabular-nums">
+                <span className="pointer-events-none absolute top-1.5 left-2 font-mono text-[9px] font-semibold leading-none text-white/75 tabular-nums">
                   {fused.fallbackElement.number}
                 </span>
                 <span className="font-sans text-3xl font-extrabold leading-none tracking-tight text-white">
                   {fused.fallbackElement.symbol}
                 </span>
-                <span className="mt-1 max-w-[88%] truncate text-[8px] font-semibold uppercase tracking-wider text-white/75">
+                <span className="absolute inset-x-1.5 bottom-1.5 truncate text-center text-[8px] font-semibold uppercase leading-none tracking-wider text-white/75">
                   {fused.fallbackElement.name}
                 </span>
               </div>
@@ -1171,7 +1219,7 @@ export const PeriodicTableStage = memo(function PeriodicTableStage() {
                       return (
                         <span
                           key={si}
-                          className="relative mx-[0.09em] inline-flex aspect-square h-[1.46em] w-[1.46em] shrink-0 -translate-y-[0.06em] flex-col items-center justify-center rounded-xl border align-middle backdrop-blur-md"
+                          className="relative mx-[0.09em] inline-flex aspect-square h-[1.48em] w-[1.48em] min-h-[1.48em] max-h-[1.48em] min-w-[1.48em] max-w-[1.48em] shrink-0 grow-0 -translate-y-[0.06em] flex-col items-center justify-center overflow-hidden box-border whitespace-nowrap rounded-xl border align-middle backdrop-blur-md"
                           style={{
                             borderColor: badgeCss,
                             background: `linear-gradient(145deg, rgba(${badgeRgb[0]},${badgeRgb[1]},${badgeRgb[2]},0.36), rgba(8,9,20,0.92))`,
@@ -1179,7 +1227,7 @@ export const PeriodicTableStage = memo(function PeriodicTableStage() {
                             textShadow: 'none',
                           }}
                         >
-                          <span className="absolute top-[0.14em] left-[0.22em] font-mono text-[0.2em] font-semibold leading-none text-white/75 tabular-nums">
+                          <span className="pointer-events-none absolute top-[0.14em] left-[0.22em] font-mono text-[0.2em] font-semibold leading-none text-white/75 tabular-nums">
                             {el.number}
                           </span>
                           <span
@@ -1189,7 +1237,7 @@ export const PeriodicTableStage = memo(function PeriodicTableStage() {
                           >
                             {seg.text}
                           </span>
-                          <span className="absolute bottom-[0.15em] max-w-[88%] truncate font-sans text-[0.16em] font-semibold uppercase leading-none tracking-[0.06em] text-white/75">
+                          <span className="absolute inset-x-[0.14em] bottom-[0.15em] truncate text-center font-sans text-[0.16em] font-semibold uppercase leading-none tracking-[0.06em] text-white/75">
                             {el.name}
                           </span>
                         </span>

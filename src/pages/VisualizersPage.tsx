@@ -4,7 +4,7 @@ import { ArrowLeft, ArrowRight, BookmarkPlus, Check, Lock, Mic, Radio, RotateCcw
 import { GlassBadge } from '@/components/liquid-glass/glass-badge';
 import { GlassButton } from '@/components/liquid-glass/glass-button';
 import { toast } from '@/components/liquid-glass/glass-toast';
-import { useCleflyricStore } from '@/store/useCleflyricStore';
+import { MAX_TOP_BAR_THEMES, useCleflyricStore } from '@/store/useCleflyricStore';
 import { HogwartsHouseOverride, StarFormationOverride } from '@/types/cleflyric';
 import { audioEngine, type AudioSourceMode } from '@/utils/audioAnalyser';
 import { HOGWARTS_HOUSE_LIST } from '@/utils/hogwartsHouses';
@@ -26,6 +26,7 @@ export function VisualizersPage() {
   const beatSync = useCleflyricStore((s) => s.beatSync);
   const setBeatSync = useCleflyricStore((s) => s.setBeatSync);
   const topBarThemes = useCleflyricStore((s) => s.topBarThemes);
+  const atTopBarLimit = topBarThemes.length >= MAX_TOP_BAR_THEMES;
   const toggleTopBarTheme = useCleflyricStore((s) => s.toggleTopBarTheme);
   const moveTopBarTheme = useCleflyricStore((s) => s.moveTopBarTheme);
   const resetTopBarThemes = useCleflyricStore((s) => s.resetTopBarThemes);
@@ -320,10 +321,10 @@ export function VisualizersPage() {
             <div className="mb-2.5 flex items-center justify-between gap-2">
               <div>
                 <p className="text-xs font-semibold uppercase tracking-[0.18em] text-white/50">
-                  Upper Theme Bar ({topBarThemes.length} active)
+                  Upper Theme Bar ({topBarThemes.length}/{MAX_TOP_BAR_THEMES} active)
                 </p>
                 <p className="text-[11px] text-white/45">
-                  Choose and reorder which themes appear in the top bar on Now Playing.
+                  Choose and reorder up to {MAX_TOP_BAR_THEMES} themes to appear in the top bar on Now Playing.
                 </p>
               </div>
               <button
@@ -339,6 +340,7 @@ export function VisualizersPage() {
               {THEME_REGISTRY.map((t) => {
                 const enabled = topBarThemes.includes(t.id);
                 const idx = topBarThemes.indexOf(t.id);
+                const disabledAdd = !enabled && atTopBarLimit;
                 const Icon = t.icon;
                 return (
                   <div
@@ -346,13 +348,23 @@ export function VisualizersPage() {
                     className={`flex items-center justify-between gap-2 rounded-xl border px-3 py-2 transition-colors ${
                       enabled
                         ? 'border-violet-400/45 bg-violet-600/15'
-                        : 'border-white/10 bg-white/[0.03]'
+                        : disabledAdd
+                          ? 'border-white/10 bg-white/[0.02] opacity-45'
+                          : 'border-white/10 bg-white/[0.03]'
                     }`}
                   >
                     <button
                       type="button"
+                      disabled={disabledAdd}
+                      title={
+                        disabledAdd
+                          ? `Maximum ${MAX_TOP_BAR_THEMES} themes in the upper bar. Remove one to add another.`
+                          : undefined
+                      }
                       onClick={() => toggleTopBarTheme(t.id)}
-                      className="flex flex-1 min-w-0 items-center gap-2 text-left"
+                      className={`flex flex-1 min-w-0 items-center gap-2 text-left ${
+                        disabledAdd ? 'cursor-not-allowed' : ''
+                      }`}
                     >
                       <span
                         className={`flex h-4 w-4 items-center justify-center rounded border shrink-0 ${

@@ -1,4 +1,4 @@
-import { memo, useEffect, useMemo, useRef } from 'react';
+import { memo, useEffect, useMemo, useRef, type CSSProperties } from 'react';
 import { AnimatePresence, motion } from 'framer-motion';
 import { Droplets } from 'lucide-react';
 import { useSyncedLyricIndex } from '@/hooks/useSyncedLyricIndex';
@@ -207,10 +207,34 @@ export const WatercolorSplashStage = memo(function WatercolorSplashStage() {
     return Math.min(2.0, Math.max(0.75, vibeEnergy));
   }, [lyrics, activeIndex, vibeEnergy]);
 
+  const isDarkMood =
+    resolvedMood === 'pop-party' || resolvedMood === 'party-prism' || resolvedMood === 'sad';
+
+  const stageRef = useRef<HTMLDivElement | null>(null);
   const canvasRef = useRef<HTMLCanvasElement | null>(null);
   const speedRef = useRef(lyricSpeed);
   speedRef.current = lyricSpeed;
   const triggerSplashRef = useRef(true);
+  const liveRef = useRef({
+    trackId: track?.id,
+    vibeEnergy,
+    isPlaying,
+    beatSync,
+    reducedMotion,
+    effectiveIntensity,
+    primaryHex: palette.primary,
+    accentHex: palette.accent,
+  });
+  liveRef.current = {
+    trackId: track?.id,
+    vibeEnergy,
+    isPlaying,
+    beatSync,
+    reducedMotion,
+    effectiveIntensity,
+    primaryHex: palette.primary,
+    accentHex: palette.accent,
+  };
 
   useEffect(() => {
     triggerSplashRef.current = true;
@@ -238,8 +262,6 @@ export const WatercolorSplashStage = memo(function WatercolorSplashStage() {
     const ro = new ResizeObserver(resize);
     ro.observe(canvas);
 
-    const isDarkMood =
-      resolvedMood === 'pop-party' || resolvedMood === 'party-prism' || resolvedMood === 'sad';
     const paperBaseHex =
       resolvedMood === 'pop-party'
         ? '#060102'
@@ -375,19 +397,57 @@ export const WatercolorSplashStage = memo(function WatercolorSplashStage() {
       }
     };
 
-    // Anchor a deep wet indigo centerpiece splash so white script lyrics always pop sharply
+    const maxWashes = performanceMode === 'low' ? 7 : 12;
+
+    const spawnBeatBloomWash = (usePrimary: boolean, primaryHex: string, accentHex: string) => {
+      splashCounter += 31;
+      const baseDim = Math.min(w, h);
+      const r = baseDim * (0.24 + Math.random() * 0.1);
+      const spreadX = (Math.random() - 0.5) * w * 0.52;
+      const spreadY = (Math.random() - 0.5) * h * 0.34;
+      const rgb = hexToRgb(usePrimary ? primaryHex : accentHex, cols[0]);
+      const poly = buildOrganicCloud(splashCounter, r);
+      const alpha = isDarkMood ? 0.16 : 0.13;
+      const { stamp, stampSize } = createWashStamp(r, poly, rgb, alpha);
+      washes.push({
+        cx: w * 0.5 + spreadX,
+        cy: h * 0.5 + spreadY,
+        baseR: r,
+        poly,
+        scale: 0.48,
+        targetScale: 1.08 + Math.random() * 0.26,
+        growSpeed: 0.85,
+        alpha,
+        colorIdx: usePrimary ? 0 : Math.min(cols.length - 1, 2),
+        rotation: Math.random() * Math.PI * 2,
+        isBloomHole: false,
+        stamp,
+        stampSize,
+      });
+      if (washes.length > maxWashes) {
+        washes.splice(0, washes.length - maxWashes);
+      }
+    };
+
+    // Anchor a deep wet centerpiece splash so lyrics always stay crisp
+    const anchorR = Math.min(w, h) * 0.36;
+    const anchorPoly = buildOrganicCloud(profile.seed + 7, anchorR);
+    const anchorAlpha = isDarkMood ? 0.34 : 0.18;
+    const anchorStamp = createWashStamp(anchorR, anchorPoly, cols[0], anchorAlpha);
     washes.push({
       cx: w * 0.5,
       cy: h * 0.5,
-      baseR: Math.min(w, h) * 0.36,
-      poly: buildOrganicCloud(profile.seed + 7, Math.min(w, h) * 0.36),
+      baseR: anchorR,
+      poly: anchorPoly,
       scale: 1,
       targetScale: 1.04,
       growSpeed: 0.6,
-      alpha: 0.34,
+      alpha: anchorAlpha,
       colorIdx: 0,
       rotation: 0.15,
       isBloomHole: false,
+      stamp: anchorStamp.stamp,
+      stampSize: anchorStamp.stampSize,
     });
     spawnLyricSplash(1.1);
     spawnLyricSplash(1.0);
@@ -395,23 +455,84 @@ export const WatercolorSplashStage = memo(function WatercolorSplashStage() {
     let rafId = 0;
     let lastNow = performance.now();
     let t = 0;
+    let smoothBass = 0;
+    let smoothBloom = 0;
+    let lastBeatIdx = -999;
+    let lastDownbeatWashAt = 0;
+    let usePrimaryNext = true;
     let hidden = typeof document !== 'undefined' && document.visibilityState === 'hidden';
 
     const frame = (now: number) => {
       rafId = 0;
       if (hidden) return;
-      const dt = Math.min(0.05, (now - lastNow) / 1000);
+      const dt = Math.min(0.05, Math.max(0.001, (now - lastNow) / 1000));
       lastNow = now;
       const spd = speedRef.current;
+
+      const {
+        trackId: curTrackId,
+        vibeEnergy: curVibeEnergy,
+        isPlaying: curIsPlaying,
+        beatSync: curBeatSync,
+        reducedMotion: curReducedMotion,
+        effectiveIntensity: curEffectiveIntensity,
+        primaryHex: curPrimaryHex,
+        accentHex: curAccentHex,
+      } = liveRef.current;
 
       if (triggerSplashRef.current) {
         triggerSplashRef.current = false;
         spawnLyricSplash(spd);
       }
 
-      const audio = beatSync ? audioEngine.sample(dt, vibeEnergy, track?.id, isPlaying) : null;
-      const bp = reducedMotion || !audio ? 0 : (audio.beatPulse * 0.6 + audio.bass * 0.25) * effectiveIntensity;
-      t += dt * (reducedMotion ? 0.1 : 0.45 * spd * Math.max(0.25, effectiveIntensity));
+      const audio = curBeatSync
+        ? audioEngine.sample(dt, curVibeEnergy, curTrackId, curIsPlaying)
+        : null;
+      const reactive = curBeatSync && !curReducedMotion && curIsPlaying;
+      const intensityScale = curReducedMotion
+        ? 0
+        : Math.min(1.5, Math.max(0.25, curEffectiveIntensity));
+
+      const bassTarget = reactive && audio ? Math.min(1.2, audio.bass * intensityScale) : 0;
+      const bassRate = bassTarget > smoothBass ? 8.0 : 3.6;
+      smoothBass += (bassTarget - smoothBass) * (1 - Math.exp(-dt * bassRate));
+
+      if (reactive && audio) {
+        if (audio.beatHit && audio.beatIndex !== lastBeatIdx) {
+          lastBeatIdx = audio.beatIndex;
+          if (audio.isBarDownbeat) {
+            smoothBloom = Math.min(1, Math.max(smoothBloom, 0.92 * intensityScale));
+            if (now - lastDownbeatWashAt > 1800) {
+              lastDownbeatWashAt = now;
+              spawnBeatBloomWash(usePrimaryNext, curPrimaryHex, curAccentHex);
+              usePrimaryNext = !usePrimaryNext;
+            }
+          } else {
+            smoothBloom = Math.min(
+              1,
+              Math.max(smoothBloom, (0.48 + smoothBass * 0.32) * intensityScale)
+            );
+          }
+        }
+        smoothBloom *= Math.exp(-dt * 2.5);
+        if (smoothBloom < 0.002) smoothBloom = 0;
+      } else {
+        smoothBloom = 0;
+      }
+
+      // Update CSS variables directly in rAF (zero per-frame React re-renders)
+      const stageEl = stageRef.current;
+      if (stageEl) {
+        const clampedBass = Math.min(1, smoothBass);
+        stageEl.style.setProperty('--wc-bloom', smoothBloom.toFixed(3));
+        stageEl.style.setProperty('--wc-bass', clampedBass.toFixed(3));
+        stageEl.style.setProperty(
+          '--wc-bleed-scale',
+          (1 + smoothBloom * 0.055 + clampedBass * 0.025).toFixed(4)
+        );
+      }
+
+      t += dt * (curReducedMotion ? 0.1 : 0.45 * spd * Math.max(0.25, intensityScale));
 
       ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
       ctx.fillStyle = paperPattern || paperBaseHex;
@@ -425,7 +546,7 @@ export const WatercolorSplashStage = memo(function WatercolorSplashStage() {
         if (!wash.stamp || !wash.stampSize) {
           continue;
         }
-        const s = wash.scale * (1 + bp * 0.055);
+        const s = wash.scale * (1 + smoothBloom * 0.065 + smoothBass * 0.032);
         const isBlackContrast = resolvedMood === 'pop-party' && wash.colorIdx === 3;
         const drawX = wash.cx + Math.sin(t + wash.rotation) * 5;
         const drawY = wash.cy + Math.cos(t * 0.8 + wash.rotation) * 4;
@@ -435,7 +556,8 @@ export const WatercolorSplashStage = memo(function WatercolorSplashStage() {
         if (isBlackContrast) {
           ctx.globalCompositeOperation = 'source-over';
         }
-        ctx.globalAlpha = isDarkMood ? Math.min(1, 1 + bp * 0.28) : 1;
+        const baseAlpha = isDarkMood ? 0.82 : 0.84;
+        ctx.globalAlpha = Math.min(1, baseAlpha + smoothBloom * 0.18);
         ctx.translate(drawX, drawY);
         ctx.rotate(wash.rotation);
         ctx.scale(s, s * 0.84);
@@ -474,7 +596,7 @@ export const WatercolorSplashStage = memo(function WatercolorSplashStage() {
         const [r, g, b] = cols[sp.colorIdx];
         ctx.fillStyle = `rgba(${r},${g},${b},${sp.alpha.toFixed(3)})`;
         ctx.beginPath();
-        ctx.arc(sp.x, sp.y, sp.r * (1 + bp * 0.14), 0, Math.PI * 2);
+        ctx.arc(sp.x, sp.y, sp.r * (1 + smoothBloom * 0.12 + smoothBass * 0.08), 0, Math.PI * 2);
         ctx.fill();
       }
 
@@ -504,7 +626,7 @@ export const WatercolorSplashStage = memo(function WatercolorSplashStage() {
       document.removeEventListener('visibilitychange', onVisibility);
       ro.disconnect();
     };
-  }, [palette.primary, palette.secondary, palette.accent, vibeEnergy, resolvedMood, track?.id, isPlaying, beatSync, reducedMotion, performanceMode, effectiveIntensity, profile]);
+  }, [palette.primary, palette.secondary, palette.accent, resolvedMood, isDarkMood, track?.id, reducedMotion, performanceMode, profile]);
 
   const activeLine = lyrics?.lines[activeIndex];
 
@@ -517,28 +639,103 @@ export const WatercolorSplashStage = memo(function WatercolorSplashStage() {
           ? 'bg-[#0b1120]'
           : 'bg-[#faf7f1]';
 
+  const primaryGlow = palette.primary || '#8b5cf6';
+  const accentGlow = palette.accent || '#ec4899';
+
   return (
-    <div className={`relative h-full w-full overflow-hidden ${containerBgClass} select-none transition-colors duration-700`}>
+    <div
+      ref={stageRef}
+      style={
+        {
+          '--wc-bloom': '0',
+          '--wc-bass': '0',
+          '--wc-bleed-scale': '1',
+        } as CSSProperties
+      }
+      className={`relative h-full w-full overflow-hidden ${containerBgClass} select-none transition-colors duration-700`}
+    >
       <canvas ref={canvasRef} aria-hidden="true" className="pointer-events-none absolute inset-0 h-full w-full" />
+
+      {/* Organic paper-edge glow modulated softly on bass via CSS variable */}
+      <div
+        aria-hidden="true"
+        className="pointer-events-none absolute inset-0 z-[5] will-change-[opacity]"
+        style={{
+          opacity: reducedMotion ? 0.18 : 'calc(0.14 + var(--wc-bass, 0) * 0.34)',
+          boxShadow: `inset 0 0 110px ${primaryGlow}55, inset 0 0 175px ${accentGlow}40`,
+          background: isDarkMood
+            ? `radial-gradient(ellipse 82% 78% at 50% 50%, transparent 56%, ${primaryGlow}28 100%)`
+            : `radial-gradient(ellipse 82% 78% at 50% 50%, transparent 58%, ${accentGlow}24 100%)`,
+        }}
+      />
 
       <div className="relative z-10 flex h-full w-full flex-col items-center justify-center px-6 sm:px-14 text-center">
         {!track ? null : isLoading ? (
-          <div className="flex flex-col items-center gap-3 rounded-2xl bg-indigo-950/35 px-6 py-4 text-white backdrop-blur-sm">
-            <Droplets className="h-7 w-7 text-rose-200" />
+          <div
+            className={`flex flex-col items-center gap-3 rounded-2xl border px-6 py-4 backdrop-blur-sm ${
+              isDarkMood
+                ? 'border-white/15 bg-indigo-950/45 text-white'
+                : 'border-[#1b1430]/12 bg-[#faf7f1]/82 text-[#1b1430]'
+            }`}
+          >
+            <Droplets className={`h-7 w-7 ${isDarkMood ? 'text-rose-200' : 'text-indigo-700'}`} />
             <p className="text-xs uppercase tracking-[0.28em]">Mixing pigments...</p>
           </div>
         ) : !lyrics || lyrics.lines.length === 0 ? (
-          <div className="px-6 py-4">
+          <div className="relative px-6 py-4">
+            <div
+              aria-hidden="true"
+              className="pointer-events-none absolute -inset-x-10 -inset-y-6 -z-10 rounded-full blur-2xl"
+              style={{
+                background: isDarkMood
+                  ? 'radial-gradient(ellipse at center, rgba(6,4,14,0.52) 0%, transparent 72%)'
+                  : 'radial-gradient(ellipse at center, rgba(250,247,241,0.62) 0%, transparent 72%)',
+              }}
+            />
             <p
-              style={{ fontFamily: "'Dancing Script', 'Kalam', 'Caveat', cursive" }}
-              className="text-4xl sm:text-6xl font-bold text-white drop-shadow-[0_4px_22px_rgba(36,16,84,0.75)]"
+              style={{
+                fontFamily: "'Dancing Script', 'Kalam', 'Caveat', cursive",
+                textShadow: isDarkMood
+                  ? `0 6px 26px rgba(4,2,12,0.92), 0 0 36px ${primaryGlow}55`
+                  : '0 2px 18px rgba(250,247,241,0.92), 0 1px 2px rgba(22,16,38,0.16)',
+              }}
+              className={`text-4xl sm:text-6xl font-bold leading-[1.3] ${
+                isDarkMood ? 'text-white' : 'text-[#161026]'
+              }`}
             >
               {track.title}
             </p>
-            <p className="mt-2 text-sm text-white/90 drop-shadow-[0_2px_10px_rgba(24,14,62,0.8)]">{track.artist}</p>
+            <p
+              className={`mt-2 text-sm font-medium ${
+                isDarkMood
+                  ? 'text-white/90 drop-shadow-[0_2px_10px_rgba(24,14,62,0.8)]'
+                  : 'text-[#31244d]'
+              }`}
+            >
+              {track.artist}
+            </p>
           </div>
         ) : (
           <div className="relative flex w-full max-w-4xl flex-col items-center justify-center">
+            {/* Soft ink-bleed aura behind active lyric reacting gently to beats/downbeats */}
+            <div
+              aria-hidden="true"
+              className="pointer-events-none absolute -inset-x-12 -inset-y-10 -z-10 rounded-full blur-3xl will-change-[transform,opacity]"
+              style={{
+                transform: 'scale(var(--wc-bleed-scale, 1))',
+                opacity: reducedMotion ? 0.28 : 'calc(0.28 + var(--wc-bloom, 0) * 0.32)',
+                background: `radial-gradient(ellipse at center, ${primaryGlow}66 0%, ${accentGlow}44 45%, transparent 74%)`,
+              }}
+            />
+            <div
+              aria-hidden="true"
+              className="pointer-events-none absolute -inset-x-10 -inset-y-6 -z-10 rounded-full blur-xl"
+              style={{
+                background: isDarkMood
+                  ? 'radial-gradient(ellipse at center, rgba(6,4,14,0.52) 0%, rgba(6,4,14,0.22) 50%, transparent 76%)'
+                  : 'radial-gradient(ellipse at center, rgba(250,247,241,0.62) 0%, rgba(250,247,241,0.28) 52%, transparent 78%)',
+              }}
+            />
             <AnimatePresence mode="popLayout" initial={false}>
               <motion.div
                 key={`wc-${track.id}-${activeIndex}`}
@@ -572,8 +769,15 @@ export const WatercolorSplashStage = memo(function WatercolorSplashStage() {
                           ease: 'easeInOut',
                         }
                   }
-                  style={{ fontFamily: "'Dancing Script', 'Kalam', 'Caveat', cursive" }}
-                  className="max-w-3xl cursor-pointer border-0 bg-transparent px-4 py-2 text-4xl sm:text-6xl md:text-[4.25rem] font-bold leading-[1.18] text-white [text-shadow:0_6px_28px_rgba(24,10,58,0.85),0_0_40px_rgba(255,255,255,0.22)] will-change-transform focus:outline-none"
+                  style={{
+                    fontFamily: "'Dancing Script', 'Kalam', 'Caveat', cursive",
+                    textShadow: isDarkMood
+                      ? `0 6px 26px rgba(4,2,12,0.92), 0 0 36px ${primaryGlow}55`
+                      : '0 2px 18px rgba(250,247,241,0.92), 0 1px 2px rgba(22,16,38,0.16)',
+                  }}
+                  className={`max-w-3xl cursor-pointer border-0 bg-transparent px-4 py-3 text-4xl sm:text-6xl md:text-[4.25rem] font-bold leading-[1.3] will-change-transform focus:outline-none ${
+                    isDarkMood ? 'text-white' : 'text-[#161026]'
+                  }`}
                 >
                   {activeLine?.text || track.title}
                 </motion.button>

@@ -73,6 +73,13 @@ interface SparkBurst {
   colorSlot: 0 | 1 | 2;
 }
 
+interface AmbientRipple {
+  r: number;
+  maxR: number;
+  strength: number;
+  bandWidth: number;
+}
+
 interface ShootingComet {
   x: number;
   y: number;
@@ -256,6 +263,33 @@ export const ParticleDissolveStage = memo(function ParticleDissolveStage() {
   const dissolveCycleRef = useRef(0);
   const lyricChangePulseRef = useRef(false);
 
+  const liveRef = useRef({
+    trackId: track?.id,
+    hasTrack: Boolean(track),
+    vibeEnergy,
+    isPlaying,
+    beatSync,
+    reducedMotion,
+    effectiveIntensity,
+    primaryHex: palette.primary,
+    accentHex: palette.accent,
+    flowAngle: profile.flowAngle,
+    particleVariant: profile.particleVariant,
+  });
+  liveRef.current = {
+    trackId: track?.id,
+    hasTrack: Boolean(track),
+    vibeEnergy,
+    isPlaying,
+    beatSync,
+    reducedMotion,
+    effectiveIntensity,
+    primaryHex: palette.primary,
+    accentHex: palette.accent,
+    flowAngle: profile.flowAngle,
+    particleVariant: profile.particleVariant,
+  };
+
   useEffect(() => {
     targetDirtyRef.current = true;
     dissolveCycleRef.current += 1;
@@ -334,26 +368,48 @@ export const ParticleDissolveStage = memo(function ParticleDissolveStage() {
     });
 
     const shockwaves: ShockwaveRing[] = [];
+    const ambientRipples: AmbientRipple[] = [];
     const bolts: LightningBolt[] = [];
     const sparks: SparkBurst[] = [];
     const comets: ShootingComet[] = [];
+    const glowPts: Array<{
+      x: number;
+      y: number;
+      r: number;
+      g: number;
+      b: number;
+      size: number;
+      strength: number;
+    }> = [];
 
     // Luminous cosmic stardust palette tuned to track accent/primary + starlight ice
-    const accentRgb = track ? hexToRgb(palette.accent, [56, 210, 248]) : [56, 210, 248];
-    const primaryRgb = track ? hexToRgb(palette.primary, [129, 98, 248]) : [129, 98, 248];
-    const cols: Array<[number, number, number]> = [
-      [
-        Math.round(accentRgb[0] * 0.5 + 56 * 0.5),
-        Math.round(accentRgb[1] * 0.5 + 216 * 0.5),
-        Math.round(accentRgb[2] * 0.5 + 252 * 0.5),
-      ],
-      [
-        Math.round(primaryRgb[0] * 0.6 + 168 * 0.4),
-        Math.round(primaryRgb[1] * 0.6 + 96 * 0.4),
-        Math.round(primaryRgb[2] * 0.6 + 248 * 0.4),
-      ],
-      [226, 242, 255],
-    ];
+    const computeTargetCols = (
+      hasTrack: boolean,
+      primaryHex: string,
+      accentHex: string
+    ): Array<[number, number, number]> => {
+      const accentRgb = hasTrack ? hexToRgb(accentHex, [56, 210, 248]) : [56, 210, 248];
+      const primaryRgb = hasTrack ? hexToRgb(primaryHex, [129, 98, 248]) : [129, 98, 248];
+      return [
+        [
+          Math.round(accentRgb[0] * 0.5 + 56 * 0.5),
+          Math.round(accentRgb[1] * 0.5 + 216 * 0.5),
+          Math.round(accentRgb[2] * 0.5 + 252 * 0.5),
+        ],
+        [
+          Math.round(primaryRgb[0] * 0.6 + 168 * 0.4),
+          Math.round(primaryRgb[1] * 0.6 + 96 * 0.4),
+          Math.round(primaryRgb[2] * 0.6 + 248 * 0.4),
+        ],
+        [226, 242, 255],
+      ];
+    };
+
+    const cols = computeTargetCols(
+      liveRef.current.hasTrack,
+      liveRef.current.primaryHex,
+      liveRef.current.accentHex
+    );
 
     const spawnShockwave = (x: number, y: number, chromatic: boolean, big = false) => {
       if (reducedMotion || shockwaves.length >= 4) return;
@@ -367,6 +423,16 @@ export const ParticleDissolveStage = memo(function ParticleDissolveStage() {
         lineW: big ? 1.5 : 1.0,
         colorSlot: (Math.floor(Math.random() * 3) as 0 | 1 | 2),
         chromatic,
+      });
+    };
+
+    const spawnAmbientRipple = (strength: number) => {
+      if (reducedMotion || ambientRipples.length >= 3) return;
+      ambientRipples.push({
+        r: 16,
+        maxR: Math.hypot(w, h) * 0.58,
+        strength: Math.min(1.15, Math.max(0.15, strength)),
+        bandWidth: Math.min(w, h) * 0.11,
       });
     };
 
@@ -391,9 +457,10 @@ export const ParticleDissolveStage = memo(function ParticleDissolveStage() {
 
     const spawnSparkBurst = (cx: number, cy: number, count: number, power = 1) => {
       if (reducedMotion) return;
-      const cap = 90;
+      const cap = Math.round(90 * Math.min(1.3, Math.max(0.5, density)));
+      const scaledCount = Math.max(4, Math.round(count * density));
       const slotBase = Math.floor(Math.random() * 3);
-      for (let i = 0; i < count && sparks.length < cap; i++) {
+      for (let i = 0; i < scaledCount && sparks.length < cap; i++) {
         const ang = Math.random() * Math.PI * 2;
         const spd = (90 + Math.random() * 240) * power;
         sparks.push({
@@ -430,6 +497,9 @@ export const ParticleDissolveStage = memo(function ParticleDissolveStage() {
 
     const rebuildTextTargets = () => {
       targetDirtyRef.current = false;
+      const { flowAngle: curFlowAngle, effectiveIntensity: curEffectiveInt, reducedMotion: curRm } =
+        liveRef.current;
+      const burstScale = Math.max(0.45, Math.min(1.35, curEffectiveInt || 1));
       const pts = sampleTextTargets(phraseRef.current, w, h, textPoolCount);
       const style = dissolveCycleRef.current % 4;
       const cx = w * 0.5;
@@ -437,35 +507,35 @@ export const ParticleDissolveStage = memo(function ParticleDissolveStage() {
 
       for (let i = 0; i < textPool.length; i++) {
         const tp = textPool[i];
-        if (tp.active && !reducedMotion) {
+        if (tp.active && !curRm) {
           if (style === 0) {
-            // wind-stream
-            const ang = profile.flowAngle + (Math.random() - 0.5) * 1.45;
-            const spd = 160 + Math.random() * 280;
+            // wind-stream (smoothed burst)
+            const ang = curFlowAngle + (Math.random() - 0.5) * 1.45;
+            const spd = (120 + Math.random() * 210) * burstScale;
             tp.vx += Math.cos(ang) * spd;
-            tp.vy += Math.sin(ang) * spd - 24;
+            tp.vy += Math.sin(ang) * spd - 18 * burstScale;
           } else if (style === 1) {
-            // radial-supernova
+            // radial-supernova (smoothed burst)
             const dx = tp.x - cx;
             const dy = tp.y - cy;
             const ang = Math.atan2(dy, dx) + (Math.random() - 0.5) * 0.35;
-            const spd = 220 + Math.random() * 360;
+            const spd = (165 + Math.random() * 270) * burstScale;
             tp.vx += Math.cos(ang) * spd;
             tp.vy += Math.sin(ang) * spd;
           } else if (style === 2) {
-            // vortex-spin
+            // vortex-spin (smoothed burst)
             const dx = tp.x - cx;
             const dy = tp.y - cy;
             const ang = Math.atan2(dy, dx) + Math.PI * 0.44;
-            const spd = 200 + Math.random() * 300;
+            const spd = (150 + Math.random() * 225) * burstScale;
             tp.vx += Math.cos(ang) * spd;
             tp.vy += Math.sin(ang) * spd;
           } else {
-            // implode-pop
+            // implode-pop (smoothed burst)
             const dx = cx - tp.x;
             const dy = cy - tp.y;
             const inv = 1 / Math.max(40, Math.hypot(dx, dy));
-            const burst = (Math.random() < 0.5 ? 1 : -1) * (200 + Math.random() * 280);
+            const burst = (Math.random() < 0.5 ? 1 : -1) * (150 + Math.random() * 210) * burstScale;
             tp.vx += dx * inv * burst;
             tp.vy += dy * inv * burst;
           }
@@ -475,8 +545,8 @@ export const ParticleDissolveStage = memo(function ParticleDissolveStage() {
           tp.ty = pts[i].y;
           tp.active = true;
           const xNorm = Math.max(0, Math.min(1, tp.tx / Math.max(1, w)));
-          tp.assembleDelay = reducedMotion ? 0 : xNorm * 0.18;
-          if (reducedMotion) {
+          tp.assembleDelay = curRm ? 0 : 0.11 + xNorm * 0.19 + (i % 7) * 0.008;
+          if (curRm) {
             tp.x = tp.tx;
             tp.y = tp.ty;
           }
@@ -489,7 +559,7 @@ export const ParticleDissolveStage = memo(function ParticleDissolveStage() {
 
     const initialVariantIdx = Math.max(
       0,
-      RIBBON_MODES.indexOf(profile.particleVariant as RibbonMode)
+      RIBBON_MODES.indexOf(liveRef.current.particleVariant as RibbonMode)
     );
 
     let rafId = 0;
@@ -502,17 +572,43 @@ export const ParticleDissolveStage = memo(function ParticleDissolveStage() {
     let morphBlend = 1;
     let prevVariant: RibbonMode = RIBBON_MODES[morphIdx];
     let currVariant: RibbonMode = RIBBON_MODES[morphIdx];
+    let lastBeatIdx = -999;
+    let lastAmbientRippleAt = 0;
     let lastBeatFxAt = 0;
     let lastSparkFxAt = 0;
     let lastBoltAt = 0;
     let lastCometAt = 0;
     let warpSurge = 0;
+    let smoothBass = 0;
+    let textGlowEnv = 0;
 
     const frame = (now: number) => {
       rafId = 0;
       if (hidden) return;
       const dt = Math.min(0.05, Math.max(0.001, (now - lastNow) / 1000));
       lastNow = now;
+      const {
+        trackId: curTrackId,
+        hasTrack: curHasTrack,
+        vibeEnergy: curVibeEnergy,
+        isPlaying: curIsPlaying,
+        beatSync: curBeatSync,
+        reducedMotion: curReducedMotion,
+        effectiveIntensity: curEffectiveIntensity,
+        primaryHex: curPrimaryHex,
+        accentHex: curAccentHex,
+        flowAngle: curFlowAngle,
+      } = liveRef.current;
+
+      // Smoothly lerp particle palette colors without restarting the rAF loop
+      const targetCols = computeTargetCols(curHasTrack, curPrimaryHex, curAccentHex);
+      const colorLerp = 1 - Math.exp(-dt * 5.0);
+      for (let slot = 0; slot < 3; slot++) {
+        cols[slot][0] += (targetCols[slot][0] - cols[slot][0]) * colorLerp;
+        cols[slot][1] += (targetCols[slot][1] - cols[slot][1]) * colorLerp;
+        cols[slot][2] += (targetCols[slot][2] - cols[slot][2]) * colorLerp;
+      }
+
       if (targetDirtyRef.current) {
         rebuildTextTargets();
         settleTimer = 0;
@@ -520,20 +616,64 @@ export const ParticleDissolveStage = memo(function ParticleDissolveStage() {
       settleTimer += dt;
       morphTimer += dt;
 
-      const audio = beatSync ? audioEngine.sample(dt, vibeEnergy, track?.id, isPlaying) : null;
-      const bp = reducedMotion || !audio ? 0 : (audio.beatPulse * 0.7 + audio.bass * 0.3) * effectiveIntensity;
-      const highE = reducedMotion || !audio ? 0 : audio.high * effectiveIntensity;
-      t += dt * (reducedMotion ? 0.14 : (1 + bp * 0.72) * Math.max(0.25, effectiveIntensity));
+      const audio = curBeatSync
+        ? audioEngine.sample(dt, curVibeEnergy, curTrackId, curIsPlaying)
+        : null;
+      const reactive = curBeatSync && !curReducedMotion && curIsPlaying;
+      const intensityScale = curReducedMotion
+        ? 0
+        : Math.min(1.5, Math.max(0.25, curEffectiveIntensity));
+
+      const rawBass = reactive && audio ? audio.bass : 0;
+      const bassRate = rawBass > smoothBass ? 14 : 6.0;
+      smoothBass += (rawBass - smoothBass) * (1 - Math.exp(-dt * bassRate));
+
+      const bp = reactive && audio ? (audio.beatPulse * 0.7 + audio.bass * 0.3) * intensityScale : 0;
+      const highE = reactive && audio ? audio.high * intensityScale : 0;
+      t += dt * (curReducedMotion ? 0.14 : (1 + bp * 0.72) * Math.max(0.25, intensityScale));
 
       const cx = w * 0.5;
       const cy = h * 0.5;
 
+      // Rising-edge beatHit & bass transient -> ambient radial shockwave ripple + crisp letter glow pulse
+      if (reactive && audio) {
+        const isFreshBeat = audio.beatHit && audio.beatIndex !== lastBeatIdx;
+        if (isFreshBeat) {
+          lastBeatIdx = audio.beatIndex;
+          textGlowEnv = Math.min(
+            1,
+            Math.max(textGlowEnv, (0.55 + smoothBass * 0.45) * intensityScale)
+          );
+          if (now - lastAmbientRippleAt > 180) {
+            lastAmbientRippleAt = now;
+            spawnAmbientRipple((0.42 + smoothBass * 0.6) * intensityScale);
+          }
+        } else if (smoothBass > 0.54 && now - lastAmbientRippleAt > 280) {
+          lastAmbientRippleAt = now;
+          spawnAmbientRipple((0.4 + smoothBass * 0.55) * intensityScale);
+        }
+      }
+
+      const glowTarget = reactive ? Math.min(0.58, smoothBass * 0.52 * intensityScale) : 0;
+      textGlowEnv += (glowTarget - textGlowEnv) * (1 - Math.exp(-dt * 6.5));
+
+      // Advance ambient radial ripples
+      for (let i = ambientRipples.length - 1; i >= 0; i--) {
+        const rip = ambientRipples[i];
+        rip.r += (360 + smoothBass * 180) * dt;
+        rip.strength *= Math.exp(-dt * 2.1);
+        if (rip.r > rip.maxR + rip.bandWidth || rip.strength < 0.02) {
+          ambientRipples.splice(i, 1);
+        }
+      }
+
       // Subtle atmospheric burst on lyric transition
       if (lyricChangePulseRef.current) {
         lyricChangePulseRef.current = false;
-        if (!reducedMotion) {
+        if (!curReducedMotion) {
           spawnShockwave(cx, cy, true, true);
           spawnSparkBurst(cx, cy, 14, 0.72);
+          spawnAmbientRipple(0.75 * Math.max(0.4, intensityScale));
           warpSurge = 0.38;
           if (dissolveCycleRef.current % 4 === 0) {
             prevVariant = currVariant;
@@ -546,7 +686,7 @@ export const ParticleDissolveStage = memo(function ParticleDissolveStage() {
       }
 
       // Periodically morph ambient ribbon formations every ~10 seconds
-      if (morphTimer > 10 && !reducedMotion) {
+      if (morphTimer > 10 && !curReducedMotion) {
         morphTimer = 0;
         prevVariant = currVariant;
         morphIdx = (morphIdx + 1) % RIBBON_MODES.length;
@@ -560,7 +700,7 @@ export const ParticleDissolveStage = memo(function ParticleDissolveStage() {
       warpSurge = Math.max(0, warpSurge - dt * 1.65);
 
       // Restrained audio-reactive background accents
-      if (!reducedMotion && isPlaying) {
+      if (reactive) {
         if (audio?.isBarDownbeat && now - lastBeatFxAt > 1400) {
           lastBeatFxAt = now;
           spawnShockwave(cx, cy, false, false);
@@ -588,12 +728,16 @@ export const ParticleDissolveStage = memo(function ParticleDissolveStage() {
 
       ctx.globalCompositeOperation = 'lighter';
 
-      const [c0r, c0g, c0b] = cols[0];
-      const [c1r, c1g, c1b] = cols[1];
+      const c0r = Math.round(cols[0][0]);
+      const c0g = Math.round(cols[0][1]);
+      const c0b = Math.round(cols[0][2]);
+      const c1r = Math.round(cols[1][0]);
+      const c1g = Math.round(cols[1][1]);
+      const c1b = Math.round(cols[1][2]);
 
       // Subtle 3D star-depth streaks
-      if (!reducedMotion) {
-        const zSpeed = dt * (0.22 + bp * 0.75 + warpSurge * 0.65) * (isPlaying ? 1 : 0.35);
+      if (!curReducedMotion) {
+        const zSpeed = dt * (0.22 + bp * 0.75 + warpSurge * 0.65) * (curIsPlaying ? 1 : 0.35);
         const focal = Math.min(w, h) * 0.68;
         ctx.lineCap = 'round';
         for (let i = 0; i < warpStars.length; i++) {
@@ -611,7 +755,9 @@ export const ParticleDissolveStage = memo(function ParticleDissolveStage() {
           const px = cx + (st.x / st.pz) * focal;
           const py = cy + (st.y / st.pz) * focal;
           const depthA = Math.max(0.05, Math.min(0.36, (1 - st.z) * (0.28 + bp * 0.22 + warpSurge * 0.16)));
-          const [sr, sg, sb] = cols[st.colorSlot];
+          const sr = Math.round(cols[st.colorSlot][0]);
+          const sg = Math.round(cols[st.colorSlot][1]);
+          const sb = Math.round(cols[st.colorSlot][2]);
           ctx.strokeStyle = `rgba(${sr},${sg},${sb},${depthA.toFixed(3)})`;
           ctx.lineWidth = Math.max(0.45, (1 - st.z) * (1.1 + warpSurge * 0.55));
           ctx.beginPath();
@@ -624,8 +770,8 @@ export const ParticleDissolveStage = memo(function ParticleDissolveStage() {
       // Soft sweeping nebula ribbon glow under particle rivers
       for (let k = 0; k < 3; k++) {
         const u = 0.2 + k * 0.3;
-        const pA = getRibbonPoint(u, k, 0, t, w, h, prevVariant, profile.flowAngle);
-        const pB = getRibbonPoint(u, k, 0, t, w, h, currVariant, profile.flowAngle);
+        const pA = getRibbonPoint(u, k, 0, t, w, h, prevVariant, curFlowAngle);
+        const pB = getRibbonPoint(u, k, 0, t, w, h, currVariant, curFlowAngle);
         const rx = pA.x + (pB.x - pA.x) * smoothMorph;
         const ry = pA.y + (pB.y - pA.y) * smoothMorph;
         const rRad = Math.min(w, h) * (0.34 + bp * 0.06);
@@ -641,7 +787,7 @@ export const ParticleDissolveStage = memo(function ParticleDissolveStage() {
       }
 
       // Whisper-thin single tilted orbital ellipse
-      if (!reducedMotion) {
+      if (!curReducedMotion) {
         const baseR = Math.min(w, h) * (0.28 + bp * 0.04);
         ctx.save();
         ctx.translate(cx, cy);
@@ -654,21 +800,49 @@ export const ParticleDissolveStage = memo(function ParticleDissolveStage() {
         ctx.restore();
       }
 
-      // Moving morphing cosmic stardust ribbon streams
+      // Moving morphing cosmic stardust ribbon streams + radial beat shockwave ripple
+      const hasRipples = ambientRipples.length > 0 && !curReducedMotion;
       for (const p of ambient) {
-        p.u += p.speed * (1 + bp * 0.8) * (reducedMotion ? 0.14 : 1) * dt;
+        p.u += p.speed * (1 + bp * 0.8) * (curReducedMotion ? 0.14 : 1) * dt;
         if (p.u > 1.08) p.u -= 1.16;
 
-        const ptA = getRibbonPoint(p.u, p.ribbon, p.vOffset, t, w, h, prevVariant, profile.flowAngle);
-        const ptB = getRibbonPoint(p.u, p.ribbon, p.vOffset, t, w, h, currVariant, profile.flowAngle);
-        const px = ptA.x + (ptB.x - ptA.x) * smoothMorph + Math.sin(t * 1.2 + p.phase) * 5;
-        const py = ptA.y + (ptB.y - ptA.y) * smoothMorph + Math.cos(t * 1.0 + p.phase) * 4;
+        const ptA = getRibbonPoint(p.u, p.ribbon, p.vOffset, t, w, h, prevVariant, curFlowAngle);
+        const ptB = getRibbonPoint(p.u, p.ribbon, p.vOffset, t, w, h, currVariant, curFlowAngle);
+        let px = ptA.x + (ptB.x - ptA.x) * smoothMorph + Math.sin(t * 1.2 + p.phase) * 5;
+        let py = ptA.y + (ptB.y - ptA.y) * smoothMorph + Math.cos(t * 1.0 + p.phase) * 4;
+        let rippleLift = 0;
+
+        if (hasRipples) {
+          const rdx = px - cx;
+          const rdy = py - cy;
+          const dist = Math.hypot(rdx, rdy);
+          if (dist > 1) {
+            const invDist = 1 / dist;
+            const nx = rdx * invDist;
+            const ny = rdy * invDist;
+            for (let ri = 0; ri < ambientRipples.length; ri++) {
+              const rip = ambientRipples[ri];
+              const delta = Math.abs(dist - rip.r);
+              if (delta < rip.bandWidth) {
+                const wave = 0.5 * (1 + Math.cos((delta / rip.bandWidth) * Math.PI));
+                const push = wave * rip.strength * 14;
+                const swirl = wave * rip.strength * 4;
+                px += nx * push - ny * swirl;
+                py += ny * push + nx * swirl;
+                if (wave * rip.strength > rippleLift) rippleLift = wave * rip.strength;
+              }
+            }
+          }
+        }
 
         const tw = 0.55 + 0.45 * Math.sin(t * 1.9 + p.phase);
-        const [r, g, b] = cols[p.colorSlot];
-        ctx.fillStyle = `rgba(${r},${g},${b},${(p.alpha * tw * (0.72 + bp * 0.38)).toFixed(3)})`;
+        const r = Math.round(cols[p.colorSlot][0]);
+        const g = Math.round(cols[p.colorSlot][1]);
+        const b = Math.round(cols[p.colorSlot][2]);
+        const finalA = Math.min(0.92, p.alpha * tw * (0.72 + bp * 0.38) + rippleLift * 0.28);
+        ctx.fillStyle = `rgba(${r},${g},${b},${finalA.toFixed(3)})`;
         ctx.beginPath();
-        ctx.arc(px, py, p.size * (1 + bp * 0.28), 0, Math.PI * 2);
+        ctx.arc(px, py, p.size * (1 + bp * 0.28 + rippleLift * 0.42), 0, Math.PI * 2);
         ctx.fill();
       }
 
@@ -682,7 +856,9 @@ export const ParticleDissolveStage = memo(function ParticleDissolveStage() {
           continue;
         }
         const a = sw.alpha * (1 - frac) * (1 - frac);
-        const [rr, gg, bb] = cols[sw.colorSlot];
+        const rr = Math.round(cols[sw.colorSlot][0]);
+        const gg = Math.round(cols[sw.colorSlot][1]);
+        const bb = Math.round(cols[sw.colorSlot][2]);
         ctx.lineWidth = sw.lineW * (1 - frac * 0.5);
         ctx.strokeStyle = `rgba(${rr},${gg},${bb},${a.toFixed(3)})`;
         ctx.beginPath();
@@ -711,7 +887,9 @@ export const ParticleDissolveStage = memo(function ParticleDissolveStage() {
           continue;
         }
         const fade = 1 - b.life / b.maxLife;
-        const [br, bg, bb] = cols[b.colorSlot];
+        const br = Math.round(cols[b.colorSlot][0]);
+        const bg = Math.round(cols[b.colorSlot][1]);
+        const bb = Math.round(cols[b.colorSlot][2]);
         ctx.lineCap = 'round';
         ctx.lineJoin = 'round';
         // Soft outer glow stroke
@@ -744,7 +922,9 @@ export const ParticleDissolveStage = memo(function ParticleDissolveStage() {
         sp.x += sp.vx * dt;
         sp.y += sp.vy * dt;
         const fade = 1 - sp.life / sp.maxLife;
-        const [sr, sg, sb] = cols[sp.colorSlot];
+        const sr = Math.round(cols[sp.colorSlot][0]);
+        const sg = Math.round(cols[sp.colorSlot][1]);
+        const sb = Math.round(cols[sp.colorSlot][2]);
         ctx.strokeStyle = `rgba(${sr},${sg},${sb},${(fade * 0.55).toFixed(3)})`;
         ctx.lineWidth = sp.size * fade;
         ctx.beginPath();
@@ -767,7 +947,9 @@ export const ParticleDissolveStage = memo(function ParticleDissolveStage() {
         const tx = cm.x - (cm.vx / spd) * cm.tailLen;
         const ty = cm.y - (cm.vy / spd) * cm.tailLen;
         const fade = Math.sin((cm.life / cm.maxLife) * Math.PI);
-        const [cr, cg, cb] = cols[cm.colorSlot];
+        const cr = Math.round(cols[cm.colorSlot][0]);
+        const cg = Math.round(cols[cm.colorSlot][1]);
+        const cb = Math.round(cols[cm.colorSlot][2]);
         const grad = ctx.createLinearGradient(tx, ty, cm.x, cm.y);
         grad.addColorStop(0, `rgba(${cr},${cg},${cb},0)`);
         grad.addColorStop(1, `rgba(255,255,255,${(fade * 0.55).toFixed(3)})`);
@@ -779,35 +961,50 @@ export const ParticleDissolveStage = memo(function ParticleDissolveStage() {
         ctx.stroke();
       }
 
-      // Switch to normal blending so the active lyric particles remain ultra crisp
+      // Switch to normal blending so formed lyric particles remain ultra crisp
       ctx.globalCompositeOperation = 'source-over';
-      const spring = reducedMotion ? 22 : 12.2 + bp * 3.8;
+      glowPts.length = 0;
+      const spring = curReducedMotion ? 22 : 12.2 + bp * 3.8;
       const damp = Math.exp(-6.0 * dt);
+      const emitHalos = textGlowEnv > 0.1 && performanceMode !== 'low' && !curReducedMotion;
+
       for (let i = 0; i < textPool.length; i++) {
         const tp = textPool[i];
+        let formed = 0;
+
         if (tp.active) {
           if (settleTimer < tp.assembleDelay) {
-            const ang = profile.flowAngle + Math.sin(t * 0.9 + tp.phase) * 0.6;
-            const dragFast = Math.exp(-dt * 3.7);
-            tp.vx = tp.vx * dragFast + Math.cos(ang) * 45 * dt;
-            tp.vy = tp.vy * dragFast + Math.sin(ang) * 35 * dt;
+            const scatterT = tp.assembleDelay > 0 ? 1 - settleTimer / tp.assembleDelay : 0;
+            const curlAng =
+              Math.sin(tp.x * 0.013 + t * 2.4 + tp.phase * 0.35) * Math.PI +
+              Math.cos(tp.y * 0.015 - t * 2.1) * 1.4;
+            const curlForce = 115 * scatterT * scatterT;
+            const dragFast = Math.exp(-dt * 3.4);
+            tp.vx = tp.vx * dragFast + Math.cos(curlAng) * curlForce * dt;
+            tp.vy = tp.vy * dragFast + Math.sin(curlAng) * curlForce * dt;
             tp.x += tp.vx * dt;
             tp.y += tp.vy * dt;
           } else {
             const dx = tp.tx - tp.x;
             const dy = tp.ty - tp.y;
-            const isEdgeShedder = i % 10 === 0 && !reducedMotion;
-            const shed = isEdgeShedder ? (0.45 + bp * 1.1) * Math.sin(t * 3.0 + tp.phase) : 0;
-            const jitterX = reducedMotion ? 0 : Math.sin(t * 2.2 + tp.phase) * (0.45 + bp * 1.3) + shed * 10;
-            const jitterY = reducedMotion ? 0 : Math.cos(t * 1.9 + tp.phase) * (0.4 + bp * 1.1) - Math.abs(shed) * 8;
-            const localSpring = isEdgeShedder ? spring * 0.72 : spring;
-            tp.vx = (tp.vx + (dx * localSpring + jitterX) * dt) * damp;
-            tp.vy = (tp.vy + (dy * localSpring + jitterY) * dt) * damp;
+            const distSq = dx * dx + dy * dy;
+            formed = distSq < 36 ? 1 : distSq < 400 ? 1 - (distSq - 36) / 364 : 0;
+
+            const pullU = Math.min(1, (settleTimer - tp.assembleDelay) / 0.24);
+            const pullRamp = pullU * pullU * (3 - 2 * pullU);
+
+            const isEdgeShedder = i % 10 === 0 && !curReducedMotion;
+            const shed = isEdgeShedder ? (0.45 + bp * 0.65) * Math.sin(t * 3.0 + tp.phase) : 0;
+            const driftX = curReducedMotion ? 0 : Math.sin(t * 1.8 + tp.phase) * 0.32 + shed * 4.5;
+            const driftY = curReducedMotion ? 0 : Math.cos(t * 1.6 + tp.phase) * 0.32 - Math.abs(shed) * 3.6;
+            const localSpring = (isEdgeShedder ? spring * 0.78 : spring) * pullRamp;
+            tp.vx = (tp.vx + (dx * localSpring + driftX) * dt) * damp;
+            tp.vy = (tp.vy + (dy * localSpring + driftY) * dt) * damp;
             tp.x += tp.vx * dt;
             tp.y += tp.vy * dt;
           }
         } else {
-          const ang = profile.flowAngle + Math.sin(t * 0.55 + tp.phase) * 0.7;
+          const ang = curFlowAngle + Math.sin(t * 0.55 + tp.phase) * 0.7;
           const dragSlow = Math.exp(-dt * 2.45);
           tp.vx = tp.vx * dragSlow + Math.cos(ang) * 32 * dt;
           tp.vy = tp.vy * dragSlow + Math.sin(ang) * 24 * dt;
@@ -835,21 +1032,54 @@ export const ParticleDissolveStage = memo(function ParticleDissolveStage() {
             g = Math.round(cols[2][1] * (1 - k) + cols[0][1] * k);
             b = Math.round(cols[2][2] * (1 - k) + cols[0][2] * k);
           }
+          const whiteLift = formed * textGlowEnv * 0.48;
+          if (whiteLift > 0.01) {
+            r = Math.round(r + (255 - r) * whiteLift);
+            g = Math.round(g + (255 - g) * whiteLift);
+            b = Math.round(b + (255 - b) * whiteLift);
+          }
+          if (emitHalos && i % 4 === 0 && formed > 0.25) {
+            glowPts.push({
+              x: tp.x,
+              y: tp.y,
+              r,
+              g,
+              b,
+              size: tp.size * (2.6 + textGlowEnv * 1.4),
+              strength: formed * textGlowEnv * 0.24,
+            });
+          }
         } else {
-          [r, g, b] = cols[tp.colorSlot];
+          r = Math.round(cols[tp.colorSlot][0]);
+          g = Math.round(cols[tp.colorSlot][1]);
+          b = Math.round(cols[tp.colorSlot][2]);
         }
 
         const alpha = tp.active
-          ? Math.min(0.92, 0.78 + bp * 0.12)
+          ? Math.min(0.98, 0.8 + formed * textGlowEnv * 0.18)
           : Math.max(0.06, 0.18 * (0.5 + 0.5 * Math.sin(t + tp.phase)));
+        const radius = tp.active ? tp.size * (1 + formed * textGlowEnv * 0.16) : tp.size;
         ctx.fillStyle = `rgba(${r},${g},${b},${alpha.toFixed(3)})`;
         ctx.beginPath();
-        ctx.arc(tp.x, tp.y, tp.size * (1 + bp * 0.08), 0, Math.PI * 2);
+        ctx.arc(tp.x, tp.y, radius, 0, Math.PI * 2);
         ctx.fill();
       }
 
+      // Lightweight additive glow halo pass on beat-pulsed formed letters (zero shadowBlur)
+      if (glowPts.length > 0) {
+        ctx.globalCompositeOperation = 'lighter';
+        for (let i = 0; i < glowPts.length; i++) {
+          const gp = glowPts[i];
+          ctx.fillStyle = `rgba(${gp.r},${gp.g},${gp.b},${gp.strength.toFixed(3)})`;
+          ctx.beginPath();
+          ctx.arc(gp.x, gp.y, gp.size, 0, Math.PI * 2);
+          ctx.fill();
+        }
+        ctx.globalCompositeOperation = 'source-over';
+      }
+
       // Draw crisp accessible fallback text only when Reduced Motion is enabled
-      if (reducedMotion && phraseRef.current.trim()) {
+      if (curReducedMotion && phraseRef.current.trim()) {
         const lines = splitLyricLines(phraseRef.current.toUpperCase());
         const cw = Math.min(1100, Math.round(w * 0.8));
         const ch = Math.min(340, Math.round(h * 0.48));
@@ -898,7 +1128,7 @@ export const ParticleDissolveStage = memo(function ParticleDissolveStage() {
       document.removeEventListener('visibilitychange', onVisibility);
       ro.disconnect();
     };
-  }, [palette.primary, palette.accent, vibeEnergy, track, isPlaying, beatSync, particleDensity, reducedMotion, performanceMode, effectiveIntensity, profile]);
+  }, [particleDensity, reducedMotion, performanceMode]);
 
   return (
     <div className="relative h-full w-full overflow-hidden bg-[#04050e] select-none">

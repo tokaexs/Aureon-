@@ -29,6 +29,7 @@ const ScrapbookStage = lazy(() =>
 const KineticFlowStage = lazy(() =>
   import('@/features/lyrics/KineticFlowStage').then((m) => ({ default: m.KineticFlowStage }))
 );
+const GlyphMotionStage = lazy(() => import('@/features/lyrics/GlyphMotionStage'));
 const NeonCardsStage = lazy(() =>
   import('@/features/lyrics/NeonCardsStage').then((m) => ({ default: m.NeonCardsStage }))
 );
@@ -47,6 +48,7 @@ const OrbitKineticStage = lazy(() =>
 const DJModeStage = lazy(() =>
   import('./DJModeStage').then((m) => ({ default: m.DJModeStage }))
 );
+const ConstellationWaveStage = lazy(() => import('./ConstellationWaveStage'));
 const PlasmaWaveStage = lazy(() =>
   import('./PlasmaWaveStage').then((m) => ({ default: m.PlasmaWaveStage }))
 );
@@ -154,8 +156,10 @@ export const VisualEngine = memo(function VisualEngine({
     activeMode === 'watercolor' ||
     activeMode === 'scrapbook' ||
     activeMode === 'kinetic-flow' ||
+    activeMode === 'glyph-motion' ||
     activeMode === 'neon-cards' ||
     activeMode === 'dj' ||
+    activeMode === 'constellation-wave' ||
     activeMode === 'plasma-wave' ||
     activeMode === 'doom' ||
     activeMode === 'lyric-cover' ||
@@ -206,6 +210,8 @@ export const VisualEngine = memo(function VisualEngine({
   );
 
   const backdropGradient = useMemo(() => {
+    if (activeMode === 'constellation-wave') return '#050507';
+    if (activeMode === 'glyph-motion') return '#000000';
     if (activeMode === 'party') {
       return 'radial-gradient(circle at 20% 22%, rgba(236, 72, 153, 0.24) 0%, transparent 52%), radial-gradient(circle at 82% 72%, rgba(6, 182, 212, 0.22) 0%, transparent 54%), radial-gradient(circle at 50% 45%, rgba(139, 92, 246, 0.16) 0%, #030306 78%)';
     }
@@ -240,8 +246,10 @@ export const VisualEngine = memo(function VisualEngine({
               {activeMode === 'watercolor' && <WatercolorSplashStage />}
               {activeMode === 'scrapbook' && <ScrapbookStage />}
               {activeMode === 'kinetic-flow' && <KineticFlowStage />}
+              {activeMode === 'glyph-motion' && <GlyphMotionStage />}
               {activeMode === 'neon-cards' && <NeonCardsStage />}
               {activeMode === 'dj' && <DJModeStage />}
+              {activeMode === 'constellation-wave' && <ConstellationWaveStage />}
               {activeMode === 'plasma-wave' && <PlasmaWaveStage />}
               {activeMode === 'doom' && <DoomStage />}
               {activeMode === 'lyric-cover' && <LyricCoverStage />}

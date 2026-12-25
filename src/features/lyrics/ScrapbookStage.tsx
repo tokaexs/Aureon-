@@ -1,7 +1,8 @@
-import { memo, useMemo } from 'react';
+import { memo, useEffect, useMemo, useRef } from 'react';
 import { AnimatePresence, motion } from 'framer-motion';
 import { useSyncedLyricIndex } from '@/hooks/useSyncedLyricIndex';
-import { useCleflyricStore } from '@/store/useCleflyricStore';
+import { selectShouldHideFullscreenHud, useCleflyricStore } from '@/store/useCleflyricStore';
+import { audioEngine } from '@/utils/audioAnalyser';
 import { getSongThemeProfile, type ScrapbookVariant } from '@/utils/songThemeProfile';
 
 interface ScrapbookPalette {
@@ -74,10 +75,10 @@ const SCRAPBOOK_PALETTES: Record<ScrapbookVariant, ScrapbookPalette> = {
 };
 
 const TILE_FONTS = [
-  "'Playfair Display', Georgia, serif",
-  "'Special Elite', 'Courier New', monospace",
-  "'Plus Jakarta Sans', sans-serif",
-  "'Playfair Display', Georgia, serif",
+  "'Playfair Display', 'Noto Sans Devanagari', 'Nirmala UI', Georgia, serif",
+  "'Special Elite', 'Noto Sans Devanagari', 'Nirmala UI', 'Courier New', monospace",
+  "'Plus Jakarta Sans', 'Noto Sans Devanagari', 'Nirmala UI', sans-serif",
+  "'Playfair Display', 'Noto Sans Devanagari', 'Nirmala UI', Georgia, serif",
 ] as const;
 
 const TILE_PAPERS = ['#ffffff', '#f7eedb', '#e9dcc3', '#f3ece0'] as const;
@@ -252,8 +253,11 @@ function LetterCutoutWords({
   lineDurationSec: number;
 }) {
   const words = text.split(' ').filter(Boolean);
-  const wordGraphemes = words.map((w) => splitGraphemes(w));
-  const totalChars = Math.max(1, wordGraphemes.reduce((sum, g) => sum + g.length, 0));
+  const wordUnits = words.map((w) => {
+    const isConnected = /[\u0600-\u06FF\u0900-\u0D7F]/u.test(w);
+    return { isConnected, chars: isConnected ? [w] : splitGraphemes(w) };
+  });
+  const totalChars = Math.max(1, wordUnits.reduce((sum, u) => sum + u.chars.length, 0));
   const assembleBudget = Math.min(0.85, Math.max(0.28, lineDurationSec * 0.34));
   const staggerPerChar = totalChars > 1 ? assembleBudget / (totalChars - 1) : 0;
   let runningCharIdx = 0;
@@ -261,7 +265,7 @@ function LetterCutoutWords({
   return (
     <span className="flex flex-wrap items-center justify-center gap-x-4 gap-y-2.5 sm:gap-x-5 sm:gap-y-3">
       {words.map((word, wi) => {
-        const chars = wordGraphemes[wi];
+        const { chars, isConnected } = wordUnits[wi];
         return (
           <span key={`${wi}-${word}`} className="inline-flex flex-wrap items-center justify-center gap-1 sm:gap-1.5">
             {chars.map((ch, ci) => {
@@ -324,7 +328,11 @@ function LetterCutoutWords({
                     backgroundColor: isHighlight ? '#ffffff' : isDarkPaper ? '#1e1916' : paper,
                     color: isHighlight ? accentColor : isDarkPaper ? '#f7eedb' : '#181411',
                   }}
-                  className="inline-flex min-w-[0.95em] items-center justify-center border border-stone-900/12 px-1.5 py-1 sm:px-2 sm:py-1.5 text-2xl sm:text-4xl md:text-[42px] font-bold leading-[1.35] shadow-[1px_3px_5px_rgba(25,16,8,0.22)] will-change-transform"
+                  className={`inline-flex min-w-[0.95em] items-center justify-center border border-stone-900/12 text-2xl sm:text-4xl md:text-[42px] font-bold shadow-[1px_3px_5px_rgba(25,16,8,0.22)] will-change-transform ${
+                    isConnected
+                      ? 'px-3 py-1.5 sm:px-3.5 sm:py-2 leading-[1.5]'
+                      : 'px-1.5 py-1 sm:px-2 sm:py-1.5 leading-[1.4]'
+                  }`}
                 >
                   {ch}
                 </motion.span>
@@ -340,9 +348,190 @@ function LetterCutoutWords({
 export const ScrapbookStage = memo(function ScrapbookStage() {
   const { lyrics, isLoading, track, activeIndex, seekToLine } = useSyncedLyricIndex();
   const vibeEnergy = useCleflyricStore((s) => s.vibe.energy);
+  const beatSync = useCleflyricStore((s) => s.beatSync);
+  const isPlaying = useCleflyricStore((s) => s.playback.isPlaying);
   const reducedMotion = useCleflyricStore((s) => s.settings.reducedMotion);
   const performanceMode = useCleflyricStore((s) => s.settings.performanceMode);
+  const animationIntensity = useCleflyricStore((s) => s.settings.animationIntensity);
+  const metadataReactivity = useCleflyricStore((s) => s.settings.metadataReactivity);
+  const hideHud = useCleflyricStore(selectShouldHideFullscreenHud);
   const effectiveReducedMotion = reducedMotion || performanceMode === 'low';
+  const effectiveIntensity = reducedMotion
+    ? 0
+    : animationIntensity * (metadataReactivity === 'calm' ? 0.6 : 1);
+
+  const lampRef = useRef<HTMLDivElement | null>(null);
+  const spreadBounceRef = useRef<HTMLDivElement | null>(null);
+  const postcardBounceRef = useRef<HTMLDivElement | null>(null);
+  const botanicalCardRef = useRef<HTMLDivElement | null>(null);
+  const tapeTopRef = useRef<HTMLSpanElement | null>(null);
+  const tapeBottomRef = useRef<HTMLSpanElement | null>(null);
+  const stampPopRef = useRef<HTMLDivElement | null>(null);
+  const lyricPopTriggerRef = useRef(false);
+
+  const liveRef = useRef({
+    trackId: track?.id,
+    vibeEnergy,
+    isPlaying,
+    beatSync,
+    reducedMotion: effectiveReducedMotion,
+    effectiveIntensity,
+  });
+  liveRef.current = {
+    trackId: track?.id,
+    vibeEnergy,
+    isPlaying,
+    beatSync,
+    reducedMotion: effectiveReducedMotion,
+    effectiveIntensity,
+  };
+
+  useEffect(() => {
+    lyricPopTriggerRef.current = true;
+  }, [activeIndex, track?.id]);
+
+  // Lightweight rAF DOM-ref loop for tactile analog beat sync (zero per-frame React re-renders)
+  useEffect(() => {
+    let rafId = 0;
+    let lastNow = performance.now();
+    let t = 0;
+    let smoothBeat = 0;
+    let smoothBass = 0;
+    let stampPop = 0;
+    let lastBeatIdx = -999;
+    let hidden = typeof document !== 'undefined' && document.visibilityState === 'hidden';
+
+    const frame = (now: number) => {
+      rafId = 0;
+      if (hidden) return;
+      const dt = Math.min(0.05, Math.max(0.001, (now - lastNow) / 1000));
+      lastNow = now;
+      t += dt;
+
+      const {
+        trackId: curTrackId,
+        vibeEnergy: curVibeEnergy,
+        isPlaying: curIsPlaying,
+        beatSync: curBeatSync,
+        reducedMotion: curRm,
+        effectiveIntensity: curEffectiveIntensity,
+      } = liveRef.current;
+
+      const audio = curBeatSync
+        ? audioEngine.sample(dt, curVibeEnergy, curTrackId, curIsPlaying)
+        : null;
+      const reactive = curBeatSync && !curRm && curIsPlaying;
+      const intensityScale = curRm ? 0 : Math.min(1.5, Math.max(0.25, curEffectiveIntensity));
+
+      const beatTarget = reactive && audio ? Math.min(1.2, audio.beatPulse * intensityScale) : 0;
+      const bassTarget = reactive && audio ? Math.min(1.2, audio.bass * intensityScale) : 0;
+
+      const beatRate = beatTarget > smoothBeat ? 16 : 6.5;
+      const bassRate = bassTarget > smoothBass ? 10 : 4.5;
+      smoothBeat += (beatTarget - smoothBeat) * (1 - Math.exp(-dt * beatRate));
+      smoothBass += (bassTarget - smoothBass) * (1 - Math.exp(-dt * bassRate));
+
+      if (lyricPopTriggerRef.current) {
+        lyricPopTriggerRef.current = false;
+        if (!curRm) {
+          stampPop = Math.max(stampPop, 0.75 * Math.max(0.35, intensityScale));
+        }
+      }
+      if (reactive && audio?.isBarDownbeat && audio.beatIndex !== lastBeatIdx) {
+        lastBeatIdx = audio.beatIndex;
+        stampPop = Math.max(stampPop, Math.min(1, 0.9 * Math.max(0.4, intensityScale)));
+      }
+      stampPop = curRm ? 0 : stampPop * Math.exp(-dt * 5.8);
+      if (stampPop < 0.002) stampPop = 0;
+
+      const clampedBass = Math.min(1, smoothBass);
+
+      // Warm paper-lamp backlight swell on bass
+      if (lampRef.current) {
+        if (curRm) {
+          lampRef.current.style.opacity = '0.2';
+          lampRef.current.style.transform = 'none';
+        } else {
+          lampRef.current.style.opacity = (0.18 + clampedBass * 0.42).toFixed(3);
+          lampRef.current.style.transform = `scale(${(1 + clampedBass * 0.08).toFixed(4)})`;
+        }
+      }
+
+      // Gentle polaroid / journal spread micro-bounce on beatPulse
+      if (spreadBounceRef.current) {
+        if (curRm) {
+          spreadBounceRef.current.style.transform = 'none';
+        } else {
+          const s = 1 + Math.min(0.025, smoothBeat * 0.022);
+          const rot = Math.sin(t * 2.4) * smoothBeat * 0.55;
+          spreadBounceRef.current.style.transform = `scale3d(${s.toFixed(4)}, ${s.toFixed(4)}, 1) rotate(${rot.toFixed(3)}deg)`;
+        }
+      }
+
+      if (postcardBounceRef.current) {
+        if (curRm) {
+          postcardBounceRef.current.style.transform = 'rotate(4deg)';
+        } else {
+          const s = 1 + Math.min(0.025, smoothBeat * 0.024);
+          const rot = 4 - smoothBeat * 0.9;
+          postcardBounceRef.current.style.transform = `rotate(${rot.toFixed(3)}deg) scale3d(${s.toFixed(4)}, ${s.toFixed(4)}, 1)`;
+        }
+      }
+
+      if (botanicalCardRef.current) {
+        if (curRm) {
+          botanicalCardRef.current.style.transform = 'rotate(-3deg)';
+        } else {
+          const s = 1 + Math.min(0.025, smoothBeat * 0.022);
+          const rot = -3 + smoothBeat * 0.85;
+          botanicalCardRef.current.style.transform = `rotate(${rot.toFixed(3)}deg) scale3d(${s.toFixed(4)}, ${s.toFixed(4)}, 1)`;
+        }
+      }
+
+      // Subtle washi tape & postmark stamp accent pop on downbeats & new lyric lines
+      const tapeScale = 1 + stampPop * 0.075;
+      if (tapeTopRef.current) {
+        tapeTopRef.current.style.transform = curRm
+          ? 'rotate(-2deg)'
+          : `rotate(-2deg) scale(${tapeScale.toFixed(4)})`;
+      }
+      if (tapeBottomRef.current) {
+        tapeBottomRef.current.style.transform = curRm
+          ? 'rotate(4deg)'
+          : `rotate(4deg) scale(${tapeScale.toFixed(4)})`;
+      }
+      if (stampPopRef.current) {
+        stampPopRef.current.style.opacity = (0.58 + stampPop * 0.36).toFixed(3);
+        stampPopRef.current.style.transform = curRm
+          ? 'rotate(-8deg)'
+          : `rotate(-8deg) scale(${(1 + stampPop * 0.11).toFixed(4)})`;
+      }
+
+      rafId = requestAnimationFrame(frame);
+    };
+
+    const startLoop = () => {
+      if (!rafId && !hidden) {
+        lastNow = performance.now();
+        rafId = requestAnimationFrame(frame);
+      }
+    };
+    const onVisibility = () => {
+      hidden = document.visibilityState === 'hidden';
+      if (hidden && rafId) {
+        cancelAnimationFrame(rafId);
+        rafId = 0;
+      } else {
+        startLoop();
+      }
+    };
+    document.addEventListener('visibilitychange', onVisibility);
+    startLoop();
+    return () => {
+      if (rafId) cancelAnimationFrame(rafId);
+      document.removeEventListener('visibilitychange', onVisibility);
+    };
+  }, []);
 
   const profile = useMemo(
     () => getSongThemeProfile(track?.id, vibeEnergy),
@@ -387,6 +576,20 @@ export const ScrapbookStage = memo(function ScrapbookStage() {
       className="relative h-full w-full overflow-hidden select-none"
       style={{ background: pal.backdropBg }}
     >
+      {/* Warm paper-lamp backlight swelling softly on bass */}
+      <div
+        ref={lampRef}
+        aria-hidden="true"
+        style={{
+          background:
+            profile.scrapbookVariant === 'midnight-zine'
+              ? 'radial-gradient(ellipse 64% 58% at 50% 48%, rgba(251, 191, 36, 0.34) 0%, rgba(217, 119, 6, 0.14) 48%, transparent 78%)'
+              : 'radial-gradient(ellipse 66% 60% at 50% 46%, rgba(255, 245, 214, 0.85) 0%, rgba(245, 196, 112, 0.28) 48%, transparent 78%)',
+          opacity: 0.2,
+        }}
+        className="pointer-events-none absolute inset-0 z-[1] will-change-[transform,opacity]"
+      />
+
       {/* Top torn kraft paper scrap (shifts subtly on each lyric) */}
       <div
         aria-hidden="true"
@@ -434,7 +637,11 @@ export const ScrapbookStage = memo(function ScrapbookStage() {
         </svg>
 
         {/* Taped botanical card neatly in bottom-left corner */}
-        <div className="absolute bottom-5 left-6 rotate-[-3deg] border border-stone-800/15 bg-[#f0e0c4] px-3 py-2 shadow-md">
+        <div
+          ref={botanicalCardRef}
+          style={{ transform: 'rotate(-3deg)' }}
+          className="absolute bottom-5 left-6 border border-stone-800/15 bg-[#f0e0c4] px-3 py-2 shadow-md will-change-transform"
+        >
           <span className={`absolute -top-2 right-4 h-4 w-12 rotate-[6deg] ${activeTape}`} />
           <BotanicalStemSvg stroke={pal.botanicalStroke} fill={pal.botanicalFill} className="h-32 w-20" />
         </div>
@@ -453,54 +660,86 @@ export const ScrapbookStage = memo(function ScrapbookStage() {
       </div>
 
       {/* Right vintage postcard positioned cleanly below TopModeBar toolbar */}
-      <VintagePostcard
-        bg={pal.postcardBg}
-        ink={pal.inkColor}
-        stampColor={activeIndex % 2 === 0 ? pal.stampPrimary : pal.stampSecondary}
-        subtitle={track ? track.album : 'Memories in Margin'}
-        className="absolute right-4 top-20 w-[265px] rotate-[4deg] transition-transform duration-700 hidden lg:block"
-      />
+      <div
+        ref={postcardBounceRef}
+        style={{ transform: 'rotate(4deg)' }}
+        className="pointer-events-none absolute right-4 top-20 hidden lg:block will-change-transform"
+      >
+        <VintagePostcard
+          bg={pal.postcardBg}
+          ink={pal.inkColor}
+          stampColor={activeIndex % 2 === 0 ? pal.stampPrimary : pal.stampSecondary}
+          subtitle={track ? track.album : 'Memories in Margin'}
+          className="w-[265px]"
+        />
+      </div>
 
       {/* Right & bottom-right 35mm filmstrips */}
       <Filmstrip className="absolute -right-2 top-[44%] w-16 rotate-[-9deg] hidden sm:flex" />
       <Filmstrip className="absolute right-[18%] -bottom-8 w-16 rotate-[8deg] hidden md:flex" />
 
-      {/* Center Folded Scrapbook Journal Spread (Stays anchored; letters physically form each word) */}
-      <div className="relative z-10 flex h-full w-full flex-col items-center justify-center px-5 sm:px-10 text-center">
-        <motion.div
-          animate={reducedMotion ? { rotateZ: 0 } : { rotateZ: spreadTilt }}
-          transition={{ duration: 0.5, ease: [0.22, 1, 0.36, 1] }}
-          style={{ background: pal.journalBg }}
-          className="relative w-full max-w-[760px] border border-stone-900/18 px-6 py-10 sm:px-14 sm:py-14 shadow-[0_24px_65px_rgba(26,18,10,0.34)]"
-        >
-          {/* Center vertical book-fold crease */}
-          <div
-            aria-hidden="true"
-            className="pointer-events-none absolute inset-y-0 left-1/2 w-8 -translate-x-1/2 bg-gradient-to-r from-transparent via-stone-900/12 to-transparent"
-          />
-
-          {/* Shifting coffee cup ring stain & ink specks */}
-          <svg
-            aria-hidden="true"
-            viewBox="0 0 120 120"
-            fill="none"
-            className={`pointer-events-none absolute h-20 w-20 opacity-20 transition-[transform,opacity] duration-500 ${
-              flipCoffee ? 'left-10 top-6' : 'right-10 top-6'
-            }`}
+      {/* Center Folded Scrapbook Journal Spread (framed cleanly above PlaybackDock) */}
+      <div
+        className={`relative z-10 flex h-full w-full flex-col items-center justify-center px-5 sm:px-10 text-center transition-[padding] duration-300 ${
+          hideHud ? 'pt-10 pb-10' : 'pt-20 pb-44 sm:pt-24 sm:pb-48'
+        }`}
+      >
+        <div ref={spreadBounceRef} className="w-full max-w-[760px] will-change-transform">
+          <motion.div
+            animate={reducedMotion ? { rotateZ: 0 } : { rotateZ: spreadTilt }}
+            transition={{ duration: 0.5, ease: [0.22, 1, 0.36, 1] }}
+            style={{ background: pal.journalBg }}
+            className="relative w-full border border-stone-900/18 px-6 py-8 sm:px-14 sm:py-11 shadow-[0_24px_65px_rgba(26,18,10,0.34)]"
           >
-            <circle cx="60" cy="60" r="38" stroke="#784b2a" strokeWidth="5" strokeDasharray="160 22 40 12" />
-            <circle cx="62" cy="59" r="35" stroke="#8c5a35" strokeWidth="1.5" />
-          </svg>
+            {/* Center vertical book-fold crease */}
+            <div
+              aria-hidden="true"
+              className="pointer-events-none absolute inset-y-0 left-1/2 w-8 -translate-x-1/2 bg-gradient-to-r from-transparent via-stone-900/12 to-transparent"
+            />
 
-          {/* Translucent washi tape strips shifting per lyric */}
-          <span
-            aria-hidden="true"
-            className={`pointer-events-none absolute -top-3.5 left-[44%] h-7 w-24 rotate-[-2deg] shadow-sm transition-colors duration-500 ${activeTape}`}
-          />
-          <span
-            aria-hidden="true"
-            className={`pointer-events-none absolute bottom-[-12px] right-12 h-7 w-28 rotate-[4deg] shadow-sm transition-colors duration-500 ${activeTape}`}
-          />
+            {/* Archival circular ink postmark stamp popping on downbeats & lyric changes */}
+            <div
+              ref={stampPopRef}
+              aria-hidden="true"
+              style={{
+                borderColor: activeIndex % 2 === 0 ? pal.stampPrimary : pal.stampSecondary,
+                color: activeIndex % 2 === 0 ? pal.stampPrimary : pal.stampSecondary,
+                transform: 'rotate(-8deg)',
+                opacity: 0.58,
+              }}
+              className="pointer-events-none absolute left-4 top-4 sm:left-6 sm:top-5 flex h-12 w-12 sm:h-14 sm:w-14 flex-col items-center justify-center rounded-full border-2 border-dashed font-mono text-[7px] sm:text-[8px] font-bold uppercase tracking-[0.14em] will-change-[transform,opacity]"
+            >
+              <span>VOL.{String((activeIndex % 12) + 1).padStart(2, '0')}</span>
+              <span className="h-[1px] w-7 bg-current opacity-60 my-0.5" />
+              <span>LIVE</span>
+            </div>
+
+            {/* Shifting coffee cup ring stain & ink specks */}
+            <svg
+              aria-hidden="true"
+              viewBox="0 0 120 120"
+              fill="none"
+              className={`pointer-events-none absolute h-20 w-20 opacity-20 transition-[transform,opacity] duration-500 ${
+                flipCoffee ? 'left-10 top-6' : 'right-10 top-6'
+              }`}
+            >
+              <circle cx="60" cy="60" r="38" stroke="#784b2a" strokeWidth="5" strokeDasharray="160 22 40 12" />
+              <circle cx="62" cy="59" r="35" stroke="#8c5a35" strokeWidth="1.5" />
+            </svg>
+
+            {/* Translucent washi tape strips popping subtly on downbeats & lyric lines */}
+            <span
+              ref={tapeTopRef}
+              aria-hidden="true"
+              style={{ transform: 'rotate(-2deg)' }}
+              className={`pointer-events-none absolute -top-3.5 left-[44%] h-7 w-24 shadow-sm transition-colors duration-500 will-change-transform ${activeTape}`}
+            />
+            <span
+              ref={tapeBottomRef}
+              aria-hidden="true"
+              style={{ transform: 'rotate(4deg)' }}
+              className={`pointer-events-none absolute bottom-[-12px] right-12 h-7 w-28 shadow-sm transition-colors duration-500 will-change-transform ${activeTape}`}
+            />
 
           {/* Botanical sprig alternating left/right corner per lyric */}
           <div
@@ -535,8 +774,11 @@ export const ScrapbookStage = memo(function ScrapbookStage() {
                       animate={{ opacity: 0.9, clipPath: 'inset(0 0% 0 0)' }}
                       exit={{ opacity: 0, transition: { duration: 0.16 } }}
                       transition={{ duration: 0.42, ease: [0.22, 1, 0.36, 1] }}
-                      style={{ fontFamily: "'Caveat', cursive", color: pal.inkColor }}
-                      className="inline-block cursor-pointer border-0 bg-transparent px-2 text-3xl sm:text-5xl font-semibold leading-tight hover:opacity-100 transition-opacity focus:outline-none"
+                      style={{
+                        fontFamily: "'Caveat', 'Kalam', 'Noto Sans Devanagari', 'Nirmala UI', cursive",
+                        color: pal.inkColor,
+                      }}
+                      className="inline-block cursor-pointer border-0 bg-transparent px-2 py-1 text-3xl sm:text-5xl font-semibold leading-[1.35] hover:opacity-100 transition-opacity focus:outline-none"
                     >
                       <span>{prevLine.text}</span>
                       <svg viewBox="0 0 220 14" fill="none" className="mx-auto mt-0.5 h-2.5 w-44 opacity-60">
@@ -549,8 +791,11 @@ export const ScrapbookStage = memo(function ScrapbookStage() {
                       animate={{ opacity: 0.9, clipPath: 'inset(0 0% 0 0)' }}
                       exit={{ opacity: 0, transition: { duration: 0.16 } }}
                       transition={{ duration: 0.42, ease: [0.22, 1, 0.36, 1] }}
-                      style={{ fontFamily: "'Caveat', cursive", color: pal.inkColor }}
-                      className="inline-block px-2 text-3xl sm:text-5xl font-semibold leading-tight"
+                      style={{
+                        fontFamily: "'Caveat', 'Kalam', 'Noto Sans Devanagari', 'Nirmala UI', cursive",
+                        color: pal.inkColor,
+                      }}
+                      className="inline-block px-2 py-1 text-3xl sm:text-5xl font-semibold leading-[1.35]"
                     >
                       <span>{fallbackLead}</span>
                       <svg viewBox="0 0 220 14" fill="none" className="mx-auto mt-0.5 h-2.5 w-44 opacity-60">
@@ -598,6 +843,7 @@ export const ScrapbookStage = memo(function ScrapbookStage() {
             )}
           </div>
         </motion.div>
+        </div>
       </div>
     </div>
   );

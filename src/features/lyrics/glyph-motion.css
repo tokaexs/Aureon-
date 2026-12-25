@@ -1,0 +1,252 @@
+.glyph-black, .glyph-edge, .glyph-stage, .glyph-frame, .glyph-cover-stage {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+}
+
+.glyph-black {
+  background: radial-gradient(ellipse at center, #030303 0%, #000 64%);
+}
+
+.glyph-edge, .glyph-stage {
+  transition: color 600ms linear;
+}
+
+.glyph-edge {
+  padding: 2px;
+  overflow: hidden;
+  opacity: calc(0.76 + var(--glyph-pulse, 0) * 0.22);
+  background: color-mix(in srgb, currentColor 12%, transparent);
+  mask: linear-gradient(#000 0 0) content-box, linear-gradient(#000 0 0);
+  mask-composite: exclude;
+}
+
+.glyph-edge::before {
+  content: "";
+  position: absolute;
+  width: 145vmax;
+  height: 145vmax;
+  left: calc(50% - 72.5vmax);
+  top: calc(50% - 72.5vmax);
+  background: repeating-conic-gradient(from 28deg, transparent 0deg 38deg,
+    currentColor 91deg, color-mix(in srgb, currentColor 52%, transparent) 124deg, transparent 180deg);
+  animation: glyph-orbit 5.4s linear infinite paused;
+}
+
+.glyph-edge[data-flow="true"]::before { animation-play-state: running; }
+.glyph-black:has(.glyph-edge) {
+  box-shadow: inset 0 0 0.7rem color-mix(in srgb, currentColor 18%, transparent);
+}
+@keyframes glyph-orbit {
+  to { transform: rotate(1turn); }
+}
+
+.glyph-stage {
+  container-type: size;
+  overflow: hidden;
+}
+
+/* Intro album cover showcase that minimizes and fades out when lyrics begin */
+.glyph-cover-stage {
+  z-index: 1;
+  display: grid;
+  place-items: center;
+}
+
+.glyph-cover-frame {
+  position: relative;
+  width: min(56cqw, 52cqh, 440px);
+  aspect-ratio: 1 / 1;
+  border-radius: 20px;
+  overflow: hidden;
+  box-shadow:
+    0 24px 68px rgba(0, 0, 0, 0.78),
+    0 0 56px color-mix(in srgb, currentColor 24%, transparent),
+    0 0 0 1px rgba(255, 255, 255, 0.08);
+  will-change: transform, opacity, filter;
+}
+
+.glyph-cover-img {
+  display: block;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  transform: scale(calc(1 + var(--glyph-pulse, 0) * 0.025));
+}
+
+.glyph-cover-vignette {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  background:
+    radial-gradient(ellipse at center, transparent 42%, rgba(0, 0, 0, 0.48) 100%),
+    linear-gradient(to bottom, transparent 62%, rgba(0, 0, 0, 0.45) 100%);
+}
+
+.glyph-frame {
+  z-index: 2;
+  display: grid;
+  place-content: center;
+  justify-items: center;
+}
+
+.glyph-type {
+  width: max-content;
+  font: 700 min(7.2cqw, 17.5cqh, 6.8rem)/1.28 'Plus Jakarta Sans', 'Inter', -apple-system, BlinkMacSystemFont, 'Helvetica Neue', 'Nirmala UI', 'Noto Sans Devanagari', sans-serif;
+  letter-spacing: -0.02em;
+  transform: scale(calc(var(--glyph-fit, 1) * (1 + var(--glyph-pulse, 0) * 0.012)));
+  filter: drop-shadow(0 0 0.09em color-mix(in srgb, currentColor 24%, transparent));
+}
+
+.glyph-row {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 0.36em;
+}
+
+.glyph-token {
+  display: inline-flex;
+  will-change: transform, filter;
+}
+
+.glyph-word {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.16em;
+  position: relative;
+  white-space: nowrap;
+  text-shadow: 0 0 calc(0.03em + var(--glyph-pulse, 0) * 0.06em) color-mix(in srgb, currentColor 38%, transparent);
+}
+
+.glyph-word svg.glyph-icon {
+  width: 1.04em;
+  height: 1.04em;
+  flex-shrink: 0;
+  filter: drop-shadow(0 0 calc(0.03em + var(--glyph-pulse, 0) * 0.055em) currentColor);
+  transform-origin: center center;
+}
+
+.glyph-char {
+  display: inline-block;
+  white-space: pre;
+  transform-origin: left center;
+}
+
+.glyph-word-whole {
+  display: inline-block;
+  transform-origin: left center;
+}
+
+/* Silky per-character roll-in (high/balanced motion) */
+.glyph-stage[data-motion="true"] .glyph-char {
+  animation: glyph-char-in 340ms cubic-bezier(0.16, 1, 0.3, 1) calc(25ms + var(--ci, 0) * var(--cstep, 20ms)) both;
+}
+
+.glyph-stage[data-motion="true"] .glyph-word-whole {
+  animation: glyph-char-in 340ms cubic-bezier(0.16, 1, 0.3, 1) both;
+}
+
+.glyph-stage[data-motion="true"] .glyph-icon {
+  animation: glyph-icon-in 320ms cubic-bezier(0.16, 1, 0.3, 1) both;
+}
+
+/* Low-power mode: skip blur inside keyframes to keep 60fps smooth */
+.glyph-stage[data-motion="true"][data-low="true"] .glyph-char,
+.glyph-stage[data-motion="true"][data-low="true"] .glyph-word-whole {
+  animation-name: glyph-char-in-lite;
+}
+
+.glyph-stage[data-motion="true"][data-low="true"] .glyph-icon {
+  animation-name: glyph-icon-in-lite;
+}
+
+@keyframes glyph-char-in {
+  0% {
+    opacity: 0;
+    transform: perspective(6em) translate3d(0.32em, 0.03em, 0) rotateY(-34deg) scale(0.88);
+    filter: blur(4.5px);
+  }
+  55% {
+    opacity: 0.92;
+    filter: blur(0.8px);
+  }
+  100% {
+    opacity: 1;
+    transform: translate3d(0, 0, 0);
+    filter: blur(0px);
+  }
+}
+
+@keyframes glyph-char-in-lite {
+  0% {
+    opacity: 0;
+    transform: perspective(6em) translate3d(0.32em, 0.03em, 0) rotateY(-34deg) scale(0.88);
+  }
+  100% {
+    opacity: 1;
+    transform: translate3d(0, 0, 0);
+  }
+}
+
+@keyframes glyph-icon-in {
+  0% {
+    opacity: 0;
+    transform: perspective(6em) translate3d(0.28em, 0, 0) rotateY(-28deg) scale(0.82);
+    filter: blur(4px);
+  }
+  100% {
+    opacity: 1;
+    transform: translate3d(0, 0, 0) scale(1);
+    filter: blur(0px);
+  }
+}
+
+@keyframes glyph-icon-in-lite {
+  0% {
+    opacity: 0;
+    transform: perspective(6em) translate3d(0.28em, 0, 0) rotateY(-28deg) scale(0.82);
+  }
+  100% {
+    opacity: 1;
+    transform: translate3d(0, 0, 0) scale(1);
+  }
+}
+
+/* Inverted highlight box wipe-in (sweeps smoothly right-to-left after characters land) */
+.glyph-hl-wrap {
+  position: relative;
+  display: inline-block;
+  margin-inline: 0.08em;
+}
+
+.glyph-hl-base {
+  display: inline-block;
+}
+
+.glyph-hl-fill {
+  position: absolute;
+  inset: -0.02em -0.08em -0.04em;
+  padding: 0.02em 0.08em 0.04em;
+  background: var(--glyph-accent, #f06464);
+  -webkit-text-fill-color: #080505;
+  color: #080505;
+  text-shadow: none;
+  border-radius: 0.04em;
+  clip-path: inset(0 0 0 0);
+  pointer-events: none;
+  white-space: nowrap;
+}
+
+.glyph-stage[data-motion="true"] .glyph-hl-fill {
+  animation: glyph-hl-sweep 280ms cubic-bezier(0.22, 1, 0.36, 1) var(--hl-delay, 180ms) both;
+}
+
+@keyframes glyph-hl-sweep {
+  from {
+    clip-path: inset(0 0 0 100%);
+  }
+  to {
+    clip-path: inset(0 0 0 0);
+  }
+}

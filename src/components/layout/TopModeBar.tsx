@@ -32,7 +32,11 @@ import {
 import { GlassTabs } from '@/components/liquid-glass/glass-tabs';
 import { toggleAppFullscreen } from '@/hooks/useKeyboardShortcuts';
 import { getElectronAPI } from '@/services/electronBridge';
-import { selectShouldHideFullscreenHud, useCleflyricStore } from '@/store/useCleflyricStore';
+import {
+  MAX_TOP_BAR_THEMES,
+  selectShouldHideFullscreenHud,
+  useCleflyricStore,
+} from '@/store/useCleflyricStore';
 import { ScreenRoute, VisualizerMode } from '@/types/cleflyric';
 import { THEME_BY_ID, THEME_REGISTRY } from '@/utils/themeRegistry';
 import { modalVariants, overlayTransition } from '@/utils/motion';
@@ -130,6 +134,7 @@ export function TopModeBar() {
     [topBarThemes]
   );
 
+  const atLimit = topBarThemes.length >= MAX_TOP_BAR_THEMES;
   const isMac = windowState.platform === 'darwin';
   const showModePills = route === 'now-playing' || route === 'lyrics';
   const isWelcome = route === 'welcome' && !connected;
@@ -214,7 +219,7 @@ export function TopModeBar() {
           {showModePills && (
             <>
               <div
-                className={`max-w-[min(54vw,660px)] overflow-x-auto no-scrollbar rounded-full ${
+                className={`max-w-[min(58vw,740px)] overflow-x-auto no-scrollbar rounded-full ${
                   isLightTheme ? 'bg-[#0d0d16]/75 backdrop-blur-md' : ''
                 }`}
               >
@@ -377,8 +382,19 @@ export function TopModeBar() {
             transition={overlayTransition}
             className="app-no-drag absolute right-4 top-[5.8rem] md:top-[4.25rem] md:right-[14rem] z-50 w-[min(320px,calc(100vw-32px))] rounded-2xl border border-white/12 bg-[#12121d]/95 p-3 shadow-2xl backdrop-blur-xl"
           >
-            <div className="mb-2 flex items-center justify-between">
-              <span className="text-xs font-semibold text-white">Customize Upper Bar</span>
+            <div className="mb-2 flex items-center justify-between gap-2">
+              <div className="flex items-center gap-2 min-w-0">
+                <span className="text-xs font-semibold text-white">Customize Upper Bar</span>
+                <span
+                  className={`rounded-full px-1.5 py-0.5 font-mono text-[10px] font-medium tabular-nums border ${
+                    atLimit
+                      ? 'border-violet-400/40 bg-violet-600/20 text-violet-200'
+                      : 'border-white/10 bg-white/[0.05] text-white/60'
+                  }`}
+                >
+                  {topBarThemes.length}/{MAX_TOP_BAR_THEMES}
+                </span>
+              </div>
               <div className="flex items-center gap-1">
                 <button
                   type="button"
@@ -402,16 +418,27 @@ export function TopModeBar() {
               {THEME_REGISTRY.map((t) => {
                 const enabled = topBarThemes.includes(t.id);
                 const idx = topBarThemes.indexOf(t.id);
+                const disabledAdd = !enabled && atLimit;
                 const Icon = t.icon;
                 return (
                   <div
                     key={t.id}
-                    className="flex items-center justify-between gap-2 rounded-xl px-2 py-1.5 hover:bg-white/[0.05]"
+                    className={`flex items-center justify-between gap-2 rounded-xl px-2 py-1.5 ${
+                      disabledAdd ? 'opacity-40' : 'hover:bg-white/[0.05]'
+                    }`}
                   >
                     <button
                       type="button"
+                      disabled={disabledAdd}
+                      title={
+                        disabledAdd
+                          ? `Maximum ${MAX_TOP_BAR_THEMES} themes in the upper bar. Remove one to add another.`
+                          : undefined
+                      }
                       onClick={() => toggleTopBarTheme(t.id)}
-                      className="flex flex-1 min-w-0 items-center gap-2 text-left"
+                      className={`flex flex-1 min-w-0 items-center gap-2 text-left ${
+                        disabledAdd ? 'cursor-not-allowed' : ''
+                      }`}
                     >
                       <span
                         className={`flex h-4 w-4 items-center justify-center rounded border shrink-0 ${

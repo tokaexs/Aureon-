@@ -5,7 +5,7 @@ import { Reflector } from 'three/examples/jsm/objects/Reflector.js';
 import { toast } from '@/components/liquid-glass/glass-toast';
 import { getElectronAPI } from '@/services/electronBridge';
 import { useCleflyricStore } from '@/store/useCleflyricStore';
-import { ArtworkPalette } from '@/types/cleflyric';
+import { ArtworkPalette, PerformanceMode } from '@/types/cleflyric';
 import { audioEngine } from '@/utils/audioAnalyser';
 import {
   getLiveProgressMs,
@@ -36,6 +36,7 @@ interface SceneProps {
   isPlaying: boolean;
   reducedMotion: boolean;
   lowPerformance: boolean;
+  beatSync?: boolean;
   bands?: ArrayLike<number>;
   track?: TrackInfo;
   volume?: number;
@@ -65,8 +66,11 @@ interface Audio {
   mid: number;
   high: number;
   beat: number;
+  downbeat: number;
+  reactive: number;
   sinceBeat: number;
   prevBass: number;
+  lastDownbeatIndex: number;
 }
 type AudioRef = React.MutableRefObject<Audio>;
 type NumRef = React.MutableRefObject<number>;
@@ -349,63 +353,87 @@ function Sky({ audio }: { audio: AudioRef }) {
   );
 }
 
-const MIRROR_SHADER = {
-  name: 'GlossyMirror',
-  uniforms: {
-    color: { value: null },
-    tDiffuse: { value: null },
-    textureMatrix: { value: null },
-  },
-  vertexShader: /* glsl */ `
-    uniform mat4 textureMatrix;
-    varying vec4 vUv;
-    varying vec2 vP;
-    void main() {
-      vUv = textureMatrix * vec4(position, 1.0);
-      vP = position.xy;
-      gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0);
-    }`,
-  fragmentShader: /* glsl */ `
-    uniform vec3 color;
-    uniform sampler2D tDiffuse;
-    varying vec4 vUv;
-    varying vec2 vP;
-    void main() {
-      vec2 p = vUv.xy / vUv.w;
-      float r = length(vP);
-      float b = 0.0005 + r * 0.00025;
-      vec3 acc = vec3(0.0);
-      float ws = 0.0;
-      for (int i = -2; i <= 2; i++) {
-        for (int j = -2; j <= 2; j++) {
-          float w = exp(-float(i * i + j * j) * 0.35);
-          acc += texture2D(tDiffuse, p + vec2(float(i), float(j)) * b).rgb * w;
-          ws += w;
+function createMirrorShader(blurRadius: number) {
+  return {
+    name: `GlossyMirror_${blurRadius}`,
+    uniforms: {
+      color: { value: null },
+      tDiffuse: { value: null },
+      textureMatrix: { value: null },
+      uDownbeat: { value: 0 },
+      uAccent: { value: new THREE.Color(VIOLET) },
+    },
+    vertexShader: /* glsl */ `
+      uniform mat4 textureMatrix;
+      varying vec4 vUv;
+      varying vec2 vP;
+      void main() {
+        vUv = textureMatrix * vec4(position, 1.0);
+        vP = position.xy;
+        gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0);
+      }`,
+    fragmentShader: /* glsl */ `
+      #define BLUR_RADIUS ${blurRadius}
+      uniform vec3 color;
+      uniform sampler2D tDiffuse;
+      uniform float uDownbeat;
+      uniform vec3 uAccent;
+      varying vec4 vUv;
+      varying vec2 vP;
+      void main() {
+        vec2 p = vUv.xy / vUv.w;
+        float r = length(vP);
+        float b = 0.0005 + r * 0.00025;
+        vec3 acc = vec3(0.0);
+        float ws = 0.0;
+        for (int i = -BLUR_RADIUS; i <= BLUR_RADIUS; i++) {
+          for (int j = -BLUR_RADIUS; j <= BLUR_RADIUS; j++) {
+            float w = exp(-float(i * i + j * j) * 0.35);
+            acc += texture2D(tDiffuse, p + vec2(float(i), float(j)) * b).rgb * w;
+            ws += w;
+          }
         }
-      }
-      acc /= ws;
-      float fade = smoothstep(22.0, 1.5, r);
-      vec3 col = acc * color * fade * 0.8 + vec3(0.008, 0.004, 0.02);
-      gl_FragColor = vec4(col, 1.0);
-      #include <tonemapping_fragment>
-      #include <colorspace_fragment>
-    }`,
-};
+        acc /= max(ws, 0.001);
+        float fade = smoothstep(22.0, 1.5, r);
+        float rimDist = abs(r - (1.8 + (1.0 - clamp(uDownbeat, 0.0, 1.3)) * 8.5));
+        float rimWave = exp(-pow(rimDist * 0.42, 2.0)) * uDownbeat * 0.16 * fade;
+        vec3 col = acc * color * fade * (0.8 + uDownbeat * 0.12) + uAccent * rimWave + vec3(0.008, 0.004, 0.02);
+        gl_FragColor = vec4(col, 1.0);
+        #include <tonemapping_fragment>
+        #include <colorspace_fragment>
+      }`,
+  };
+}
 
-function MirrorFloor({ lowPerformance }: { lowPerformance: boolean }) {
+function MirrorFloor({
+  performanceMode,
+  audio,
+  accent,
+}: {
+  performanceMode: PerformanceMode;
+  audio: AudioRef;
+  accent: THREE.Color;
+}) {
   const reflector = useMemo(() => {
-    const size = lowPerformance ? 512 : 1536;
+    const size = performanceMode === 'high' ? 1280 : performanceMode === 'balanced' ? 768 : 384;
+    const blurRadius = performanceMode === 'high' ? 2 : performanceMode === 'balanced' ? 1 : 0;
     const r = new Reflector(new THREE.PlaneGeometry(60, 60), {
       textureWidth: size,
       textureHeight: size,
       clipBias: 0.003,
       color: new THREE.Color('#c4bfe8'),
-      shader: MIRROR_SHADER,
+      shader: createMirrorShader(blurRadius),
     });
     r.rotation.x = -Math.PI / 2;
     r.position.y = FLOOR_Y;
     return r;
-  }, [lowPerformance]);
+  }, [performanceMode]);
+
+  useFrame(() => {
+    const mat = reflector.material as THREE.ShaderMaterial;
+    if (mat.uniforms?.uDownbeat) mat.uniforms.uDownbeat.value = audio.current.downbeat;
+    if (mat.uniforms?.uAccent) (mat.uniforms.uAccent.value as THREE.Color).copy(accent);
+  });
 
   useLayoutEffect(
     () => () => {
@@ -487,12 +515,17 @@ function FloorLight({ audio, accent }: { audio: AudioRef; accent: THREE.Color })
 
   useFrame(() => {
     const a = audio.current;
+    const gate = a.reactive;
     if (poolRef.current) {
-      (poolRef.current.material as THREE.MeshBasicMaterial).opacity = 0.16 + a.bass * 0.22;
-      poolRef.current.scale.set(11, 5.5, 1);
+      const mat = poolRef.current.material as THREE.MeshBasicMaterial;
+      mat.opacity = 0.16 + (a.bass * 0.22 + a.downbeat * 0.12) * gate;
+      const sx = 11 + a.downbeat * 1.15;
+      const sy = 5.5 + a.downbeat * 0.55;
+      poolRef.current.scale.set(sx, sy, 1);
     }
     if (stripRef.current) {
-      (stripRef.current.material as THREE.MeshBasicMaterial).opacity = 0.18 + a.bass * 0.2;
+      (stripRef.current.material as THREE.MeshBasicMaterial).opacity =
+        0.18 + (a.bass * 0.2 + a.downbeat * 0.1) * gate;
     }
   });
 
@@ -608,47 +641,113 @@ function Bokeh({ count, intro }: { count: number; intro: NumRef }) {
 }
 
 function Dust({ count, move, audio }: { count: number; move: number; audio: AudioRef }) {
+  const { size, camera, viewport } = useThree();
   const group = useRef<THREE.Group>(null);
-  const mat = useRef<THREE.PointsMaterial>(null);
-  const glow = useMemo(() => getGlowTexture(), []);
-  const positions = useMemo(() => {
+  const risePhaseRef = useRef(0);
+
+  const geo = useMemo(() => {
     const r = mulberry32(77);
-    const p = new Float32Array(count * 3);
+    const pos = new Float32Array(count * 3);
+    const speed = new Float32Array(count);
+    const phase = new Float32Array(count);
+    const sz = new Float32Array(count);
     for (let i = 0; i < count; i++) {
-      p[i * 3] = (r() - 0.5) * 18;
-      p[i * 3 + 1] = FLOOR_Y + 0.2 + r() * 8;
-      p[i * 3 + 2] = -2 + r() * 11;
+      pos[i * 3] = (r() - 0.5) * 18;
+      pos[i * 3 + 1] = r() * 8;
+      pos[i * 3 + 2] = -2 + r() * 11;
+      speed[i] = 0.45 + r() * 0.9;
+      phase[i] = r();
+      sz[i] = 0.045 + r() * 0.06;
     }
-    return p;
+    const g = new THREE.BufferGeometry();
+    g.setAttribute('position', new THREE.BufferAttribute(pos, 3));
+    g.setAttribute('aSpeed', new THREE.BufferAttribute(speed, 1));
+    g.setAttribute('aPhase', new THREE.BufferAttribute(phase, 1));
+    g.setAttribute('aSize', new THREE.BufferAttribute(sz, 1));
+    return g;
   }, [count]);
 
-  useFrame(({ clock }) => {
+  const mat = useMemo(
+    () =>
+      new THREE.ShaderMaterial({
+        uniforms: {
+          uTime: { value: 0 },
+          uRise: { value: 0 },
+          uOpacity: { value: 0.3 },
+          uScale: { value: 500 },
+          uColor: { value: new THREE.Color('#ffe9ff') },
+        },
+        transparent: true,
+        depthWrite: false,
+        blending: THREE.AdditiveBlending,
+        vertexShader: /* glsl */ `
+          attribute float aSpeed;
+          attribute float aPhase;
+          attribute float aSize;
+          uniform float uTime;
+          uniform float uRise;
+          uniform float uScale;
+          varying float vFade;
+          varying float vTw;
+          void main() {
+            vec3 p = position;
+            float yRel = mod(p.y + uRise * aSpeed, 8.0);
+            p.y = ${FLOOR_Y.toFixed(1)} + 0.15 + yRel;
+            p.x += sin(uTime * 0.25 + aPhase * 6.2831) * 0.18;
+            vec4 mv = modelViewMatrix * vec4(p, 1.0);
+            gl_Position = projectionMatrix * mv;
+            gl_PointSize = clamp(aSize * uScale / max(1.2, -mv.z), 1.5, 18.0);
+            vFade = smoothstep(0.0, 1.2, yRel) * smoothstep(8.0, 5.8, yRel);
+            vTw = 0.65 + 0.35 * sin(uTime * (1.2 + aSpeed * 1.4) + aPhase * 18.8495);
+          }`,
+        fragmentShader: /* glsl */ `
+          uniform float uOpacity;
+          uniform vec3 uColor;
+          varying float vFade;
+          varying float vTw;
+          void main() {
+            float r = length(gl_PointCoord - 0.5) * 2.0;
+            if (r > 1.0) discard;
+            float glow = exp(-r * r * 3.4);
+            float a = glow * vFade * vTw * uOpacity;
+            gl_FragColor = vec4(uColor * a, a);
+            #include <colorspace_fragment>
+          }`,
+      }),
+    []
+  );
+
+  useLayoutEffect(
+    () => () => {
+      geo.dispose();
+      mat.dispose();
+    },
+    [geo, mat]
+  );
+
+  useFrame(({ clock }, delta) => {
+    const dt = Math.min(delta, 0.05);
     const t = clock.elapsedTime;
+    const a = audio.current;
+    const gate = a.reactive;
+    const riseRate = (gate > 0 ? 0.45 + a.bass * 0.75 * gate : 0.18) * move;
+    risePhaseRef.current += dt * riseRate;
+
+    mat.uniforms.uTime.value = t;
+    mat.uniforms.uRise.value = risePhaseRef.current;
+    mat.uniforms.uOpacity.value = 0.24 + (a.high * 0.36 + a.downbeat * 0.1) * gate;
+    const cam = camera as THREE.PerspectiveCamera;
+    mat.uniforms.uScale.value =
+      (size.height * viewport.dpr) / (2 * Math.tan(THREE.MathUtils.degToRad(cam.fov / 2)));
+
     if (group.current) {
-      group.current.position.y = Math.sin(t * 0.12) * 0.15 * move;
       group.current.rotation.y = Math.sin(t * 0.04) * 0.06 * move;
     }
-    if (mat.current) mat.current.opacity = 0.3 + audio.current.high * 0.35;
   });
 
   return (
     <group ref={group}>
-      <points frustumCulled={false}>
-        <bufferGeometry>
-          <bufferAttribute attach="attributes-position" args={[positions, 3]} />
-        </bufferGeometry>
-        <pointsMaterial
-          ref={mat}
-          map={glow}
-          size={0.065}
-          color="#ffe9ff"
-          transparent
-          opacity={0.35}
-          sizeAttenuation
-          blending={THREE.AdditiveBlending}
-          depthWrite={false}
-        />
-      </points>
+      <points geometry={geo} material={mat} frustumCulled={false} />
     </group>
   );
 }
@@ -793,7 +892,19 @@ function WaveWall({
   const ref = useRef<THREE.InstancedMesh>(null);
   const capRef = useRef<THREE.InstancedMesh>(null);
   const capY = useMemo(() => new Float32Array(count).fill(FLOOR_Y), [count]);
+  const capHold = useMemo(() => new Float32Array(count), [count]);
+  const capVel = useMemo(() => new Float32Array(count), [count]);
+  const lastCapBoostRef = useRef(-1);
   const dummy = useMemo(() => new THREE.Object3D(), []);
+  const tmpCapCol = useMemo(() => new THREE.Color(), []);
+  const capBaseColors = useMemo(() => {
+    const c = new THREE.Color();
+    const white = new THREE.Color('#ffffff');
+    return Array.from({ length: count }, (_, i) => {
+      gradientColor(WALL_STOPS, i / Math.max(1, count - 1), c);
+      return c.clone().lerp(white, 0.55);
+    });
+  }, [count]);
 
   const mat = useMemo(() => {
     const m = new THREE.MeshStandardMaterial({
@@ -814,19 +925,34 @@ function WaveWall({
     for (let i = 0; i < count; i++) {
       gradientColor(WALL_STOPS, i / (count - 1), c);
       m.setColorAt(i, c.clone().multiplyScalar(dim));
-      capRef.current?.setColorAt(i, c.clone().lerp(new THREE.Color('#ffffff'), 0.55));
+      capRef.current?.setColorAt(i, capBaseColors[i]);
     }
     if (m.instanceColor) m.instanceColor.needsUpdate = true;
     if (capRef.current?.instanceColor) capRef.current.instanceColor.needsUpdate = true;
-  }, [count, dim]);
+  }, [count, dim, capBaseColors]);
 
   useFrame((_, delta) => {
     const m = ref.current;
     if (!m) return;
     const dt = Math.min(delta, 0.05);
     const e = ease(intro.current);
-    const bands = audio.current.bands;
+    const a = audio.current;
+    const bands = a.bands;
+    const gate = a.reactive;
     const pitch = width / (count - 1);
+
+    if (caps && capRef.current) {
+      const capBoost = gate > 0 ? 0.85 + Math.min(0.6, a.beat * 0.35 * gate + a.downbeat * 0.2) : 0.48;
+      if (Math.abs(capBoost - lastCapBoostRef.current) > 0.015) {
+        lastCapBoostRef.current = capBoost;
+        for (let i = 0; i < count; i++) {
+          tmpCapCol.copy(capBaseColors[i]).multiplyScalar(capBoost);
+          capRef.current.setColorAt(i, tmpCapCol);
+        }
+        if (capRef.current.instanceColor) capRef.current.instanceColor.needsUpdate = true;
+      }
+    }
+
     for (let i = 0; i < count; i++) {
       const u = i / (count - 1);
       const env =
@@ -846,7 +972,20 @@ function WaveWall({
 
       if (caps && capRef.current) {
         const top = FLOOR_Y + h;
-        capY[i] = top > capY[i] ? top : Math.max(top, capY[i] - dt * 0.9);
+        if (top >= capY[i]) {
+          capY[i] = top;
+          capHold[i] = gate > 0 ? 0.18 : 0;
+          capVel[i] = 0;
+        } else if (gate === 0) {
+          capY[i] += (top - capY[i]) * (1 - Math.exp(-dt * 8));
+          capVel[i] = 0;
+          capHold[i] = 0;
+        } else if (capHold[i] > 0) {
+          capHold[i] = Math.max(0, capHold[i] - dt);
+        } else {
+          capVel[i] = Math.min(3.6, capVel[i] + dt * 4.2);
+          capY[i] = Math.max(top, capY[i] - capVel[i] * dt);
+        }
         dummy.position.set(x, capY[i] + 0.07, z);
         dummy.scale.set(pitch * 0.62, 0.035, pitch * 0.62);
         dummy.updateMatrix();
@@ -1403,36 +1542,63 @@ function KnobRidges({ material }: { material: THREE.Material }) {
 }
 
 /** 24-LED level ring around the knob. */
-function KnobDots({ volRef }: { volRef: NumRef }) {
+function KnobDots({
+  volRef,
+  audio,
+  accent,
+}: {
+  volRef: NumRef;
+  audio: AudioRef;
+  accent: THREE.Color;
+}) {
   const ref = useRef<THREE.InstancedMesh>(null);
-  const last = useRef(-1);
+  const lastLitRef = useRef(-1);
+  const lastPulseRef = useRef(-1);
+  const onCol = useMemo(() => new THREE.Color('#d9ccff'), []);
+  const offCol = useMemo(() => new THREE.Color('#2a2545'), []);
+  const pulseCol = useMemo(() => new THREE.Color(), []);
+  const tmpCol = useMemo(() => new THREE.Color(), []);
+
   useLayoutEffect(() => {
     const m = ref.current;
     if (!m) return;
     const d = new THREE.Object3D();
-    const off = new THREE.Color('#2a2545');
     for (let i = 0; i < 24; i++) {
       const th = (i / 23 - 0.5) * 1.5 * Math.PI;
       d.position.set(Math.sin(th) * 0.46, Math.cos(th) * 0.46, 0);
       d.scale.setScalar(0.026);
       d.updateMatrix();
       m.setMatrixAt(i, d.matrix);
-      m.setColorAt(i, off);
+      m.setColorAt(i, offCol);
     }
     m.instanceMatrix.needsUpdate = true;
     if (m.instanceColor) m.instanceColor.needsUpdate = true;
-  }, []);
+  }, [offCol]);
+
   useFrame(() => {
     const m = ref.current;
     if (!m) return;
+    const a = audio.current;
     const lit = Math.round(volRef.current * 23);
-    if (lit === last.current) return;
-    last.current = lit;
-    const on = new THREE.Color('#d9ccff');
-    const off = new THREE.Color('#2a2545');
-    for (let i = 0; i < 24; i++) m.setColorAt(i, i <= lit ? on : off);
+    const pulse =
+      a.reactive > 0
+        ? Math.min(1.2, (a.beat * 0.35 + a.bass * 0.25 + a.downbeat * 0.55) * a.reactive)
+        : 0;
+    if (lit === lastLitRef.current && Math.abs(pulse - lastPulseRef.current) < 0.02) return;
+    lastLitRef.current = lit;
+    lastPulseRef.current = pulse;
+    pulseCol.copy(onCol).lerp(accent, Math.min(0.65, pulse * 0.55)).multiplyScalar(1 + pulse * 0.55);
+    for (let i = 0; i < 24; i++) {
+      if (i <= lit) {
+        tmpCol.copy(pulse > 0.01 ? pulseCol : onCol);
+      } else {
+        tmpCol.copy(offCol);
+      }
+      m.setColorAt(i, tmpCol);
+    }
     if (m.instanceColor) m.instanceColor.needsUpdate = true;
   });
+
   return (
     <instancedMesh ref={ref} args={[undefined, undefined, 24]} frustumCulled={false}>
       <sphereGeometry args={[1, 10, 10]} />
@@ -1477,6 +1643,7 @@ interface PlayerProps {
   accent: THREE.Color;
   isPlaying: boolean;
   lowPerformance: boolean;
+  performanceMode: PerformanceMode;
   track?: TrackInfo;
   volume?: number;
   useLiveClock?: boolean;
@@ -1493,6 +1660,7 @@ function GlassPlayer({
   accent,
   isPlaying,
   lowPerformance,
+  performanceMode,
   track,
   volume,
   useLiveClock,
@@ -1505,6 +1673,8 @@ function GlassPlayer({
   const root = useRef<THREE.Group>(null);
   const albumRef = useRef<THREE.Group>(null);
   const knobRef = useRef<THREE.Group>(null);
+  const knobRimLightRef = useRef<THREE.PointLight>(null);
+  const knobRimRingMatRef = useRef<THREE.MeshBasicMaterial>(null);
   const haloRef = useRef<THREE.Mesh>(null);
   const underRef = useRef<THREE.Mesh>(null);
   const edgeTop = useRef<THREE.Mesh>(null);
@@ -1549,9 +1719,10 @@ function GlassPlayer({
   /* moving specular sweep */
   const sweep = useMemo(() => ({ uTime: { value: 0 }, uBeat: { value: 0 } }), []);
 
-  /* supersampled 1.5x UI texture for sharp retina text */
+  /* UI texture scaled by performanceMode for crisp text without excess GPU cost */
+  const texAnisotropy = performanceMode === 'low' ? 4 : performanceMode === 'balanced' ? 8 : 16;
   const ui = useMemo(() => {
-    const scale = 1.5;
+    const scale = performanceMode === 'low' ? 1.0 : performanceMode === 'balanced' ? 1.25 : 1.5;
     const canvas = document.createElement('canvas');
     canvas.width = Math.round(CW * scale);
     canvas.height = Math.round(CH * scale);
@@ -1561,13 +1732,18 @@ function GlassPlayer({
     ctx.imageSmoothingQuality = 'high';
     const tex = new THREE.CanvasTexture(canvas);
     tex.colorSpace = THREE.SRGBColorSpace;
-    tex.anisotropy = 16;
+    tex.anisotropy = texAnisotropy;
     tex.generateMipmaps = true;
     tex.minFilter = THREE.LinearMipmapLinearFilter;
     tex.magFilter = THREE.LinearFilter;
     return { ctx, tex };
-  }, []);
-  useEffect(() => () => ui.tex.dispose(), [ui]);
+  }, [performanceMode, texAnisotropy]);
+  useEffect(() => {
+    lastDraw.current.sig = '';
+    return () => {
+      ui.tex.dispose();
+    };
+  }, [ui]);
 
   /* album art */
   const placeholder = useMemo(makeAlbumPlaceholder, []);
@@ -1593,7 +1769,7 @@ function GlassPlayer({
       }
       loadedTex = tex;
       tex.colorSpace = THREE.SRGBColorSpace;
-      tex.anisotropy = 16;
+      tex.anisotropy = texAnisotropy;
       tex.generateMipmaps = true;
       tex.minFilter = THREE.LinearMipmapLinearFilter;
       tex.magFilter = THREE.LinearFilter;
@@ -1610,7 +1786,7 @@ function GlassPlayer({
         loadedTex = null;
       }
     };
-  }, [track?.albumArt, placeholder]);
+  }, [track?.albumArt, placeholder, texAnisotropy]);
 
   useEffect(
     () => () => {
@@ -1786,6 +1962,13 @@ function GlassPlayer({
     }
     if (knobRef.current) {
       knobRef.current.rotation.z = -(vol - 0.5) * 1.5 * Math.PI;
+    }
+    chrome.envMapIntensity = 1.8 + a.downbeat * 1.15;
+    if (knobRimLightRef.current) {
+      knobRimLightRef.current.intensity = 0.4 + a.downbeat * 4.2;
+    }
+    if (knobRimRingMatRef.current) {
+      knobRimRingMatRef.current.opacity = 0.1 + a.downbeat * 0.45;
     }
     if (haloRef.current) {
       const s = 12.2 + a.bass * 0.9;
@@ -2042,8 +2225,27 @@ function GlassPlayer({
           </mesh>
         </group>
         <group position={[0, 0, 0.06]}>
-          <KnobDots volRef={volNow} />
+          <KnobDots volRef={volNow} audio={audio} accent={accent} />
         </group>
+        <mesh position={[0, 0, 0.1]}>
+          <ringGeometry args={[0.295, 0.312, 48]} />
+          <meshBasicMaterial
+            ref={knobRimRingMatRef}
+            color={accent}
+            transparent
+            opacity={0.1}
+            blending={THREE.AdditiveBlending}
+            depthWrite={false}
+            toneMapped={false}
+          />
+        </mesh>
+        <pointLight
+          ref={knobRimLightRef}
+          position={[0.35, 0.32, 0.32]}
+          color={accent}
+          intensity={0.4}
+          distance={2.6}
+        />
         <mesh
           position={[0, 0, 0.12]}
           {...hoverProps}
@@ -2259,6 +2461,7 @@ export default function UniverseScene({
   isPlaying,
   reducedMotion,
   lowPerformance,
+  beatSync = true,
   bands,
   track: trackProp,
   volume: volumeProp,
@@ -2271,6 +2474,9 @@ export default function UniverseScene({
   const storeTrack = useCleflyricStore((s) => s.playback.track);
   const storeVolume = useCleflyricStore((s) => s.playback.device?.volumePercent);
   const activeProvider = useCleflyricStore((s) => s.activeProvider);
+  const animationIntensity = useCleflyricStore((s) => s.settings.animationIntensity);
+  const performanceMode = useCleflyricStore((s) => s.settings.performanceMode);
+  const trackId = storeTrack?.id;
   const api = getElectronAPI();
 
   const accent = useMemo(() => accentFrom(palette), [palette]);
@@ -2429,15 +2635,23 @@ export default function UniverseScene({
     [onVolumeChangeProp, api, activeProvider]
   );
 
+  const downbeatPeakRef = useRef(0);
   const audio = useRef<Audio>({
     bands: new Float32Array(BANDS),
     bass: 0,
     mid: 0,
     high: 0,
     beat: 0,
+    downbeat: 0,
+    reactive: 0,
     sinceBeat: 9,
     prevBass: 0,
+    lastDownbeatIndex: -1,
   });
+
+  useEffect(() => {
+    audio.current.lastDownbeatIndex = -1;
+  }, [trackId, isPlaying, beatSync]);
 
   const move = reducedMotion ? 0.15 : isPlaying ? 1 : 0.3;
 
@@ -2448,40 +2662,74 @@ export default function UniverseScene({
     if (reducedMotion) intro.current = 1;
     else if (intro.current < 1) intro.current = Math.min(1, intro.current + dt / 2.2);
 
-    const sampled = audioEngine.sample(dt, intensity, undefined, isPlaying);
-    const srcBands = bands && bands.length > 0 ? bands : sampled.bands;
-    const scale = isPlaying ? Math.max(intensity, 0.25) : 0.12;
+    const animScale = THREE.MathUtils.clamp(animationIntensity, 0.25, 1.5);
+    const sampled = beatSync ? audioEngine.sample(dt, intensity, trackId, isPlaying) : null;
+    const beatActive = isPlaying && beatSync && !reducedMotion && sampled !== null;
+    a.reactive = beatActive ? animScale : 0;
 
-    let bassSum = 0;
-    let midSum = 0;
-    let highSum = 0;
-    for (let i = 0; i < BANDS; i++) {
-      const f = i / (BANDS - 1);
-      const raw = srcBands[Math.min(srcBands.length - 1, Math.floor(f * (srcBands.length - 1)))] ?? 0;
-      const norm = raw > 1 ? raw / 255 : raw;
-      const v = Math.min(1, norm * scale);
-      const rate = v > a.bands[i] ? 18 : 6;
-      a.bands[i] += (v - a.bands[i]) * (1 - Math.exp(-dt * rate));
-      if (i < 9) bassSum += a.bands[i];
-      else if (i < 31) midSum += a.bands[i];
-      else highSum += a.bands[i];
+    if (beatSync && sampled) {
+      const srcBands = bands && bands.length > 0 ? bands : sampled.bands;
+      const scale = isPlaying
+        ? Math.min(1.5, Math.max(intensity, 0.25) * (0.55 + 0.45 * animScale))
+        : 0.12;
+
+      let bassSum = 0;
+      let midSum = 0;
+      let highSum = 0;
+      for (let i = 0; i < BANDS; i++) {
+        const f = i / (BANDS - 1);
+        const raw = srcBands[Math.min(srcBands.length - 1, Math.floor(f * (srcBands.length - 1)))] ?? 0;
+        const norm = raw > 1 ? raw / 255 : raw;
+        const v = Math.min(1, norm * scale);
+        const rate = v > a.bands[i] ? 18 : 6;
+        a.bands[i] += (v - a.bands[i]) * (1 - Math.exp(-dt * rate));
+        if (i < 9) bassSum += a.bands[i];
+        else if (i < 31) midSum += a.bands[i];
+        else highSum += a.bands[i];
+      }
+      a.bass = bassSum / 9;
+      a.mid = midSum / 22;
+      a.high = highSum / 33;
+    } else {
+      const rest = isPlaying ? 0.12 : 0.04;
+      const restDamp = 1 - Math.exp(-dt * 4.5);
+      for (let i = 0; i < BANDS; i++) {
+        a.bands[i] += (rest - a.bands[i]) * restDamp;
+      }
+      a.bass *= Math.exp(-dt * 5);
+      a.mid *= Math.exp(-dt * 5);
+      a.high *= Math.exp(-dt * 5);
     }
-    a.bass = bassSum / 9;
-    a.mid = midSum / 22;
-    a.high = highSum / 33;
+
+    if (beatActive && sampled && sampled.isBarDownbeat && sampled.beatIndex !== a.lastDownbeatIndex) {
+      a.lastDownbeatIndex = sampled.beatIndex;
+      downbeatPeakRef.current = 1;
+    } else {
+      downbeatPeakRef.current *= Math.exp(-dt * 3.2);
+      if (downbeatPeakRef.current < 0.001) downbeatPeakRef.current = 0;
+    }
+    const targetDownbeat = beatActive ? downbeatPeakRef.current * Math.min(1.35, animScale) : 0;
+    a.downbeat += (targetDownbeat - a.downbeat) * (1 - Math.exp(-dt * 12));
 
     const hit =
-      isPlaying &&
+      beatActive &&
+      sampled !== null &&
       (sampled.beatPulse > 0.72 || a.bass - a.prevBass > 0.08) &&
       a.sinceBeat > 0.28;
     if (hit) {
-      a.beat = reducedMotion ? 0.25 : 1;
+      a.beat = Math.min(1.25, animScale);
       a.sinceBeat = 0;
     }
     a.beat = Math.max(a.beat - dt * 4, 0);
     a.sinceBeat += dt;
     a.prevBass = a.bass;
   });
+
+  const isLow = performanceMode === 'low';
+  const bokehCount = isLow ? 45 : performanceMode === 'balanced' ? 90 : 160;
+  const dustCount = isLow ? 36 : performanceMode === 'balanced' ? 80 : 140;
+  const nearWallCount = isLow ? 56 : performanceMode === 'balanced' ? 84 : 118;
+  const farWallCount = isLow ? 24 : performanceMode === 'balanced' ? 38 : 56;
 
   return (
     <>
@@ -2492,20 +2740,20 @@ export default function UniverseScene({
       <StudioEnvironment />
       {CAMERA_RIG && <CameraRig intro={intro} />}
       <Sky audio={audio} />
-      <MirrorFloor lowPerformance={lowPerformance} />
-      {!lowPerformance && <FloorGrid />}
+      <MirrorFloor performanceMode={performanceMode} audio={audio} accent={accent} />
+      {!isLow && <FloorGrid />}
       <FloorLight audio={audio} accent={accent} />
 
-      <Bokeh count={lowPerformance ? 70 : 170} intro={intro} />
-      {!lowPerformance && <Dust count={140} move={move} audio={audio} />}
-      {!lowPerformance && <LightShafts audio={audio} move={move} />}
+      <Bokeh count={bokehCount} intro={intro} />
+      <Dust count={dustCount} move={move} audio={audio} />
+      {!isLow && <LightShafts audio={audio} move={move} />}
       <Streaks audio={audio} />
 
       {/* waveform wall — near layer (with peak-hold caps) + dim far layer */}
       <WaveWall
         audio={audio}
         intro={intro}
-        count={lowPerformance ? 72 : 118}
+        count={nearWallCount}
         width={19}
         z={-2.4}
         maxH={4.3}
@@ -2515,7 +2763,7 @@ export default function UniverseScene({
       <WaveWall
         audio={audio}
         intro={intro}
-        count={lowPerformance ? 30 : 56}
+        count={farWallCount}
         width={32}
         z={-7}
         maxH={6}
@@ -2530,6 +2778,7 @@ export default function UniverseScene({
         accent={accent}
         isPlaying={isPlaying}
         lowPerformance={lowPerformance}
+        performanceMode={performanceMode}
         track={resolvedTrack}
         volume={resolvedVolume}
         useLiveClock={Boolean(storeTrack)}

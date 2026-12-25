@@ -12,6 +12,11 @@ import { resolveHogwartsHouse } from '@/utils/hogwartsHouses';
 import { getLiveProgressMs } from '@/utils/playbackClock';
 import { getBeatState, getSongBpm, getTapBeatOverride } from '@/utils/starBeat';
 
+const GLYPH_EDGE_RED_COLORS: { primary: Rgb; accent: Rgb } = {
+  primary: [255, 36, 66],
+  accent: [255, 68, 92],
+};
+
 /**
  * Shared app-wide ambient perimeter edge light rendered with the same
  * 2-layer GPU-composited conic-gradient engine as KineticFlowStage.
@@ -75,17 +80,23 @@ export function FullscreenAura() {
     performanceMode,
   });
 
-  const auraRef = useRef<HTMLDivElement | null>(null);
-  const targetColorsRef = useRef<{ primary: Rgb; accent: Rgb }>(
-    resolveEdgeColors({ colorMode, palette: auraPalette, themePreset })
+  const resolvedEdgeColors = useMemo(
+    () =>
+      visualizer === 'glyph-motion'
+        ? GLYPH_EDGE_RED_COLORS
+        : resolveEdgeColors({
+            colorMode,
+            palette: auraPalette,
+            themePreset,
+          }),
+    [visualizer, colorMode, auraPalette, themePreset]
   );
+
+  const auraRef = useRef<HTMLDivElement | null>(null);
+  const targetColorsRef = useRef<{ primary: Rgb; accent: Rgb }>(resolvedEdgeColors);
   useEffect(() => {
-    targetColorsRef.current = resolveEdgeColors({
-      colorMode,
-      palette: auraPalette,
-      themePreset,
-    });
-  }, [colorMode, auraPalette, themePreset]);
+    targetColorsRef.current = resolvedEdgeColors;
+  }, [resolvedEdgeColors]);
 
   const configRef = useRef({ flow, flowSpeed, beatSync: ambientBeatSync, intensity });
   useEffect(() => {
@@ -193,8 +204,8 @@ export function FullscreenAura() {
         {
           borderRadius: cornerRadius ? `${cornerRadius}px` : 0,
           '--edge-angle': '24deg',
-          '--edge-c1': `rgb(${targetColorsRef.current.primary.join(', ')})`,
-          '--edge-c2': `rgb(${targetColorsRef.current.accent.join(', ')})`,
+          '--edge-c1': `rgb(${resolvedEdgeColors.primary.join(', ')})`,
+          '--edge-c2': `rgb(${resolvedEdgeColors.accent.join(', ')})`,
           '--edge-intensity': Math.min(1, edgeParams.baseIntensity).toFixed(3),
         } as CSSProperties
       }

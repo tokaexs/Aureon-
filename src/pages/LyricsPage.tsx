@@ -1,3 +1,4 @@
+import { setGlyphViewport } from '@/features/lyrics/glyphViewport';
 import { useState } from 'react';
 import { motion } from 'framer-motion';
 import { ArrowLeft, Copy, Headphones, MicVocal, Minus, Plus, Sparkles, Star } from 'lucide-react';
@@ -27,6 +28,8 @@ export function LyricsPage() {
   const setStarFormationOverride = useCleflyricStore((s) => s.setStarFormationOverride);
   const hideHud = useCleflyricStore(selectShouldHideFullscreenHud);
   const { data: lyrics } = useLyricsQuery();
+
+  const usesStageViewport = visualizer === 'glyph-motion' || visualizer === 'constellation-wave';
 
   const handleCopyLyrics = async () => {
     if (!lyrics || lyrics.lines.length === 0) return;
@@ -149,7 +152,7 @@ export function LyricsPage() {
           <GlassTabs
             aria-label="Lyrics layout style"
             size="sm"
-            value={styleMode}
+            value={usesStageViewport ? null : styleMode}
             onValueChange={(v) => handleStyleChange(v as 'editorial' | 'constellation')}
             highlightClassName="bg-violet-600"
             options={LYRICS_STYLE_OPTIONS}
@@ -169,7 +172,7 @@ export function LyricsPage() {
         </div>
       </div>
 
-      {styleMode === 'constellation' && (
+      {!usesStageViewport && styleMode === 'constellation' && (
         <div className="mx-auto mb-3 flex w-full max-w-5xl flex-wrap items-center gap-1.5">
           <span className="mr-1 text-[10px] font-semibold uppercase tracking-[0.2em] text-white/45">
             Star Formation:
@@ -193,7 +196,9 @@ export function LyricsPage() {
 
       {/* Lyrics Body */}
       <div className="mx-auto flex flex-1 min-h-0 w-full max-w-5xl flex-col">
-        {styleMode === 'constellation' ? (
+        {usesStageViewport ? (
+          <div ref={setGlyphViewport} className="relative flex-1 min-h-0 pointer-events-none" />
+        ) : styleMode === 'constellation' ? (
           <div className="relative flex-1 min-h-0 w-full rounded-[24px] border border-white/10 bg-black/25 overflow-hidden">
             <StarLyricsStage withBackdrop={false} />
           </div>

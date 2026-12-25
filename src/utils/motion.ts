@@ -24,6 +24,13 @@ export const drawerTransition = {
   ease: MOTION_EASE_OUT,
 } satisfies Transition;
 
+export const sidebarSpring = {
+  type: 'spring',
+  stiffness: 360,
+  damping: 34,
+  mass: 0.9,
+} satisfies Transition;
+
 export const pageVariants: Variants = {
   initial: { opacity: 0, y: 8 },
   animate: { opacity: 1, y: 0 },

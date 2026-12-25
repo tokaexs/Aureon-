@@ -177,7 +177,7 @@ function getTunnelStyle(
 ): TunnelPose {
   if (reducedMotion) {
     if (offset === 0) {
-      return { x: 0, y: 0, scale: 1, opacity: 1, filter: 'none', zIndex: 30 };
+      return { x: 0, y: 0, scale: 1, opacity: 1, filter: 'none', zIndex: 40 };
     }
     if (offset === 1) {
       return { x: 0, y: -54, scale: 0.58, opacity: 0.56, filter: 'none', zIndex: 20 };
@@ -186,26 +186,30 @@ function getTunnelStyle(
   }
 
   const stagger = getWordStagger(wordIdx);
+  const useExitBlur = performanceMode !== 'low';
+  const noBlur = useExitBlur ? 'blur(0px)' : 'none';
+  const exitBlur =
+    performanceMode === 'high' ? 'blur(6px)' : performanceMode === 'balanced' ? 'blur(3.5px)' : 'none';
 
   switch (offset) {
     case -1:
       return {
-        x: stagger * 44,
-        y: 86,
-        scale: 1.9,
+        x: stagger * 48,
+        y: 108,
+        scale: 1.92,
         opacity: 0,
-        filter: performanceMode === 'high' ? 'blur(5px)' : 'none',
-        zIndex: 40,
+        filter: exitBlur,
+        zIndex: 26,
       };
     case 0:
-      return { x: 0, y: 0, scale: 1, opacity: 1, filter: 'none', zIndex: 30 };
+      return { x: 0, y: 0, scale: 1, opacity: 1, filter: noBlur, zIndex: 40 };
     case 1:
-      return { x: stagger * 38, y: -62, scale: 0.56, opacity: 0.68, filter: 'none', zIndex: 20 };
+      return { x: stagger * 38, y: -64, scale: 0.56, opacity: 0.66, filter: noBlur, zIndex: 20 };
     case 2:
-      return { x: stagger * 30, y: -112, scale: 0.36, opacity: 0.36, filter: 'none', zIndex: 12 };
+      return { x: stagger * 30, y: -114, scale: 0.36, opacity: 0.34, filter: noBlur, zIndex: 12 };
     case 3:
     default:
-      return { x: stagger * 18, y: -158, scale: 0.22, opacity: 0.14, filter: 'none', zIndex: 6 };
+      return { x: stagger * 18, y: -160, scale: 0.22, opacity: 0.14, filter: noBlur, zIndex: 6 };
   }
 }
 
@@ -721,131 +725,165 @@ export const KineticFlowStage = memo(function KineticFlowStage() {
           ) : visibleTunnelWords.length > 0 ? (
             <div className="relative flex h-56 w-full max-w-4xl items-center justify-center">
               <AnimatePresence initial={false}>
-                {visibleTunnelWords.map(({ word, offset }) => {
-                  const pose = getTunnelStyle(offset, word.wordIndex, reducedMotion, performanceMode);
-                  const exitPose = getTunnelStyle(-1, word.wordIndex, reducedMotion, performanceMode);
-                  const visual = getWordVisual(word.cleanKey);
-                  const isActive = offset === 0;
-                  const isExiting = offset === -1;
-                  const transitionDuration = reducedMotion
-                    ? 0.16
-                    : Math.min(0.32, Math.max(0.14, word.durationSec * 0.85));
-                  const enterStagger = getWordStagger(word.wordIndex);
+                {(() => {
+                  const activeWordDurationSec = wordTimeline[activeWordIdx]?.durationSec ?? 0.36;
+                  return visibleTunnelWords.map(({ word, offset }) => {
+                    const pose = getTunnelStyle(offset, word.wordIndex, reducedMotion, performanceMode);
+                    const exitPose = getTunnelStyle(-1, word.wordIndex, reducedMotion, performanceMode);
+                    const visual = getWordVisual(word.cleanKey);
+                    const isActive = offset === 0;
+                    const isExiting = offset === -1;
+                    const exitDuration = reducedMotion
+                      ? 0.12
+                      : Math.min(
+                          0.24,
+                          Math.max(0.08, Math.min(word.durationSec, activeWordDurationSec) * 0.68)
+                        );
+                    const transitionDuration = reducedMotion
+                      ? 0.14
+                      : isExiting
+                        ? exitDuration
+                        : Math.min(
+                            0.3,
+                            Math.max(
+                              0.1,
+                              Math.min(word.durationSec, activeWordDurationSec * 1.15) * 0.82
+                            )
+                          );
+                    const enterStagger = getWordStagger(word.wordIndex);
+                    const initialFilter =
+                      !reducedMotion && performanceMode !== 'low' ? 'blur(0px)' : 'none';
 
-                  const wordContent = (
-                    <>
-                      <span>{word.text}</span>
-                      {visual?.kind === 'icon' && (
-                        <visual.icon
-                          aria-hidden="true"
-                          strokeWidth={2.2}
-                          className="ml-[0.18em] inline-block h-[0.68em] w-[0.68em] shrink-0 text-white drop-shadow-[0_0_14px_rgba(255,255,255,0.45)]"
-                        />
-                      )}
-                      {visual?.kind === 'emoji' && (
-                        <span
-                          aria-hidden="true"
-                          className="ml-[0.18em] inline-block text-[0.72em] leading-none align-[-0.04em] drop-shadow-[0_0_14px_rgba(255,255,255,0.35)]"
-                        >
-                          {visual.emoji}
-                        </span>
-                      )}
-                    </>
-                  );
-
-                  return (
-                    <motion.div
-                      key={word.id}
-                      initial={
-                        reducedMotion
-                          ? { opacity: 0 }
-                          : {
-                              x: enterStagger * 12,
-                              y: -186,
-                              scale: 0.16,
-                              opacity: 0,
-                              filter: 'none',
-                            }
-                      }
-                      animate={{
-                        x: pose.x,
-                        y: pose.y,
-                        scale: pose.scale,
-                        opacity: pose.opacity,
-                        filter: pose.filter,
-                      }}
-                      exit={
-                        reducedMotion
-                          ? { opacity: 0 }
-                          : {
-                              x: exitPose.x,
-                              y: exitPose.y,
-                              scale: exitPose.scale,
-                              opacity: 0,
-                              filter: exitPose.filter,
-                            }
-                      }
-                      transition={{
-                        duration: transitionDuration,
-                        ease: [0.22, 1, 0.36, 1],
-                      }}
-                      style={{ zIndex: pose.zIndex }}
-                      className={`absolute flex items-center justify-center text-center whitespace-nowrap will-change-[transform,opacity] ${
-                        isActive ? 'pointer-events-auto' : 'pointer-events-none'
-                      }`}
-                    >
-                      {isActive ? (
-                        <button
-                          type="button"
-                          onClick={() => seekToLine(word.lineTimeMs)}
-                          style={{
-                            fontSize: 'clamp(3.1rem, 8.2vw, 6.2rem)',
-                            textShadow:
-                              '0 0 28px rgba(255,255,255,0.42), 0 0 10px rgba(255,255,255,0.28), 0 10px 30px rgba(0,0,0,0.88), 0 2px 8px rgba(0,0,0,0.9)',
-                          }}
-                          className="inline-flex cursor-pointer items-center justify-center border-0 bg-transparent px-3 py-1 font-extrabold leading-none tracking-[-0.04em] text-white transition-opacity hover:opacity-90 focus:outline-none"
-                        >
-                          {wordContent}
-                        </button>
-                      ) : (
-                        <div className="relative flex items-center justify-center">
-                          {/* Lightweight directional zoom-blur echo trails on exit */}
-                          {isExiting && !reducedMotion && performanceMode !== 'low' && (
-                            <>
-                              <span
-                                aria-hidden="true"
-                                style={{
-                                  fontSize: 'clamp(3.1rem, 8.2vw, 6.2rem)',
-                                  transform: `translate3d(${(-exitPose.x * 0.18).toFixed(1)}px, -14px, 0) scale(0.92)`,
-                                }}
-                                className="pointer-events-none absolute inline-flex items-center justify-center px-2 font-bold leading-none tracking-[-0.03em] text-white/26"
-                              >
-                                {wordContent}
-                              </span>
-                              <span
-                                aria-hidden="true"
-                                style={{
-                                  fontSize: 'clamp(3.1rem, 8.2vw, 6.2rem)',
-                                  transform: `translate3d(${(-exitPose.x * 0.34).toFixed(1)}px, -28px, 0) scale(0.84)`,
-                                }}
-                                className="pointer-events-none absolute inline-flex items-center justify-center px-2 font-bold leading-none tracking-[-0.03em] text-white/13"
-                              >
-                                {wordContent}
-                              </span>
-                            </>
-                          )}
-
+                    const renderWordContent = (isGhost: boolean) => (
+                      <>
+                        <span>{word.text}</span>
+                        {visual?.kind === 'icon' && (
+                          <visual.icon
+                            aria-hidden="true"
+                            strokeWidth={2.2}
+                            className={`ml-[0.18em] inline-block h-[0.68em] w-[0.68em] shrink-0 text-current ${
+                              isGhost
+                                ? ''
+                                : isActive
+                                  ? 'drop-shadow-[0_0_16px_rgba(255,255,255,0.52)]'
+                                  : 'drop-shadow-[0_0_10px_rgba(255,255,255,0.28)]'
+                            }`}
+                          />
+                        )}
+                        {visual?.kind === 'emoji' && (
                           <span
-                            style={{ fontSize: 'clamp(3.1rem, 8.2vw, 6.2rem)' }}
-                            className="inline-flex items-center justify-center px-2 font-bold leading-none tracking-[-0.03em] text-white/90 drop-shadow-[0_6px_18px_rgba(0,0,0,0.65)]"
+                            aria-hidden="true"
+                            className={`ml-[0.18em] inline-block text-[0.72em] leading-none align-[-0.04em] ${
+                              isGhost
+                                ? 'opacity-45'
+                                : 'drop-shadow-[0_0_14px_rgba(255,255,255,0.35)]'
+                            }`}
                           >
-                            {wordContent}
+                            {visual.emoji}
                           </span>
-                        </div>
-                      )}
-                    </motion.div>
-                  );
-                })}
+                        )}
+                      </>
+                    );
+
+                    return (
+                      <motion.div
+                        key={word.id}
+                        initial={
+                          reducedMotion
+                            ? { opacity: 0 }
+                            : {
+                                x: enterStagger * 12,
+                                y: -186,
+                                scale: 0.16,
+                                opacity: 0,
+                                filter: initialFilter,
+                              }
+                        }
+                        animate={{
+                          x: pose.x,
+                          y: pose.y,
+                          scale: pose.scale,
+                          opacity: pose.opacity,
+                          filter: pose.filter,
+                        }}
+                        exit={
+                          reducedMotion
+                            ? { opacity: 0, transition: { duration: 0.1 } }
+                            : {
+                                x: exitPose.x,
+                                y: exitPose.y,
+                                scale: exitPose.scale,
+                                opacity: 0,
+                                filter: exitPose.filter,
+                                transition: {
+                                  duration: Math.max(0.06, exitDuration * 0.72),
+                                  ease: [0.16, 1, 0.3, 1],
+                                },
+                              }
+                        }
+                        transition={{
+                          duration: transitionDuration,
+                          ease: isExiting ? [0.16, 1, 0.3, 1] : [0.22, 1, 0.36, 1],
+                        }}
+                        style={{ zIndex: pose.zIndex }}
+                        className={`absolute flex items-center justify-center text-center whitespace-nowrap will-change-[transform,opacity] ${
+                          isActive ? 'pointer-events-auto' : 'pointer-events-none'
+                        }`}
+                      >
+                        {isActive ? (
+                          <button
+                            type="button"
+                            onClick={() => seekToLine(word.lineTimeMs)}
+                            style={{
+                              fontSize: 'clamp(3.1rem, 8.2vw, 6.2rem)',
+                              color: '#FFFFFF',
+                              textShadow:
+                                '0 0 28px rgba(255,255,255,0.42), 0 0 10px rgba(255,255,255,0.28), 0 10px 30px rgba(0,0,0,0.88), 0 2px 8px rgba(0,0,0,0.9)',
+                            }}
+                            className="inline-flex cursor-pointer items-center justify-center border-0 bg-transparent px-3 py-1 font-extrabold leading-none tracking-[-0.04em] text-white transition-opacity hover:opacity-90 focus:outline-none"
+                          >
+                            {renderWordContent(false)}
+                          </button>
+                        ) : (
+                          <div className="relative flex items-center justify-center">
+                            {/* Lightweight directional zoom-blur echo trails on exit */}
+                            {isExiting && !reducedMotion && performanceMode !== 'low' && (
+                              <>
+                                <span
+                                  aria-hidden="true"
+                                  style={{
+                                    fontSize: 'clamp(3.1rem, 8.2vw, 6.2rem)',
+                                    transform: `translate3d(${(-exitPose.x * 0.18).toFixed(1)}px, -14px, 0) scale(0.92)`,
+                                  }}
+                                  className="pointer-events-none absolute inline-flex items-center justify-center px-2 font-bold leading-none tracking-[-0.03em] text-white/18"
+                                >
+                                  {renderWordContent(true)}
+                                </span>
+                                <span
+                                  aria-hidden="true"
+                                  style={{
+                                    fontSize: 'clamp(3.1rem, 8.2vw, 6.2rem)',
+                                    transform: `translate3d(${(-exitPose.x * 0.34).toFixed(1)}px, -28px, 0) scale(0.84)`,
+                                  }}
+                                  className="pointer-events-none absolute inline-flex items-center justify-center px-2 font-bold leading-none tracking-[-0.03em] text-white/9"
+                                >
+                                  {renderWordContent(true)}
+                                </span>
+                              </>
+                            )}
+
+                            <span
+                              style={{ fontSize: 'clamp(3.1rem, 8.2vw, 6.2rem)' }}
+                              className="inline-flex items-center justify-center px-2 font-bold leading-none tracking-[-0.03em] text-white/88 drop-shadow-[0_6px_18px_rgba(0,0,0,0.65)]"
+                            >
+                              {renderWordContent(false)}
+                            </span>
+                          </div>
+                        )}
+                      </motion.div>
+                    );
+                  });
+                })()}
               </AnimatePresence>
             </div>
           ) : null}

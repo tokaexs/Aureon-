@@ -385,6 +385,10 @@ export const CodeIDEStage = memo(function CodeIDEStage() {
     () => (activeFormatted ? splitGraphemes(activeFormatted.flatText).length : 0),
     [activeFormatted]
   );
+  const showIntroAwait =
+    devPreview === 'darkside-intro' ||
+    isAwaitingIntro ||
+    (effectiveLines.length > 0 && effectiveIsSynced && activeLineIndex < 0);
 
   // Exact intro-wait detection + grapheme-safe typing synced directly to playbackClock
   useEffect(() => {
@@ -414,7 +418,7 @@ export const CodeIDEStage = memo(function CodeIDEStage() {
       const effectiveNowMs = Math.max(0, getLiveProgressMs() + lyricOffsetMs + LYRIC_LOOKAHEAD_MS);
       const firstStart = effectiveLines[0]?.startMs ?? 0;
       const awaiting =
-        effectiveLines.length > 0 && effectiveIsSynced && firstStart > 250 && effectiveNowMs < firstStart;
+        effectiveLines.length > 0 && effectiveIsSynced && firstStart > 0 && effectiveNowMs < firstStart;
 
       setIsAwaitingIntro((prev) => (prev === awaiting ? prev : awaiting));
       if (awaiting) {
@@ -425,7 +429,7 @@ export const CodeIDEStage = memo(function CodeIDEStage() {
       }
 
       setIntroCountdownSec(0);
-      if (activeTotalGraphemes <= 0) {
+      if (!activeLine || activeTotalGraphemes <= 0) {
         setTypedGraphemes(0);
         return;
       }
@@ -498,7 +502,7 @@ export const CodeIDEStage = memo(function CodeIDEStage() {
   const showCrashModal = Boolean(
     !reducedMotion &&
       performanceMode !== 'low' &&
-      !isAwaitingIntro &&
+      !showIntroAwait &&
       (track || devPreview === 'darkside') &&
       (devPreview === 'darkside' || activeFormatted?.shouldShowCrashModal) &&
       effectiveProgress > 0.44 &&
@@ -873,11 +877,13 @@ export const CodeIDEStage = memo(function CodeIDEStage() {
   const showIdePane = viewMode === 'split' || viewMode === 'ide';
   const showCrtPane = viewMode === 'split' || viewMode === 'crt';
   const visibleWindowStart = Math.max(0, effectiveIdx - (viewMode === 'ide' ? 12 : 8));
-  const visibleSlice = isAwaitingIntro ? [] : formattedLines.slice(visibleWindowStart, effectiveIdx + 1);
-  const terminalSlice = isAwaitingIntro
+  const visibleSlice = showIntroAwait ? [] : formattedLines.slice(visibleWindowStart, effectiveIdx + 1);
+  const terminalSlice = showIntroAwait
     ? []
     : displayLines.slice(Math.max(0, effectiveIdx - (viewMode === 'crt' ? 5 : 2)), effectiveIdx + 1);
-  const safePadding = hideHud ? 'pt-8 pb-8' : 'pt-16 pb-36 sm:pt-[4.5rem] sm:pb-40';
+  const safePadding = hideHud
+    ? 'pt-8 pb-8'
+    : 'pt-[4.75rem] pb-44 sm:pt-[5rem] sm:pb-[11.5rem]';
   const introAwaitText = getIntroAwaitComment(language);
 
   const songProgress =
@@ -931,7 +937,7 @@ export const CodeIDEStage = memo(function CodeIDEStage() {
       <div
         ref={editorRef}
         className={`pointer-events-auto relative z-20 flex h-full w-full max-w-6xl flex-col overflow-hidden rounded-2xl border border-white/15 bg-[#080912]/90 shadow-[0_34px_100px_rgba(0,0,0,0.88)] backdrop-blur-2xl will-change-transform ${
-          hideHud ? 'max-h-[min(720px,100%)]' : 'max-h-[min(560px,100%)] -mt-1.5'
+          hideHud ? 'max-h-[min(720px,100%)]' : 'max-h-[min(540px,100%)]'
         }`}
         style={{
           boxShadow: `0 34px 100px rgba(0,0,0,0.88), 0 0 0 1px rgba(255,255,255,0.06), 0 0 56px -16px ${identity.accentHex}44`,
@@ -1111,7 +1117,7 @@ export const CodeIDEStage = memo(function CodeIDEStage() {
                     fontFamily:
                       "'JetBrains Mono', 'Noto Sans Devanagari', 'Nirmala UI', ui-monospace, monospace",
                   }}
-                  className="relative flex flex-1 min-w-0 flex-col gap-1.5 overflow-y-auto pl-4 pr-6 sm:pl-6 sm:pr-8 py-4 text-sm sm:text-base md:text-[17px] leading-[1.7] [scrollbar-width:thin]"
+                  className="relative flex flex-1 min-w-0 flex-col gap-1.5 overflow-x-hidden overflow-y-auto pl-4 pr-6 sm:pl-6 sm:pr-8 py-4 text-sm sm:text-base md:text-[17px] leading-[1.7] [scrollbar-width:thin]"
                 >
                   <div className="my-auto flex flex-col gap-1.5 min-w-0">
                     {/* Line 01 header */}
@@ -1119,7 +1125,7 @@ export const CodeIDEStage = memo(function CodeIDEStage() {
                       <span className="w-6 shrink-0 text-right text-xs text-white/35 select-none leading-[1.9]">
                         01
                       </span>
-                      <div className="min-w-0 flex-1 whitespace-pre-wrap break-words py-0.5">
+                      <div className="min-w-0 flex-1 whitespace-pre-wrap break-words [overflow-wrap:anywhere] py-0.5">
                         {fileHeader.headerTokens.map((tok, i) => (
                           <span
                             key={i}
@@ -1138,7 +1144,7 @@ export const CodeIDEStage = memo(function CodeIDEStage() {
                     </div>
 
                     {/* Clean Intro Waiting Line (prevents stuck `02  g` token before line 0 starts) */}
-                    {isAwaitingIntro && (
+                    {showIntroAwait && (
                       <motion.div
                         initial={{ opacity: 0 }}
                         animate={{ opacity: 1 }}
@@ -1156,7 +1162,7 @@ export const CodeIDEStage = memo(function CodeIDEStage() {
                           02
                         </span>
                         <div
-                          className="min-w-0 flex-1 flex flex-wrap items-center gap-x-3 gap-y-1 whitespace-pre-wrap break-words py-0.5"
+                          className="min-w-0 flex-1 flex flex-wrap items-center gap-x-3 gap-y-1 whitespace-pre-wrap break-words [overflow-wrap:anywhere] py-0.5"
                           style={{ paddingLeft: '1.1rem' }}
                         >
                           <span className="text-white/45 italic">
@@ -1213,7 +1219,7 @@ export const CodeIDEStage = memo(function CodeIDEStage() {
                           </span>
                           <div className="min-w-0 flex-1 flex flex-col gap-1">
                             <div
-                              className="min-w-0 whitespace-pre-wrap break-words leading-[1.7] py-0.5"
+                              className="min-w-0 whitespace-pre-wrap break-words [overflow-wrap:anywhere] leading-[1.7] py-0.5"
                               style={{ paddingLeft: `${item.indent * 1.1}rem` }}
                             >
                               {isActive ? (
@@ -1252,7 +1258,7 @@ export const CodeIDEStage = memo(function CodeIDEStage() {
                                 initial={{ opacity: 0, x: 6 }}
                                 animate={{ opacity: 1, x: 0 }}
                                 style={{ marginLeft: `${item.indent * 1.1}rem` }}
-                                className="inline-flex w-fit items-center gap-1 rounded-md border border-rose-500/45 bg-rose-500/15 px-2 py-0.5 text-[10px] font-medium text-rose-300"
+                                className="inline-flex max-w-full flex-wrap w-fit items-center gap-1 rounded-md border border-rose-500/45 bg-rose-500/15 px-2 py-0.5 text-[10px] font-medium text-rose-300"
                               >
                                 <AlertCircle className="h-3 w-3 shrink-0" />
                                 {item.diagnosticTag}
@@ -1264,7 +1270,7 @@ export const CodeIDEStage = memo(function CodeIDEStage() {
                                 initial={{ opacity: 0, y: 4 }}
                                 animate={{ opacity: 1, y: 0 }}
                                 style={{ marginLeft: `${item.indent * 1.1}rem` }}
-                                className="hidden sm:inline-flex w-fit items-center gap-1 rounded-md border border-white/12 bg-[#121324]/92 px-1.5 py-0.5 text-[10px] shadow-lg"
+                                className="hidden sm:inline-flex max-w-full flex-wrap w-fit items-center gap-1 rounded-md border border-white/12 bg-[#121324]/92 px-1.5 py-0.5 text-[10px] shadow-lg"
                               >
                                 {item.autocompleteOptions.map((opt, oi) => (
                                   <span
@@ -1292,7 +1298,7 @@ export const CodeIDEStage = memo(function CodeIDEStage() {
                       <div className="flex items-baseline gap-3 opacity-45">
                         <span className="w-6 shrink-0 text-right text-xs text-white/35 select-none">
                           {String(
-                            isAwaitingIntro ? 3 : (activeFormatted?.lineNumber ?? 2) + 1
+                            showIntroAwait ? 3 : (activeFormatted?.lineNumber ?? 2) + 1
                           ).padStart(2, '0')}
                         </span>
                         <span
@@ -1346,6 +1352,48 @@ export const CodeIDEStage = memo(function CodeIDEStage() {
               </div>
             )}
 
+            {/* Non-Overlapping In-Flow Kernel Panic Alert Strip (never covers active lyrics) */}
+            <AnimatePresence>
+              {showCrashModal && (
+                <motion.div
+                  key={crashKey}
+                  initial={reducedMotion ? { opacity: 0 } : { opacity: 0, y: 4 }}
+                  animate={{ opacity: 1, y: 0 }}
+                  exit={reducedMotion ? { opacity: 0 } : { opacity: 0, y: 4 }}
+                  transition={{ duration: 0.18, ease: [0.22, 1, 0.36, 1] }}
+                  className="pointer-events-auto shrink-0 flex flex-wrap items-center justify-between gap-2 border-t border-rose-500/40 bg-[#140a11]/95 px-3.5 py-1.5 font-mono text-[10px] backdrop-blur-xl"
+                >
+                  <div className="flex min-w-0 flex-wrap items-center gap-x-2 gap-y-0.5">
+                    <span className="shrink-0 font-semibold text-rose-400">
+                      KERNEL PANIC • 0x00F4
+                    </span>
+                    <span className="truncate font-bold text-white">
+                      {crashName} is not responding
+                    </span>
+                    <span className="hidden sm:inline shrink-0 rounded bg-black/50 px-1.5 py-0.5 text-[9px] text-white/50 tabular-nums">
+                      PID {(identity.seed % 8999) + 1000}
+                    </span>
+                  </div>
+                  <div className="flex shrink-0 items-center gap-1.5">
+                    <button
+                      type="button"
+                      onClick={() => setDismissedCrashKey(crashKey)}
+                      className="rounded border border-white/15 bg-white/[0.06] px-2 py-0.5 text-white/80 hover:bg-white/12 cursor-pointer"
+                    >
+                      wait
+                    </button>
+                    <button
+                      type="button"
+                      onClick={handleForceQuitCrash}
+                      className="rounded bg-rose-500 px-2 py-0.5 font-semibold text-white shadow-[0_0_12px_rgba(244,63,94,0.45)] hover:bg-rose-400 cursor-pointer"
+                    >
+                      force quit
+                    </button>
+                  </div>
+                </motion.div>
+              )}
+            </AnimatePresence>
+
             {/* Lower Split CRT Terminal Pane */}
             {showCrtPane && (
               <div
@@ -1383,7 +1431,7 @@ export const CodeIDEStage = memo(function CodeIDEStage() {
                 {/* Terminal Logs + Real-Time Phosphor Oscilloscope (compact so full IDE clears PlaybackDock) */}
                 <div className="grid flex-1 min-h-0 grid-cols-1 md:grid-cols-[1fr_230px] gap-2.5 p-2.5 sm:p-3">
                   <div className="flex flex-col justify-end gap-1 overflow-hidden text-white/75">
-                    {isAwaitingIntro ? (
+                    {showIntroAwait ? (
                       <div className="flex items-baseline gap-2 text-white/70 truncate">
                         <span className="shrink-0 tabular-nums text-white/35">[00:00]</span>
                         <span className="shrink-0 font-semibold" style={{ color: identity.accentHex }}>
@@ -1441,7 +1489,7 @@ export const CodeIDEStage = memo(function CodeIDEStage() {
                       <span>
                         world={identity.worldLabel.toLowerCase().replace(/\s+/g, '_')} • lang={language} • mode={viewMode}
                       </span>
-                      {!isAwaitingIntro && activeFormatted?.diagnosticTag && (
+                      {!showIntroAwait && activeFormatted?.diagnosticTag && (
                         <span className="text-rose-400 truncate">
                           • WARN: {activeFormatted.diagnosticTag}
                         </span>
@@ -1469,47 +1517,6 @@ export const CodeIDEStage = memo(function CodeIDEStage() {
             )}
           </div>
         </div>
-
-        {/* Non-Overlapping Top-Right Crash Warning Toast (never covers active lyric line) */}
-        <AnimatePresence>
-          {showCrashModal && (
-            <motion.div
-              key={crashKey}
-              initial={{ opacity: 0, scale: 0.92, y: -8 }}
-              animate={{ opacity: 1, scale: 1, y: 0 }}
-              exit={{ opacity: 0, scale: 0.94, y: -6 }}
-              transition={{ type: 'spring', stiffness: 320, damping: 26 }}
-              className="pointer-events-auto absolute top-12 right-3 md:right-14 z-30 w-60 max-w-[calc(100%-2rem)] rounded-lg border border-rose-500/45 bg-[#120a10]/94 p-2.5 font-mono text-[10px] shadow-[0_16px_42px_rgba(0,0,0,0.88)] backdrop-blur-xl"
-            >
-              <div className="mb-1 flex items-center justify-between text-[9px] text-rose-400">
-                <span>KERNEL PANIC • 0x00F4</span>
-                <span>PID {(identity.seed % 8999) + 1000}</span>
-              </div>
-              <div className="truncate text-[11px] font-bold text-white">
-                {crashName} is not responding
-              </div>
-              <div className="mt-1 mb-2 truncate rounded bg-black/50 px-2 py-1 text-[9px] text-white/55">
-                at &ldquo;{activeLine?.text || effectiveTrackTitle}&rdquo;
-              </div>
-              <div className="flex items-center justify-end gap-1.5 text-[10px]">
-                <button
-                  type="button"
-                  onClick={() => setDismissedCrashKey(crashKey)}
-                  className="rounded border border-white/15 bg-white/[0.06] px-2 py-0.5 text-white/80 hover:bg-white/12 cursor-pointer"
-                >
-                  wait
-                </button>
-                <button
-                  type="button"
-                  onClick={handleForceQuitCrash}
-                  className="rounded bg-rose-500 px-2 py-0.5 font-semibold text-white shadow-[0_0_12px_rgba(244,63,94,0.45)] hover:bg-rose-400 cursor-pointer"
-                >
-                  force quit
-                </button>
-              </div>
-            </motion.div>
-          )}
-        </AnimatePresence>
       </div>
     </div>
   );

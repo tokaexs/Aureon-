@@ -1,4 +1,4 @@
-import { AppWindow, Atom, BookOpen, CreditCard, Disc3, Droplets, Flame, Globe2, Image, Leaf, MicVocal, Newspaper, Orbit, Shield, Sparkles, Star, Terminal, WandSparkles, Waves, Zap } from 'lucide-react';
+import { AppWindow, Atom, BookOpen, CreditCard, Disc3, Droplets, Flame, Globe2, Image, Leaf, MicVocal, Newspaper, Orbit, Shield, Sparkles, Star, Terminal, Type, WandSparkles, Waves, Zap } from 'lucide-react';
 import type { VisualizerMode } from '@/types/cleflyric';
 
 export interface ThemeDefinition {
@@ -128,6 +128,17 @@ const THEME_DEFINITIONS: ThemeDefinitionSeed[] = [
     icon: Flame,
   },
   {
+    id: 'glyph-motion',
+    label: 'Glyph Motion',
+    shortLabel: 'Glyph',
+    title: 'GLYPH MOTION',
+    subtitle: 'Neon Lyrics & Solid Inline Glyphs',
+    description: 'Artwork-tinted words and silhouettes reveal together on OLED black, then sweep away on the next phrase.',
+    tags: ['Kinetic Type', 'Inline Glyphs', 'Beat Sync'],
+    tintClass: 'from-rose-500/20 via-red-900/10 to-transparent',
+    icon: Type,
+  },
+  {
     id: 'neon-cards',
     label: 'Neon Cards',
     shortLabel: 'Neon Cards',
@@ -150,6 +161,17 @@ const THEME_DEFINITIONS: ThemeDefinitionSeed[] = [
     tags: ['Turntables', 'Live Mixer', 'FX Pads'],
     tintClass: 'from-fuchsia-600/24 via-cyan-500/16 to-transparent',
     icon: Disc3,
+  },
+  {
+    id: 'constellation-wave',
+    label: 'Constellation Wave',
+    shortLabel: 'Wave Atlas',
+    title: 'CONSTELLATION WAVE',
+    subtitle: 'Glassy Water Album Art & Lyric Star Chart',
+    description: 'Your live album cover ripples behind frosted wet glass while each sung word forms a glowing star-chart constellation beneath the gliding reticle.',
+    tags: ['Glass Water', 'Album Cover', 'Star Chart'],
+    tintClass: 'from-stone-300/24 via-slate-400/14 to-transparent',
+    icon: Waves,
   },
   {
     id: 'plasma-wave',
@@ -274,18 +296,21 @@ const THEME_DEFINITIONS: ThemeDefinitionSeed[] = [
 ];
 
 const LYRIC_OVERLAY_MODES = new Set<VisualizerMode>([
+  'glyph-motion',
   'party', 'star', 'particle-dissolve', 'watercolor', 'scrapbook', 'kinetic-flow',
-  'neon-cards', 'doom', 'lyric-cover', 'desktop-editorial', 'studio-ui', 'code-ide',
+  'neon-cards', 'constellation-wave', 'plasma-wave', 'doom', 'lyric-cover', 'desktop-editorial', 'studio-ui', 'code-ide',
   'orbit-kinetic', 'hogwarts', 'periodic-table', 'nucleosynthesis',
 ]);
 const AUDIO_REACTIVE_MODES = new Set<VisualizerMode>([
-  'ambient', 'party', 'star', 'universe', 'particle-dissolve', 'kinetic-flow',
-  'neon-cards', 'dj', 'plasma-wave', 'doom', 'lyric-cover', 'code-ide', 'hogwarts', 'periodic-table', 'nucleosynthesis',
+  'glyph-motion',
+  'ambient', 'party', 'lyrics', 'star', 'universe', 'particle-dissolve', 'watercolor', 'scrapbook', 'kinetic-flow',
+  'neon-cards', 'dj', 'constellation-wave', 'plasma-wave', 'doom', 'lyric-cover', 'code-ide', 'hogwarts', 'periodic-table', 'nucleosynthesis',
 ]);
 const HIGH_COST_MODES = new Set<VisualizerMode>([
   'party', 'universe', 'hogwarts', 'dj', 'periodic-table', 'nucleosynthesis', 'desktop-editorial',
 ]);
 const LOW_COST_MODES = new Set<VisualizerMode>([
+  'glyph-motion',
   'lyrics', 'watercolor', 'scrapbook', 'studio-ui',
 ]);
 

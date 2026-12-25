@@ -1,6 +1,6 @@
 import { Suspense, lazy, useCallback, useEffect, useRef, useState } from 'react';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
-import { AnimatePresence, MotionConfig, motion } from 'framer-motion';
+import { AnimatePresence, MotionConfig, motion, useReducedMotion } from 'framer-motion';
 import { GlassToaster, toast } from '@/components/liquid-glass/glass-toast';
 import { FullscreenAura } from '@/components/layout/FullscreenAura';
 import { Sidebar } from '@/components/layout/Sidebar';
@@ -12,6 +12,7 @@ import { PlaybackDock } from '@/components/playback/PlaybackDock';
 import { QueueDrawer } from '@/components/playback/QueueDrawer';
 import { VisualEngine } from '@/features/visualizers/VisualEngine';
 import { useKeyboardShortcuts } from '@/hooks/useKeyboardShortcuts';
+import { SIDEBAR_GUTTER, useSidebarMetrics } from '@/hooks/useSidebarMetrics';
 import { useSpotifySync } from '@/hooks/useSpotifySync';
 import { LyricsPage } from '@/pages/LyricsPage';
 import { NowPlayingPage } from '@/pages/NowPlayingPage';
@@ -21,7 +22,7 @@ import { getElectronAPI } from '@/services/electronBridge';
 import { selectShouldHideFullscreenHud, useCleflyricStore } from '@/store/useCleflyricStore';
 import { RecentlyPlayedItem } from '@/types/cleflyric';
 import { getLiveProgressMs, syncPlaybackClock } from '@/utils/playbackClock';
-import { pageTransition, pageVariants } from '@/utils/motion';
+import { pageTransition, pageVariants, sidebarSpring } from '@/utils/motion';
 import { THEME_BY_ID } from '@/utils/themeRegistry';
 
 const ConnectSpotifyPage = lazy(() =>
@@ -82,7 +83,11 @@ function CleflyricShell() {
   const connected = useCleflyricStore(
     (s) => s.connectionStatus.connected || s.ytMusicStatus.connected
   );
+  const sidebarCollapsed = useCleflyricStore((s) => s.sidebarCollapsed);
   const setHudVisible = useCleflyricStore((s) => s.setHudVisible);
+  const osReducedMotion = useReducedMotion();
+  const prefersReducedMotion = Boolean(reducedMotion || osReducedMotion);
+  const { isMd, sidebarWidth } = useSidebarMetrics(sidebarCollapsed);
 
   const idleTimerRef = useRef<number | null>(null);
   const lastPointerRef = useRef<{ x: number; y: number } | null>(null);
@@ -334,6 +339,9 @@ function CleflyricShell() {
     setSplashActive(false);
   }, []);
 
+  const showSidebar = (route !== 'welcome' || connected) && !miniPlayer && !shouldHideHud;
+  const contentLeftOffset = showSidebar && isMd ? sidebarWidth + SIDEBAR_GUTTER : 0;
+
   return (
     <MotionConfig reducedMotion={reducedMotion ? 'always' : 'user'}>
       <div className="fixed inset-0 h-full w-full overflow-hidden bg-[#05040a]">
@@ -379,75 +387,82 @@ function CleflyricShell() {
               : undefined
           }
         >
-          {/* Floating Left Sidebar */}
-          {(route !== 'welcome' || connected) && !miniPlayer && (
-            <div
-              className={`relative z-40 hidden md:flex h-full shrink-0 pointer-events-auto ${
-                shouldHideHud ? 'p-0' : 'p-3.5 pr-0'
-              }`}
-            >
-              <Sidebar />
-            </div>
-          )}
+          <div className="relative flex h-full w-full min-w-0 overflow-hidden">
+            {/* Floating Left Sidebar (absolute overlay so toggling never resizes VisualEngine) */}
+            {(route !== 'welcome' || connected) && !miniPlayer && (
+              <div className="pointer-events-none absolute inset-y-0 left-0 z-40 hidden md:flex p-3.5 pr-0">
+                <Sidebar />
+              </div>
+            )}
 
-          {/* Main Content Stage */}
-          <div
-            className={`relative z-10 flex flex-1 flex-col min-w-0 h-full overflow-hidden ${
-              isInteractive3D ? 'pointer-events-none' : ''
-            }`}
-          >
-            <div className="pointer-events-auto">
-              <TopModeBar />
-            </div>
-
-            <div
-              className={`relative z-10 flex flex-1 flex-col min-h-0 w-full overflow-hidden ${
+            {/* Main Content Stage (synced left offset glides in lockstep with the sidebar) */}
+            <motion.div
+              initial={false}
+              animate={{ paddingLeft: contentLeftOffset }}
+              transition={prefersReducedMotion ? { duration: 0 } : sidebarSpring}
+              className={`relative z-10 flex flex-1 flex-col min-w-0 h-full overflow-hidden ${
                 isInteractive3D ? 'pointer-events-none' : ''
               }`}
             >
-              <Suspense fallback={null}>
-                <AnimatePresence mode="wait" initial={false}>
-                  <motion.div
-                    key={route}
-                    variants={pageVariants}
-                    initial="initial"
-                    animate="animate"
-                    exit="exit"
-                    transition={pageTransition}
-                    className={`flex flex-1 flex-col min-h-0 w-full h-full will-change-[transform,opacity] ${
-                      isInteractive3D ? 'pointer-events-none' : ''
-                    }`}
-                  >
-                    {route === 'welcome' && <WelcomePage />}
-                    {route === 'connect' && <ConnectSpotifyPage onConnected={refreshAll} />}
-                    {route === 'now-playing' && (
-                      <NowPlayingPage
-                        onControl={(action, val) => void handlePlaybackControl(action, val)}
-                      />
-                    )}
-                    {route === 'lyrics' && <LyricsPage />}
-                    {route === 'visualizers' && <VisualizersPage />}
-                    {route === 'playlists' && <PlaylistsPage />}
-                    {route === 'recently-played' && (
-                      <RecentlyPlayedPage
-                        items={recentlyPlayed}
-                        isLoading={isLoadingRecent}
-                        onPlayTrack={(item) => void handlePlayRecent(item)}
-                      />
-                    )}
-                    {route === 'settings' && <SettingsPage />}
-                  </motion.div>
-                </AnimatePresence>
-              </Suspense>
-            </div>
+              <div
+                className={`relative flex flex-1 flex-col min-w-0 h-full overflow-hidden ${
+                  isInteractive3D ? 'pointer-events-none' : ''
+                }`}
+              >
+                <div className="pointer-events-auto">
+                  <TopModeBar />
+                </div>
 
-            <AnimatePresence>
-              {showDock && !miniPlayer && (
-                <PlaybackDock
-                  onControl={(action, val) => void handlePlaybackControl(action, val)}
-                />
-              )}
-            </AnimatePresence>
+                <div
+                  className={`relative z-10 flex flex-1 flex-col min-h-0 w-full overflow-hidden ${
+                    isInteractive3D ? 'pointer-events-none' : ''
+                  }`}
+                >
+                  <Suspense fallback={null}>
+                    <AnimatePresence mode="wait" initial={false}>
+                      <motion.div
+                        key={route}
+                        variants={pageVariants}
+                        initial="initial"
+                        animate="animate"
+                        exit="exit"
+                        transition={pageTransition}
+                        className={`flex flex-1 flex-col min-h-0 w-full h-full will-change-[transform,opacity] ${
+                          isInteractive3D ? 'pointer-events-none' : ''
+                        }`}
+                      >
+                        {route === 'welcome' && <WelcomePage />}
+                        {route === 'connect' && <ConnectSpotifyPage onConnected={refreshAll} />}
+                        {route === 'now-playing' && (
+                          <NowPlayingPage
+                            onControl={(action, val) => void handlePlaybackControl(action, val)}
+                          />
+                        )}
+                        {route === 'lyrics' && <LyricsPage />}
+                        {route === 'visualizers' && <VisualizersPage />}
+                        {route === 'playlists' && <PlaylistsPage />}
+                        {route === 'recently-played' && (
+                          <RecentlyPlayedPage
+                            items={recentlyPlayed}
+                            isLoading={isLoadingRecent}
+                            onPlayTrack={(item) => void handlePlayRecent(item)}
+                          />
+                        )}
+                        {route === 'settings' && <SettingsPage />}
+                      </motion.div>
+                    </AnimatePresence>
+                  </Suspense>
+                </div>
+
+                <AnimatePresence>
+                  {showDock && !miniPlayer && (
+                    <PlaybackDock
+                      onControl={(action, val) => void handlePlaybackControl(action, val)}
+                    />
+                  )}
+                </AnimatePresence>
+              </div>
+            </motion.div>
           </div>
         </div>
 

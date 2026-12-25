@@ -94,6 +94,8 @@ function loadStoredLyricOffsetMs(): number {
   }
 }
 
+export const MAX_TOP_BAR_THEMES = 6;
+
 const DEFAULT_TOP_BAR_THEMES: VisualizerMode[] = [
   'ambient',
   'party',
@@ -113,8 +115,10 @@ const ALL_VALID_THEMES = new Set<VisualizerMode>([
   'watercolor',
   'scrapbook',
   'kinetic-flow',
+  'glyph-motion',
   'neon-cards',
   'dj',
+  'constellation-wave',
   'plasma-wave',
   'doom',
   'lyric-cover',
@@ -142,7 +146,13 @@ function loadStoredTopBarThemes(): VisualizerMode[] {
         valid.push(normalized);
       }
     }
-    return valid.length > 0 ? valid : DEFAULT_TOP_BAR_THEMES;
+    if (valid.length === 0) return DEFAULT_TOP_BAR_THEMES;
+    if (valid.length > MAX_TOP_BAR_THEMES) {
+      const trimmed = valid.slice(0, MAX_TOP_BAR_THEMES);
+      saveStoredTopBarThemes(trimmed);
+      return trimmed;
+    }
+    return valid;
   } catch {
     return DEFAULT_TOP_BAR_THEMES;
   }
@@ -150,7 +160,10 @@ function loadStoredTopBarThemes(): VisualizerMode[] {
 
 function saveStoredTopBarThemes(themes: VisualizerMode[]): void {
   try {
-    localStorage.setItem(STORAGE_TOP_BAR_THEMES_KEY, JSON.stringify(themes));
+    localStorage.setItem(
+      STORAGE_TOP_BAR_THEMES_KEY,
+      JSON.stringify(themes.slice(0, MAX_TOP_BAR_THEMES))
+    );
   } catch {
     // Ignore storage restriction
   }
@@ -446,6 +459,7 @@ export const useCleflyricStore = create<CleflyricStoreState>((set, get) => ({
     const cur = get().topBarThemes;
     const exists = cur.includes(mode);
     if (exists && cur.length <= 1) return; // Always keep at least 1 theme in the upper bar
+    if (!exists && cur.length >= MAX_TOP_BAR_THEMES) return; // Cap at MAX_TOP_BAR_THEMES themes
     const next = exists ? cur.filter((m) => m !== mode) : [...cur, mode];
     saveStoredTopBarThemes(next);
     set({ topBarThemes: next });

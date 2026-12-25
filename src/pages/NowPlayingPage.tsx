@@ -1,3 +1,4 @@
+import { setGlyphViewport } from '@/features/lyrics/glyphViewport';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { AnimatePresence, motion } from 'framer-motion';
 import {
@@ -282,6 +283,8 @@ export function NowPlayingPage({ onControl }: NowPlayingPageProps) {
             >
               <HogwartsLyricsOverlay />
             </motion.div>
+          ) : (visualizer === 'glyph-motion' || visualizer === 'constellation-wave') ? (
+            <div ref={setGlyphViewport} className="relative h-full w-full pointer-events-none" />
           ) : visualizer === 'particle-dissolve' ||
             visualizer === 'universe' ||
             visualizer === 'watercolor' ||
