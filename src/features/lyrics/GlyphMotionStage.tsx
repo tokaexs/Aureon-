@@ -285,7 +285,7 @@ export default memo(function GlyphMotionStage() {
     [lyrics, duration]
   );
 
-  // Encoded snapshot: >=0 active word index, -1 before first lyric, -2 between phrases after lyrics started
+  // Encoded snapshot: >=0 active word index, -1 show cover (intro/break/outro), -2 brief breath between lines
   const getStateCode = useCallback(() => {
     if (words.length === 0) return -1;
     let ms = getCurrentProgressMs() + offset + LYRIC_LOOKAHEAD_MS;
@@ -301,7 +301,14 @@ export default memo(function GlyphMotionStage() {
       if (words[mid].start <= ms) lo = mid + 1;
       else hi = mid;
     }
-    return lo > 0 && ms < words[lo - 1].end ? lo - 1 : -2;
+    if (lo > 0) {
+      const prev = words[lo - 1];
+      if (ms < prev.end) return lo - 1;
+      const isOutro = lo >= words.length;
+      const isLongPause = !isOutro && words[lo].start - prev.end >= 1400;
+      if ((isOutro || isLongPause) && ms >= prev.end + 250) return -1;
+    }
+    return -2;
   }, [lyrics?.isSynced, offset, words]);
 
   const stateCode = useSyncExternalStore(subscribePlaybackClock, getStateCode);
@@ -365,7 +372,7 @@ export default memo(function GlyphMotionStage() {
                         }
                   }
                   transition={{
-                    duration: animate ? (showCover ? 0.55 : 1.25) : 0.3,
+                    duration: animate ? (showCover ? 0.85 : 1.2) : 0.3,
                     ease: [0.22, 1, 0.36, 1],
                   }}
                 >
