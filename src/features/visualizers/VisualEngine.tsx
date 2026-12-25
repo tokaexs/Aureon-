@@ -232,36 +232,33 @@ export const VisualEngine = memo(function VisualEngine({
       {isCustomStageTheme && (!isActive || !isVisible) ? (
         <div className="pointer-events-none absolute inset-0" style={{ background: backdropGradient }} />
       ) : isCustomStageTheme ? (
-        <Suspense fallback={<div className="pointer-events-none absolute inset-0" style={{ background: backdropGradient }} />}>
-          <AnimatePresence mode="sync" initial={false}>
-            <motion.div
-              key={activeMode}
-              initial={{ opacity: 0 }}
-              animate={{ opacity: 1 }}
-              exit={{ opacity: 0 }}
-              transition={overlayTransition}
-              className="absolute inset-0 will-change-[opacity]"
-            >
-              {activeMode === 'particle-dissolve' && <ParticleDissolveStage />}
-              {activeMode === 'watercolor' && <WatercolorSplashStage />}
-              {activeMode === 'scrapbook' && <ScrapbookStage />}
-              {activeMode === 'kinetic-flow' && <KineticFlowStage />}
-              {activeMode === 'glyph-motion' && <GlyphMotionStage />}
-              {activeMode === 'neon-cards' && <NeonCardsStage />}
-              {activeMode === 'dj' && <DJModeStage />}
-              {activeMode === 'constellation-wave' && <ConstellationWaveStage />}
-              {activeMode === 'plasma-wave' && <PlasmaWaveStage />}
-              {activeMode === 'doom' && <DoomStage />}
-              {activeMode === 'lyric-cover' && <LyricCoverStage />}
-              {activeMode === 'desktop-editorial' && <EditorialOSStage />}
-              {activeMode === 'studio-ui' && <StudioUIStage />}
-              {activeMode === 'code-ide' && <CodeIDEStage />}
-              {activeMode === 'orbit-kinetic' && <OrbitKineticStage />}
-              {activeMode === 'periodic-table' && <PeriodicTableStage />}
-              {activeMode === 'nucleosynthesis' && <NucleosynthesisStage />}
-            </motion.div>
-          </AnimatePresence>
-        </Suspense>
+        <motion.div
+          key={activeMode}
+          initial={{ opacity: 0 }}
+          animate={{ opacity: 1 }}
+          transition={overlayTransition}
+          className="absolute inset-0 will-change-[opacity]"
+        >
+          <Suspense fallback={<div className="pointer-events-none absolute inset-0" style={{ background: backdropGradient }} />}>
+            {activeMode === 'particle-dissolve' && <ParticleDissolveStage />}
+            {activeMode === 'watercolor' && <WatercolorSplashStage />}
+            {activeMode === 'scrapbook' && <ScrapbookStage />}
+            {activeMode === 'kinetic-flow' && <KineticFlowStage />}
+            {activeMode === 'glyph-motion' && <GlyphMotionStage />}
+            {activeMode === 'neon-cards' && <NeonCardsStage />}
+            {activeMode === 'dj' && <DJModeStage />}
+            {activeMode === 'constellation-wave' && <ConstellationWaveStage />}
+            {activeMode === 'plasma-wave' && <PlasmaWaveStage />}
+            {activeMode === 'doom' && <DoomStage />}
+            {activeMode === 'lyric-cover' && <LyricCoverStage />}
+            {activeMode === 'desktop-editorial' && <EditorialOSStage />}
+            {activeMode === 'studio-ui' && <StudioUIStage />}
+            {activeMode === 'code-ide' && <CodeIDEStage />}
+            {activeMode === 'orbit-kinetic' && <OrbitKineticStage />}
+            {activeMode === 'periodic-table' && <PeriodicTableStage />}
+            {activeMode === 'nucleosynthesis' && <NucleosynthesisStage />}
+          </Suspense>
+        </motion.div>
       ) : (
         <>
           {/* Dynamic deep atmospheric gradient */}
